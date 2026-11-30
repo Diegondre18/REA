@@ -41,7 +41,10 @@
     const route = "#chat/" + c.id;
     if (!s.muted && !s.screenBusy) L.sound("normal");
     if (L.desk && L.desk.notify) L.desk.notify(title, body, route, false);
-    if (L.desk && L.desk.bubbleNotify) L.desk.bubbleNotify({ id: "chat-" + c.id, title, body, route, kind: "chat" });
+    // En el muñeco: de quién es, el mensaje completo y un campo para responder sin abrir la app.
+    if (L.desk && L.desk.bubbleNotify) L.desk.bubbleNotify({ id: "chat-" + c.id, title, body, route, kind: "chat", chat: c.id,
+      para: c.tipo === "directo" ? (autor ? autor.name : "") : nombreChat(c), grupo: c.tipo !== "directo",
+      msgs: [{ autor: autor ? autor.name : "", texto: (m.texto || (m.adjunto ? "📎 Envió un archivo" : "🔗 Envió un enlace")).slice(0, 600) }] });
     if (!(s.route && s.route.name === "chat")) L.toast("💬 " + title + ": " + body.slice(0, 60));
   };
 
@@ -241,6 +244,13 @@
       </div>`;
   }
 
+  // Respuesta escrita en el globito del muñeco.
+  L.chatResponder = async (a) => {
+    const texto = String(a.texto || "").trim();
+    if (!texto || !a.chat || !st().chats.some((c) => c.id === a.chat)) return;
+    const r = await act().chatEnviar(a.chat, { texto });
+    if (r) act().chatMarca(a.chat, "at");
+  };
   // Abrir (o crear) la conversación con una persona, o el grupo de un proyecto.
   L.escribirA = async (uid) => { const c = await act().chatDirecto(uid); if (c) { L.closeSheet && L.closeSheet(); L.go("#chat/" + c.id); } };
   L.chatDelProyecto = async (pid) => { const c = await act().chatProyecto(pid); if (c) L.go("#chat/" + c.id); };

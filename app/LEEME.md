@@ -361,3 +361,8 @@ Próxima etapa: aprobaciones y resumen del día para Dirección.
 ## Resumen de lo nuevo al actualizar (2.37.2)
 
 - La ventana de "Actualización obligatoria" muestra un resumen corto de lo que trae la versión nueva. Sale de app/NOVEDADES.md (una línea "- …" por cambio), que se actualiza con cada versión y queda como notas del release.
+
+## Responder el chat desde el muñeco (2.38)
+
+- Cuando llega un mensaje y la app no está al frente, el globito del muñeco muestra **de quién es** ("Mensaje de Víctor Viz", o el nombre del grupo), **los últimos mensajes** que escribió y un campo **"Responder a…"**. Enter envía (Shift+Enter baja de línea) y el globito confirma "✓ Enviado a …". "Abrir chat" lleva a la conversación completa.
+- Si la persona escribe varias veces seguidas, los mensajes se juntan en el mismo globito (sin borrar lo que estás escribiendo). El globito no se cierra mientras escribes la respuesta.

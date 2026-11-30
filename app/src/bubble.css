@@ -78,3 +78,16 @@ body.muneco #doll { left: 0; top: 0; }
 #doll { overflow: visible; }
 #menu { scrollbar-width: thin; }
 #menu::-webkit-scrollbar { width: 6px; } #menu::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; } #menu::-webkit-scrollbar-button { display: none; }
+/* Mensaje de chat con respuesta (2.38) */
+.card.chat { cursor: default; border-left-color: #0057ff; }
+.card.chat .chat-de { display: block; font-size: 12px; color: var(--muted); }
+.card.chat .chat-de .para { display: inline; color: var(--ink); font-weight: 700; }
+.card.chat .msgs { margin: 6px 0 8px; display: grid; gap: 4px; max-height: 150px; overflow-y: auto; }
+.card.chat .msg { margin: 0; padding: 6px 9px; border-radius: 10px 10px 10px 3px; background: var(--hover); white-space: pre-wrap; word-break: break-word; line-height: 1.35; }
+.card.chat .msg i { font-style: normal; font-weight: 600; color: var(--muted); }
+.card.chat textarea { width: 100%; box-sizing: border-box; resize: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; background: transparent; color: var(--ink); }
+.card.chat textarea:focus { outline: 2px solid #0057ff; outline-offset: -1px; }
+.card.chat .reply-acts { display: flex; gap: 6px; margin-top: 6px; }
+.card.chat .reply-acts button { flex: 1; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 8px; padding: 5px 0; font: inherit; font-weight: 600; cursor: pointer; }
+.card.chat .reply-acts .enviar { background: #0057ff; border-color: #0057ff; color: #fff; }
+.card.chat .enviado { margin: 4px 0 0; font-weight: 600; color: #22a06b; }

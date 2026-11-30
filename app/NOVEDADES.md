@@ -1,4 +1,3 @@
-- El plan se aprueba solo cuando dan su visto bueno quienes tienen entregables, y pasa de una vez a los cronogramas
-- Quien arma el plan ya lo aprueba al crearlo: no tiene que esperar a nadie más
-- Las pestañas y el chat se leen bien en el tema oscuro
-- Las actualizaciones son obligatorias y muestran este resumen de lo nuevo
+- Responde los mensajes del chat desde el globito del muñeco, sin abrir la app
+- El globito muestra quién te escribió y lo que te dijo, para responder con contexto
+- Si te escriben varias veces seguidas, los mensajes se juntan en el mismo globito

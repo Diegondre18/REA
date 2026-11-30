@@ -952,6 +952,7 @@
       else if (a.type === "bell") set({ bellOpen: true });
       else if (a.type === "open") { if (n) act.readNotif(n); if (a.route) go(a.route); }
       else if (a.type === "custom" && L.onBubbleCustom) L.onBubbleCustom(a);
+      else if (a.type === "chat-reply" && L.chatResponder) L.chatResponder(a);
     });
     if (desk.bubbleVisible) desk.bubbleVisible().then((v) => set({ bubbleVisible: !!v })).catch(() => {});
     if (desk.screenBusy) desk.screenBusy().then((v) => set({ screenBusy: !!v })).catch(() => {});
