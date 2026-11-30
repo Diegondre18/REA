@@ -846,7 +846,7 @@ a.fin-row:hover { background: var(--lo); border-radius: 8px; }
 .o-agent { font-size: clamp(10px, calc(var(--z, 3) * 3.3px), 14px); font-weight: 700; color: #2a2228; background: rgba(255,255,255,0.85); padding: 0 5px; border-radius: 5px; transform-origin: center; }
 .o-count { font-size: clamp(10.5px, calc(var(--z, 3) * 3.5px), 14px); font-weight: 700; color: #fff; background: var(--blue); min-width: 18px; text-align: center; padding: 1px 5px; border-radius: 9px; border: 2px solid #fff; }
 .o-count.alta { background: var(--red); }
-.o-zone { font-size: clamp(9px, calc(var(--z, 3) * 3px), 13px); font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #5d5158; background: rgba(255,255,255,0.5); padding: 1px 6px; border-radius: 4px; }
+.o-zone { font-size: clamp(8px, calc(var(--z, 3) * 2.2px), 11px); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(70, 60, 66, 0.75); background: transparent; padding: 0 4px; border-radius: 4px; text-shadow: 0 0 3px rgba(255,255,255,0.9), 0 0 1px #fff; white-space: nowrap; }
 .pix-preview { image-rendering: pixelated; background: var(--lo); border-radius: 12px; }
 .pix-stage { display: flex; gap: 12px; justify-content: center; }
 .pix-mini .pix-preview { width: 40px; height: 62px; border-radius: 8px; }
@@ -855,7 +855,7 @@ a.fin-row:hover { background: var(--lo); border-radius: 8px; }
 .swatch[aria-pressed="true"] { outline: 3px solid var(--blue); outline-offset: 2px; }
 .swatch:disabled { cursor: not-allowed; opacity: 0.45; }
 .swatch i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000; }
-.o-zone.o-row { background: #fbf9f6; color: #4a4046; box-shadow: 0 0 0 1px rgba(60,50,55,0.18); }
+.o-zone.o-row { background: transparent; color: rgba(70, 60, 66, 0.8); box-shadow: none; font-size: clamp(7.5px, calc(var(--z, 3) * 2px), 10px); }
 
 /* ---------- estados, tocar el hombro y burbuja ---------- */
 .pres { position: relative; }
@@ -1060,7 +1060,7 @@ input.time-in { width: 120px !important; flex: none; }
 /* ---------- oficina: zoom, puntos de estado, paneles, TV y ranking ---------- */
 .office-stage { position: relative; overflow: hidden; }
 .office-overlay .o-zone { pointer-events: auto; cursor: pointer; transition: background 0.15s, color 0.15s; }
-.office-overlay .o-zone:hover, .office-overlay .o-zone.on { background: #0057ff; color: #fff; box-shadow: none; }
+.office-overlay .o-zone:hover, .office-overlay .o-zone.on { background: #0057ff; color: #fff; box-shadow: none; text-shadow: none; }
 .office-overlay .o-zone.o-tv { font-size: clamp(8px, calc(var(--z, 3) * 2.4px), 11px); background: #1f1f1f; color: #fff; }
 .office-overlay .o-dot { min-width: clamp(8px, calc(var(--z, 3) * 2.6px), 14px); height: clamp(8px, calc(var(--z, 3) * 2.6px), 14px); border-radius: 999px; background: var(--pc, #22a06b); box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgba(0,0,0,0.35); font-size: 0; }
 .office-overlay .o-dot.me { font-size: clamp(9px, calc(var(--z, 3) * 2.6px), 13px); font-weight: 700; color: #fff; padding: 0 6px; height: auto; line-height: 1.5; background: #0057ff; box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px var(--pc, #22a06b); }
@@ -1454,3 +1454,12 @@ button.cap-item { cursor: pointer; } button.cap-item:hover { background: var(--h
 .pestana.principal .pestana-ir { padding-right: 12px; }
 .pestana-x { border: 0; background: none; color: var(--muted); font-size: 11px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
 .pestana-x:hover { background: rgba(0,0,0,0.07); color: var(--fg); }
+
+/* Mi puesto (2.35) */
+.puesto-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0; width: min(1180px, 100%); height: min(720px, calc(100vh - 80px)); padding: 0; overflow: hidden; }
+.puesto-escena { position: relative; min-height: 0; background: radial-gradient(ellipse at 50% 40%, #f3efe9 0%, #e1dbd2 100%); }
+.puesto-escena canvas { position: absolute; inset: 0; image-rendering: pixelated; }
+.puesto-info { display: flex; flex-direction: column; gap: 10px; padding: 22px 20px; overflow-y: auto; border-left: 1px solid var(--line); }
+.puesto-info .o-prem.falta > div { opacity: 0.85; }
+.puesto-info .o-prem small { display: block; color: var(--muted); font-size: 11.5px; }
+@media (max-width: 860px) { .puesto-card { grid-template-columns: 1fr; grid-template-rows: 1fr auto; } .puesto-info { border-left: 0; border-top: 1px solid var(--line); max-height: 40vh; } }

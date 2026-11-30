@@ -61,6 +61,17 @@
     }
   }
   // Rectángulo pintado sobre la pared del fondo (y = 0) o la izquierda (x = 0).
+  // Premio en pixel art (el mismo dibujo de 8×8 del panel de premios), parado sobre un punto del dibujo.
+  // k: tamaño de cada pixel del ícono. Lleva contorno oscuro para que se lea sobre cualquier fondo.
+  function sprite(ctx, id, sx, sy, k) {
+    const ic = L.PREMIO_ICONS && L.PREMIO_ICONS[id];
+    if (!ic) return;
+    k = Math.max(1, Math.round(k));
+    const x0 = Math.round(sx - 4 * k), y0 = Math.round(sy - 8 * k);
+    ctx.fillStyle = INK;
+    for (const [x, y, w, h] of ic) ctx.fillRect(x0 + x * k - 1, y0 + y * k - 1, w * k + 2, h * k + 2);
+    for (const [x, y, w, h, c] of ic) { ctx.fillStyle = c; ctx.fillRect(x0 + x * k, y0 + y * k, w * k, h * k); }
+  }
   const onWallY = (a, b, z1, z2) => [P(a, 0, z1), P(b, 0, z1), P(b, 0, z2), P(a, 0, z2)];
   const onWallX = (a, b, z1, z2) => [P(0, a, z1), P(0, b, z1), P(0, b, z2), P(0, a, z2)];
 
@@ -206,28 +217,22 @@
     box(ctx, x + 0.75, y + 0.35, 11, 0.12, 0.12, 2, C.metal);
     box(ctx, x + 0.45, y + 0.3, 13, 0.75, 0.12, 6, "#3d3e48", scr, "#2f3039");
     box(ctx, x + 0.5, y + 0.6, 11, 0.6, 0.18, 1, "#d9d9de", "#bdbdc4", "#a9a9b0", null);
-    const v = dk.u && Array.isArray(dk.u.premios) && dk.u.premios.some((p) => ["trofeo", "cuadro", "taza"].includes(p)) ? 3 : (dk.i || 0) % 4;
-    if (v === 0) box(ctx, x + 1.55, y + 0.3, 11, 0.12, 0.35, 5, "#c0503f", "#a84434", "#8f3a2c");
-    if (v === 1) box(ctx, x + 1.55, y + 0.5, 11, 0.18, 0.18, 3, "#f4f1ea", "#dcd7cf", "#c7c1b8");
-    if (v === 2) { box(ctx, x + 1.45, y + 0.3, 11, 0.4, 0.3, 2, "#5c7fb8"); box(ctx, x + 1.45, y + 0.3, 13, 0.4, 0.3, 2, "#e0c46c"); }
+    // Premios del muñeco sobre el escritorio, con el mismo dibujo del panel de premios. Sin premios, la
+    // decoración de siempre (libro, taza o carpetas).
+    const pr = (dk.u && Array.isArray(dk.u.premios)) ? dk.u.premios : [];
+    const enEscritorio = ["lampara", "planta", "cuadro", "trofeo", "medalla", "taza", "estrella", "rayo", "gota"].filter((id) => pr.includes(id));
+    if (!enEscritorio.length) {
+      const v = (dk.i || 0) % 4;
+      if (v === 0) box(ctx, x + 1.55, y + 0.3, 11, 0.12, 0.35, 5, "#c0503f", "#a84434", "#8f3a2c");
+      if (v === 1) box(ctx, x + 1.55, y + 0.5, 11, 0.18, 0.18, 3, "#f4f1ea", "#dcd7cf", "#c7c1b8");
+      if (v === 2) { box(ctx, x + 1.45, y + 0.3, 11, 0.4, 0.3, 2, "#5c7fb8"); box(ctx, x + 1.45, y + 0.3, 13, 0.4, 0.3, 2, "#e0c46c"); }
+    }
     // Nota amarilla en el puesto de quien está ausente.
     if (st === "absent") box(ctx, x + 0.15, y + 0.55, 11, 0.3, 0.25, 3, "#f6e27a", "#e4cc5c", "#d1b94a", null);
-    // Premios del muñeco sobre el escritorio.
-    const pr = (dk.u && Array.isArray(dk.u.premios)) ? dk.u.premios : [];
-    const left = [[0.1, 0.22], [0.1, 0.6]], right = [[1.45, 0.25], [1.68, 0.58]];
-    for (const id of ["lampara", "planta", "medalla", "trofeo", "cuadro", "taza"]) {
-      if (!pr.includes(id)) continue;
-      const slot = (id === "lampara" || id === "planta" || id === "medalla" ? left : right).shift();
-      if (!slot) continue;
-      const sx = x + slot[0], sy = y + slot[1];
-      if (id === "lampara") { box(ctx, sx + 0.1, sy + 0.1, 11, 0.1, 0.1, 9, C.metal); box(ctx, sx, sy, 20, 0.3, 0.3, 3, "#fbe7a8", "#f3d77f", "#e9c968"); }
-      else if (id === "planta") { box(ctx, sx + 0.04, sy + 0.04, 11, 0.22, 0.22, 3, C.pot, "#d6cdc3", "#c7bdb2"); box(ctx, sx, sy, 14, 0.3, 0.3, 4, C.leaf, C.leaf2, C.leaf3); }
-      else if (id === "trofeo") { box(ctx, sx + 0.06, sy + 0.06, 11, 0.16, 0.16, 1, "#c08f12"); box(ctx, sx, sy, 12, 0.28, 0.28, 4, "#f2c94c", "#d9a925", "#c08f12"); }
-      else if (id === "cuadro") { box(ctx, sx, sy, 11, 0.36, 0.07, 5, "#8b5a2b", "#5fb4ff", "#6e4a2e"); }
-      else if (id === "medalla") { box(ctx, sx + 0.1, sy, 11, 0.06, 0.06, 6, "#0057ff"); box(ctx, sx + 0.02, sy - 0.02, 15, 0.22, 0.08, 4, "#f2c94c", "#d9a925", "#c08f12"); }
-      else if (id === "taza") { box(ctx, sx, sy, 11, 0.17, 0.17, 2, "#ea0029", "#c4001f", "#a3001a"); }
-    }
-    if (!pr.length || pr.length < 3) { /* deja la decoración normal */ }
+    // Lugares: a la izquierda del monitor (atrás, adelante) y a la derecha (atrás, medio, adelante).
+    const lugares = [[0.22, 0.35], [1.6, 0.3], [0.3, 0.75], [1.82, 0.55], [1.5, 0.8], [0.12, 0.55]];
+    const puestos = enEscritorio.slice(0, lugares.length).map((id, n) => ({ id, sx: x + lugares[n][0], sy: y + lugares[n][1] })).sort((a2, b2) => a2.sx + a2.sy - (b2.sx + b2.sy));
+    for (const it of puestos) { const [ppx, ppy] = P(it.sx, it.sy, 11); sprite(ctx, it.id, ppx, ppy, U * (it.id === "lampara" || it.id === "planta" ? 0.75 : 0.55)); }
     // Cumpleaños: globos sobre el puesto.
     if (dk.u && dk.u.cumple && dk.u.cumple === L.todayIso().slice(5)) {
       const cols = ["#ea0029", "#e8c100", "#0057ff"];
@@ -279,18 +284,27 @@
     box(ctx, m.x + 2.1, m.y + 0.6, 11, 0.6, 0.6, 9, "#fbfaf7", "#e4e0d8", "#d1ccc2");
     box(ctx, m.x + 3.2, m.y + 0.4, 11, 0.12, 1.2, 1, "#9fb6c8", null, null, null);
   }
-  function drawLounge(ctx, mp) {
-    const { sofa, coffee, bar, lamp } = mp;
+  // Cafetería: cada mueble por separado, para que quien está al frente se vea por delante (no tapado).
+  function drawRug(ctx, mp) {
+    const { sofa, coffee } = mp;
     fillPoly(ctx, [P(sofa.x - 0.5, coffee.y - 0.5), P(sofa.x + 3.5, coffee.y - 0.5), P(sofa.x + 3.5, sofa.y + 0.5), P(sofa.x - 0.5, sofa.y + 0.5)], C.rug);
+  }
+  function drawCoffee(ctx, coffee) {
     box(ctx, coffee.x, coffee.y + 0.1, 0, coffee.w, 0.8, 6, C.woodDark, "#8e6f4c", "#7a5e40");
     box(ctx, coffee.x + 0.4, coffee.y + 0.3, 6, 0.6, 0.4, 2, C.paper);
+  }
+  function drawSofa(ctx, sofa) {
     box(ctx, sofa.x, sofa.y, 0, sofa.w, 1, 6, C.sofa, "#d3c8bb", "#c1b5a7");
     box(ctx, sofa.x, sofa.y + 0.7, 6, sofa.w, 0.3, 8, C.sofa, "#d3c8bb", "#c1b5a7");
     box(ctx, sofa.x - 0.1, sofa.y, 6, 0.25, 1, 4, C.sofa); box(ctx, sofa.x + sofa.w - 0.15, sofa.y, 6, 0.25, 1, 4, C.sofa);
+  }
+  function drawBar(ctx, bar) {
     box(ctx, bar.x, bar.y, 0, bar.w, 1, 11, "#5d5158", "#4f444b", "#43393f");
     box(ctx, bar.x, bar.y, 11, bar.w, 1, 1, "#e8e2da");
     box(ctx, bar.x + 0.3, bar.y + 0.2, 12, 0.5, 0.5, 6, "#2d2f36", "#3a3c44", "#26282d");
     box(ctx, bar.x + 1.3, bar.y + 0.4, 12, 0.2, 0.2, 2, "#f4f1ea"); box(ctx, bar.x + 1.7, bar.y + 0.3, 12, 0.2, 0.2, 2, "#c0503f");
+  }
+  function drawFloorLamp(ctx, lamp) {
     box(ctx, lamp.x + 0.45, lamp.y + 0.45, 0, 0.1, 0.1, 22, C.metal);
     box(ctx, lamp.x + 0.25, lamp.y + 0.25, 22, 0.5, 0.5, 5, "#fbe7a8", "#f3d77f", "#e9c968");
   }
@@ -447,6 +461,7 @@
     zone(0, 8, 7, D, C.lab, C.labLine);
     zone(m.RX + 11, 0, W, D, "#d3d9e0", "#c7ced7");
     floorLogo(ctx, m.logoFloor.x, m.logoFloor.y, m.logoFloor.size, "rgba(0,87,255,0.55)");
+    drawRug(ctx, m);
     drawVR(ctx, m.tech, 0);
     for (let i = 1; i < 7; i++) line(ctx, P(i, 8), P(i, D), C.labLine);
     // Franja de color de cada área frente a su fila de escritorios.
@@ -696,7 +711,12 @@
       add(m.maq.x + m.maq.y + m.maq.w + m.maq.d - 1, () => drawMaqueta(ctx, m.maq));
       for (const [x, y] of m.stools) add(x + y + 1, () => box(ctx, x + 0.3, y + 0.3, 0, 0.4, 0.4, 7, "#5a5560", "#4a4650", "#3e3a44"));
       add(m.shelf.x + m.shelf.y + m.shelf.w, () => drawShelf(ctx, m.shelf));
-      add(m.coffee.x + m.coffee.y + 1, () => drawLounge(ctx, m));
+      // Profundidad de cada mueble según su base (x + y del centro): quien está delante se dibuja después.
+      const prof = (o) => o.x + o.y + ((o.w || 1) + (o.d || 1)) / 2 - 0.5;
+      add(prof(m.coffee), () => drawCoffee(ctx, m.coffee));
+      add(prof(m.sofa), () => drawSofa(ctx, m.sofa));
+      add(prof(m.bar), () => drawBar(ctx, m.bar));
+      add(m.lamp.x + m.lamp.y + 0.5, () => drawFloorLamp(ctx, m.lamp));
       const tc = m.tech;
       add(tc.printers.x + tc.printers.y + 3, () => drawPrinters(ctx, tc, t));
       add(tc.laser.x + tc.laser.y + 2, () => drawLaser(ctx, tc));
@@ -789,7 +809,8 @@
         if (c.total) want.set("c" + sp.a.id, { x: px + 8 * U, y: py - 22 * U, cls: L.cx("o-count", c.alta && "alta"), text: String(c.total) });
       }
       const zl = (key, x, y, text, extraCls) => { if (!focus || focus.key === key) want.set("z" + key, { x, y, cls: L.cx("o-zone", extraCls, focus && focus.key === key && "on"), text, zone: key }); };
-      for (const row of map.rows) { if (focus && focus.key !== "row-" + row.id) continue; const [x, y] = P(map.DX - 0.1, row.y + 2.7); want.set("zrow-" + row.id, { x, y: y + 4 * U, cls: L.cx("o-zone o-row", focus && focus.key === "row-" + row.id && "on"), text: row.label, left: true, zone: "row-" + row.id }); }
+      // El nombre de cada área va al lado de su fila (antes del primer puesto), pequeño, para no tapar los puestos.
+      for (const row of map.rows) { if (focus && focus.key !== "row-" + row.id) continue; const [x, y] = P(map.DX - 0.4, row.y + 2.7); want.set("zrow-" + row.id, { x, y: y + 3 * U, cls: L.cx("o-zone o-row", focus && focus.key === "row-" + row.id && "on"), text: row.label, right: true, zone: "row-" + row.id }); }
       { const [x, y] = P(0, 3.5, 43); zl("direccion", x, y, "Dirección"); }
       { const [x, y] = P(0, 12.3, 43); zl("lab", x, y, "Laboratorio de agentes"); }
       { const [x, y] = P(map.meet.x + 2.5, 0, 43); zl("meet", x, y, data.meet ? "Reunión: " + data.meet.title : "Sala de juntas"); }
@@ -803,7 +824,7 @@
         if (el.textContent !== v.text) el.textContent = v.text;
         if (v.zone) el.dataset.zone = v.zone;
         if (v.color !== undefined) el.style.setProperty("--pc", v.color);
-        el.style.transform = `translate(${v.x / DPR}px, ${v.y / DPR}px) translate(${v.left ? "0" : "-50%"}, -100%)`;
+        el.style.transform = `translate(${v.x / DPR}px, ${v.y / DPR}px) translate(${v.left ? "0" : v.right ? "-100%" : "-50%"}, -100%)`;
       }
       for (const [k, el] of labels) if (!want.has(k)) { el.remove(); labels.delete(k); }
     }
@@ -942,7 +963,7 @@
 
   /* ================= vista ================= */
   // Panel del puesto de una persona (al hacer zoom): estado, en qué trabaja y sus premios.
-  function DeskPanel({ u, onClose }) {
+  function DeskPanel({ u, onClose, onVisit }) {
     L.useStore();
     const isMe = u.id === L.state.me.id;
     const pr = q.presenceInfo(u);
@@ -958,6 +979,7 @@
       <div class="o-stats"><span><b>${r ? r.total : 0}</b>pts esta semana</span><span><b>${gracias}</b>agradecimientos</span><span><b>${prem.length}</b>premios</span></div>
       <span class="lbl">Premios</span>
       ${prem.length ? html`<div class="o-prem">${prem.map((x) => html`<div key=${x.id}><${L.PremioIcon} id=${x.id} on=${true} /><span>${x.label}</span></div>`)}</div>` : html`<p class="muted">${isMe ? "Aún no tienes premios: entregas a tiempo, pausas activas y agradecimientos los desbloquean." : "Aún no tiene premios."}</p>`}
+      ${onVisit && html`<button type="button" class="btn primary sm" onClick=${() => onVisit(u)}>${isMe ? "Entrar a mi puesto" : "Visitar su puesto"}</button>`}
       <div class="inline wrap">${!isMe && html`<button type="button" class="btn sm" onClick=${() => L.openSheet("toque", u.id)}>Tocar el hombro</button><button type="button" class="btn sm" onClick=${() => L.openSheet("gracias", u.id)}>Dar las gracias</button>`}
         ${isMe && html`<a class="btn sm" href="#semana">Ver cómo ganar más</a>`}</div>
     </aside>`;
@@ -997,6 +1019,113 @@
     </div>`;
   }
 
+  /* ================= "Mi puesto": el rincón de cada persona ================= */
+  // Una habitación propia en pixel art: el escritorio, el muñeco (con gafas, bufanda o gorra si las ganó) y todos
+  // los premios en su lugar: el cuadro en la pared, la planta grande en la esquina, la lámpara y la taza en el
+  // escritorio, y los trofeos y medallas en la repisa. Lo que falta por ganar se ve como una silueta.
+  const PARED = ["cuadro"], REPISA = ["trofeo", "medalla", "estrella", "rayo", "gota"], MESA = ["lampara", "taza"];
+  function ghost(ctx, id, sx, sy, k) {
+    const ic = L.PREMIO_ICONS && L.PREMIO_ICONS[id];
+    if (!ic) return;
+    k = Math.max(1, Math.round(k));
+    const x0 = Math.round(sx - 4 * k), y0 = Math.round(sy - 8 * k);
+    ctx.fillStyle = "rgba(58,47,54,0.16)";
+    for (const [x, y, w, h] of ic) ctx.fillRect(x0 + x * k, y0 + y * k, w * k, h * k);
+  }
+  function drawRoom(ctx, cw, ch, u, t) {
+    const W = 7, D = 5, H = 40;
+    const prev = { U, OX, OY };
+    U = Math.min(cw / 108, ch / 98);
+    OX = Math.round(cw / 2 - 8 * U); OY = Math.round((ch - 88 * U) / 2 + 40 * U);
+    try {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.imageSmoothingEnabled = false;
+      const pr = (L.premiosDe ? L.premiosDe(u) : u.premios) || [];
+      const tiene = (id) => pr.includes(id);
+      // Piso de madera, paredes y zócalo.
+      fillPoly(ctx, [P(0, 0), P(W, 0), P(W, D), P(0, D)], "#d9c4a6");
+      for (let i = 1; i < W; i++) line(ctx, P(i, 0), P(i, D), "#cbb495");
+      fillPoly(ctx, [P(0, D, 0), P(W, D, 0), P(W, D, -4), P(0, D, -4)], "#7b6f75");
+      fillPoly(ctx, [P(W, 0, 0), P(W, D, 0), P(W, D, -4), P(W, 0, -4)], "#685d63");
+      fillPoly(ctx, [P(0, 0, 0), P(W, 0, 0), P(W, 0, H), P(0, 0, H)], "#e9e2d8");
+      fillPoly(ctx, [P(0, 0, 0), P(0, D, 0), P(0, D, H), P(0, 0, H)], "#d8cfc3");
+      fillPoly(ctx, [P(-0.3, -0.3, H), P(W, -0.3, H), P(W, 0, H), P(0, 0, H)], C.cap);
+      fillPoly(ctx, [P(-0.3, -0.3, H), P(0, 0, H), P(0, D, H), P(-0.3, D, H)], C.cap);
+      line(ctx, P(0, 0, 0), P(0, 0, H), C.edge);
+      fillPoly(ctx, onWallY(0, W, 0, 3), "#cbbfb1"); fillPoly(ctx, onWallX(0, D, 0, 3), "#bfb2a3");
+      // Ventana y letrero con el nombre.
+      fillPoly(ctx, onWallY(4.6, 6.6, 14, 34), C.frame); fillPoly(ctx, onWallY(4.75, 6.45, 15, 33), C.win);
+      line(ctx, P(5.6, 0, 15), P(5.6, 0, 33), "#c4d3de");
+      wallText(ctx, (L.state.me && u.id === L.state.me.id ? "Mi puesto" : "Puesto de " + L.first(u.name)), 0.5, 35, 2.6, "#3a2f36", 700);
+      wallText(ctx, "// LAP Cerebro", 0.5, 31, 1.6, "#0057ff", 500);
+      // Cuadro en la pared (grande).
+      const [cxp, cyp] = P(2.6, 0, 16);
+      if (tiene("cuadro")) sprite(ctx, "cuadro", cxp, cyp, U * 1.4); else ghost(ctx, "cuadro", cxp, cyp, U * 1.4);
+      // Repisa en la pared izquierda con trofeos, medallas y premios de la semana.
+      for (const z of [12, 24]) box(ctx, 0, 0.8, z, 0.55, 3.4, 1.2, C.wood, C.woodSide, C.woodDark);
+      REPISA.forEach((id, n) => {
+        const z = n < 3 ? 25.2 : 13.2, yy = n < 3 ? 1.3 + n * 1.1 : 1.6 + (n - 3) * 1.4;
+        const [sx, sy] = P(0.3, yy, z);
+        if (tiene(id)) sprite(ctx, id, sx, sy, U * 0.75); else ghost(ctx, id, sx, sy, U * 0.75);
+      });
+      // Tapete.
+      fillPoly(ctx, [P(2, 2.4), P(6, 2.4), P(6, 4.6), P(2, 4.6)], "#c9b9a8");
+      fillPoly(ctx, [P(2.2, 2.6), P(5.8, 2.6), P(5.8, 4.4), P(2.2, 4.4)], "#d8c9b8");
+      // Planta grande en la esquina.
+      { const [gx, gy] = P(6.3, 0.8, 0); if (tiene("planta")) sprite(ctx, "planta", gx, gy, U * 1.8); else ghost(ctx, "planta", gx, gy, U * 1.8); }
+      // Escritorio con lámpara y taza (y silla).
+      const dk = { x: 2.2, y: 0.9, i: 0, u: { ...u, premios: pr.filter((id) => MESA.includes(id)) } };
+      drawDesk(ctx, dk, L.state.me && u.taskId ? "working" : "online");
+      drawChairSeat(ctx, dk.x + 0.5, dk.y + 1.5); drawChairBack(ctx, dk.x + 0.5, dk.y + 1.5);
+      // El muñeco, de pie frente a su escritorio.
+      const [px, py] = P(4.6, 3.2);
+      const k = Math.max(1, Math.round(U)), ow = Math.max(1, Math.round(k * 0.4));
+      const cfg = L.PIX.withExtra(L.PIX.config(u), "", pr, t);
+      ctx.fillStyle = "rgba(40,30,35,0.22)"; ctx.fillRect(px - 4 * k, py - k, 9 * k, 2 * k);
+      L.PIX.drawFigure(ctx, px - 6 * k, py - 21 * k, { ...cfg, blink: Math.floor(t / 2600) % 7 === 3 }, "front", 0, false, false, k, ow);
+    } finally { U = prev.U; OX = prev.OX; OY = prev.OY; }
+  }
+  function PuestoModal({ u: u0, onClose }) {
+    L.useStore();
+    const u = q.user(u0.id) || u0;
+    const cv = useRef(null), box0 = useRef(null);
+    const isMe = L.state.me && u.id === L.state.me.id;
+    useEffect(() => {
+      let raf = 0;
+      const pintar = (t) => {
+        const c = cv.current, b = box0.current;
+        if (c && b) {
+          const dpr = window.devicePixelRatio || 1, w = b.clientWidth, h = b.clientHeight;
+          if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.width = w + "px"; c.style.height = h + "px"; }
+          drawRoom(c.getContext("2d"), c.width, c.height, q.user(u.id) || u, t);
+        }
+        raf = setTimeout(() => requestAnimationFrame(pintar), 180);
+      };
+      requestAnimationFrame(pintar);
+      const esc = (e) => { if (e.key === "Escape") onClose(); };
+      window.addEventListener("keydown", esc);
+      return () => { clearTimeout(raf); window.removeEventListener("keydown", esc); };
+    }, [u.id]);
+    const pr = (L.premiosDe ? L.premiosDe(u) : u.premios) || [];
+    const lista = (L.PREMIOS || []);
+    const ganados = lista.filter((x) => pr.includes(x.id)), faltan = lista.filter((x) => !pr.includes(x.id));
+    return html`<div class="board-modal puesto-modal" onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div class="puesto-card glass" role="dialog" aria-label=${isMe ? "Mi puesto" : "Puesto de " + u.name}>
+        <button type="button" class="o-close" aria-label="Volver a la oficina" onClick=${onClose}>×</button>
+        <div class="puesto-escena pix" ref=${box0}><canvas ref=${cv} aria-hidden="true"></canvas></div>
+        <aside class="puesto-info">
+          <div class="o-panel-head"><${L.Avatar} id=${u.id} cls="xl" dot /><div><b>${isMe ? "Mi puesto" : u.name}</b><small>${u.cargo || L.AREAS.filter((a) => (u.areas || []).includes(a.id)).map((a) => a.label).join(", ")}</small></div></div>
+          <span class="lbl">Premios ganados · ${ganados.length} de ${lista.length}</span>
+          ${ganados.length ? html`<div class="o-prem">${ganados.map((x) => html`<div key=${x.id}><${L.PremioIcon} id=${x.id} on=${true} /><span>${x.label}</span></div>`)}</div>` : html`<p class="muted">${isMe ? "Aún no tienes premios." : "Aún no tiene premios."}</p>`}
+          ${isMe && faltan.length > 0 && html`<span class="lbl">Por ganar</span><div class="o-prem falta">${faltan.map((x) => html`<div key=${x.id} title=${x.how}><${L.PremioIcon} id=${x.id} on=${false} /><span>${x.label}<small>${x.how}${x.goal ? " · " + Math.min(x.goal, x.val()) + " de " + x.goal : ""}</small></span></div>`)}</div>`}
+          <div class="inline wrap">${!isMe && html`<button type="button" class="btn sm" onClick=${() => L.openSheet("toque", u.id)}>Tocar el hombro</button><button type="button" class="btn sm" onClick=${() => L.openSheet("gracias", u.id)}>Dar las gracias</button>`}
+            ${isMe && html`<button type="button" class="btn sm" onClick=${() => L.openSheet("muneco")}>Cambiar mi muñeco</button>`}</div>
+        </aside>
+      </div>
+    </div>`;
+  }
+
   function Oficina() {
     const s = L.useStore();
     const cv = useRef(null), ov = useRef(null), wrap = useRef(null), eng = useRef(null);
@@ -1005,6 +1134,7 @@
     const [view, setView] = useState(null); // { kind: "desk", u } | { kind: "zone", key }
     const [names, setNames] = useState(false);
     const [board, setBoard] = useState(false);
+    const [puesto, setPuesto] = useState(null); // persona cuyo puesto se está visitando
     const meetNow = () => {
       const now = new Date(), t = L.todayIso(), mins = now.getHours() * 60 + now.getMinutes();
       const mm = (h) => { const [a, b] = String(h || "").split(":").map(Number); return (a || 0) * 60 + (b || 0); };
@@ -1052,7 +1182,7 @@
       <${L.PageHead} title="Oficina" sub=${`${L.plural(online.length, "persona conectada", "personas conectadas")}${away.length ? ` · ${away.length} fuera del puesto` : ""} · clic en el nombre de un área o en un puesto para acercarte`}>
         ${view ? html`<button type="button" class="btn primary" onClick=${closeView}>Ver toda la oficina</button>` : html`<button type="button" class=${L.cx("btn", names && "on")} aria-pressed=${names} onClick=${() => setNames(!names)}>${names ? "Ocultar nombres" : "Mostrar nombres"}</button>`}
         <button type="button" class="btn" onClick=${() => setBoard(true)}>Ranking y anuncios</button>
-        <button type="button" class="btn" onClick=${() => openDesk(s.me)}>Mi puesto</button>
+        <button type="button" class="btn" onClick=${() => setPuesto(s.me)}>Mi puesto</button>
         <button type="button" class="btn ghost" onClick=${() => L.go("#pantalla")} title="Para una TV del estudio: oficina grande, entregas y quién está">Pantalla TV</button>
         <button type="button" class="btn" onClick=${() => L.openSheet("muneco")}>${hasDoll ? "Mi muñeco" : "Crear mi muñeco"}</button>
       <//>
@@ -1063,19 +1193,20 @@
           <div ref=${ov} class="office-overlay"></div>
           ${menu && html`<div class="o-menu glass" role="menu" style=${{ left: menu.x + "px", top: menu.y + "px" }} onMouseLeave=${() => setMenu(null)}>
             <div class="o-menu-head"><b>${menu.u.name}</b><small><${L.PresDot} id=${q.presence(menu.u)} /> ${q.presenceInfo(menu.u).label}</small></div>
-            <button type="button" role="menuitem" onClick=${() => openDesk(menu.u)}>Ver su puesto y premios</button>
+            <button type="button" role="menuitem" onClick=${() => { setMenu(null); setPuesto(menu.u); }}>Visitar su puesto</button>
             <button type="button" role="menuitem" onClick=${() => { setMenu(null); L.openSheet("toque", menu.u.id); }}>Tocar el hombro</button>
             <button type="button" role="menuitem" onClick=${() => { setMenu(null); L.openSheet("gracias", menu.u.id); }}>Dar las gracias</button>
             ${menu.working && html`<button type="button" role="menuitem" onClick=${() => { setMenu(null); L.openTask(menu.u.taskId); }}>Ver en qué trabaja</button>`}
             <button type="button" role="menuitem" onClick=${() => { setMenu(null); L.openSheet("profile", menu.u.id); }}>Ver perfil</button>
           </div>`}
-          ${view && view.kind === "desk" && html`<${DeskPanel} u=${q.user(view.u.id) || view.u} onClose=${closeView} />`}
+          ${view && view.kind === "desk" && html`<${DeskPanel} u=${q.user(view.u.id) || view.u} onClose=${closeView} onVisit=${(u) => setPuesto(u)} />`}
           ${zone && html`<${AreaPanel} zone=${zone} onClose=${closeView} onDesk=${openDesk} />`}
         </div>
       </div>
       ${board && html`<${BoardModal} onClose=${() => setBoard(false)} />`}
+      ${puesto && html`<${PuestoModal} u=${puesto} onClose=${() => setPuesto(null)} />`}
       <div class="office-legend"><span>Pasa el mouse sobre alguien para ver su nombre y tarea</span><span>Clic en el nombre de un área o sala: acercarse</span><span>Clic en un puesto o persona: su puesto y premios</span><span>Clic en la TV de la sala de estar: anuncios y ranking</span><span>Esc: volver a toda la oficina</span></div>`;
   }
 
-  Object.assign(L, { Oficina, createOfficeEngine: createEngine, BoardModal });
+  Object.assign(L, { Oficina, createOfficeEngine: createEngine, BoardModal, PuestoModal });
 })();

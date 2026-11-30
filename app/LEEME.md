@@ -328,3 +328,11 @@ Próxima etapa: aprobaciones y resumen del día para Dirección.
 - **Pagos en efectivo**: "Se paga en efectivo" en el diseño o en la obra, y la casilla "Efectivo" en cada adicional. Ese valor va sin IVA ni retenciones.
 - **Cobros del cliente por diseño y por obra**: cada cobro dice si es de diseño o de obra, y el panel del cliente muestra contrato, pagado, lo que debe y lo que falta por facturar de cada uno.
 - **Visto bueno del plan**: el plan se envía solo a los integrantes que tienen entregables asignados en él. Quien está en el proyecto para supervisar, o sin tareas en ese plan, no tiene que dar visto bueno.
+
+## Oficina: cafetería, letreros, "Mi puesto" y premios (2.35)
+
+- **Cafetería**: el sofá, la mesa, la barra y la lámpara se dibujan cada uno a su profundidad, así que quien está en la barra o en la mesa se ve por delante y ya no queda tapado.
+- **Letreros de las áreas** más pequeños y discretos, al lado de cada fila de puestos (antes del primero), para que no tapen los puestos ni el clic. Siguen sirviendo para acercarse.
+- **Mi puesto**: el botón abre un espacio propio en grande: escritorio, silla, ventana, el muñeco (con gafas, bufanda o gorra si las ganó) y todos los premios en su lugar: el cuadro en la pared, la planta grande en la esquina, la lámpara y la taza en el escritorio, y trofeos y medallas en la repisa. Lo que falta por ganar se ve como una silueta, y al lado la lista con lo que falta para ganarlo.
+- **Visitar el puesto** de alguien: desde el menú de la persona o el panel de su puesto en la oficina.
+- **Premios iguales a lo prometido**: en los escritorios de la oficina y en "Mi puesto" se dibujan con el mismo pixel art del panel de premios.

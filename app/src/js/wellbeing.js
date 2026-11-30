@@ -921,5 +921,5 @@
   }
 
   Object.assign(L, { BigAlert, Ranking, ranking, rankingMes, PremioIcon, BigDoll, campeon, premiosDe, Campeon, PremioBanner, premioActual, puedePremio, guardarPremio, premioModo: modo, premioTick });
-  Object.assign(L, { MunecoDe, CumpleBanner, proximosCumples, celebrate, PomodoroChip, WellAlert, PausaView, CierreView, Bienestar, Premios, WellSettings, PREMIOS, wellRun: runAction });
+  Object.assign(L, { PREMIO_ICONS: ICONS, MunecoDe, CumpleBanner, proximosCumples, celebrate, PomodoroChip, WellAlert, PausaView, CierreView, Bienestar, Premios, WellSettings, PREMIOS, wellRun: runAction });
 })();
