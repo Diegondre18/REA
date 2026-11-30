@@ -354,9 +354,9 @@ Próxima etapa: aprobaciones y resumen del día para Dirección.
 - **Pestañas** y **chat** se leen bien en el tema oscuro.
 - **Actualización obligatoria**: cuando hay una versión nueva lista, sale una ventana en el centro que no se puede cerrar, con el botón "Actualizar ahora". La app busca versiones nuevas cada 30 minutos (antes, cada 4 horas).
 
-## Visto bueno de quien dirige cuando el plan lo arma un apoyo (2.37.1)
+## Quién da visto bueno al plan (2.37.3)
 
-- Además de quienes tienen entregables, también dan visto bueno al plan **quienes están a cargo del proyecto (quien dirige y los apoyos), menos quien lo armó**. Así, si el plan lo arma un apoyo, no pasa a los cronogramas hasta que quien dirige el proyecto lo revise. Cuando están todos los vistos buenos, se aprueba solo. El Director creativo puede aprobar sin esperar, como siempre.
+- Dan visto bueno **solo quienes tienen entregables asignados en ese plan, menos quien lo armó**: al crearlo, ya lo está aprobando. Quien dirige o es apoyo y no tiene entregables en el plan no tiene que darlo. Cuando todos los que tienen entregables lo aceptan, el plan se aprueba solo y pasa a los cronogramas.
 
 ## Resumen de lo nuevo al actualizar (2.37.2)
 
