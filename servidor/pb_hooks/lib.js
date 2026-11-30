@@ -229,6 +229,15 @@ function aprobarPlan(e) {
       throw new BadRequestError((faltan.length === 1 ? "Falta 1 visto bueno" : "Faltan " + faltan.length + " vistos buenos") + ". El plan se aprueba cuando todos los integrantes lo acepten.");
     }
 
+    out = { ...pasarPlanACronogramas(tx, plan, project, e.auth.id), sinVisto: faltan.length };
+  });
+  return e.json(200, out);
+}
+
+// Aprueba el plan: cada entregable pasa al cronograma de sus responsables (las tareas que salieron del plan y nadie
+// terminó se quitan), el plan anterior queda reemplazado y se avisa a cada quien.
+function pasarPlanACronogramas(tx, plan, project, quien) {
+  const e = { auth: { id: quien } };
     const items = arr(tx.findRecordsByFilter("plan_items", "plan = {:p}", "date,order", 2000, 0, { p: plan.id }));
     const previas = arr(tx.findRecordsByFilter("tareas", "project = {:pr} && planKey != ''", "", 5000, 0, { pr: project.id }));
     const porKey = {};
@@ -293,10 +302,29 @@ function aprobarPlan(e) {
       }
     }
     registrar(tx, e.auth.id, "plan_approved", "Plan v" + plan.getInt("version"), plan.id, project.id);
-    out = { id: plan.id, status: "aprobado", tareas: items.length, sinVisto: faltan.length };
-  });
-  return e.json(200, out);
+  return { id: plan.id, status: "aprobado", tareas: items.length };
 }
+
+// Cuando todos los que deben dar visto bueno lo dieron, el plan se aprueba solo (antes quedaba esperando a que
+// quien dirige tocara "Aprobar"). Devuelve true si lo aprobó.
+function aprobarSiCompleto(app, planId) {
+  let hecho = false;
+  try {
+    app.runInTransaction((tx) => {
+      const plan = tx.findRecordById("planes", planId);
+      if (plan.getString("status") !== "en_aprobacion") return;
+      const project = tx.findRecordById("proyectos", plan.getString("project"));
+      const ok = {};
+      for (const v of arr(tx.findRecordsByFilter("vistos", "plan = {:p}", "", 500, 0, { p: plan.id }))) if (v.getString("verdict") === "ok") ok[v.getString("user")] = true;
+      if (integrantes(project, tx, plan.id).some((m) => !ok[m])) return;
+      const quien = project.getString("leader") || plan.getString("createdBy") || "";
+      pasarPlanACronogramas(tx, plan, project, quien);
+      hecho = true;
+    });
+  } catch (err) { console.log("aprobar solo:", err); }
+  return hecho;
+}
+
 
 // Copia un plan aprobado a un borrador nuevo para cambiarlo; vuelve a pedir visto bueno.
 function nuevaVersion(e) {
@@ -346,6 +374,7 @@ function avisarVisto(app, visto, auth) {
   for (const v of vistos) ok[v.getString("user")] = true;
   const faltan = integrantes(project, app, plan.id).filter((m) => !ok[m]).length;
   if (faltan) avisar(quien + " dio visto bueno al plan de " + nombre, faltan === 1 ? "Falta 1 persona." : "Faltan " + faltan + " personas.");
+  else if (aprobarSiCompleto(app, plan.id)) avisar("Plan de " + nombre + " aprobado", "Todos dieron visto bueno: cada entregable ya está en el cronograma de sus responsables.");
   else avisar("Todos dieron visto bueno: ya puedes aprobar el plan de " + nombre, "Al aprobarlo, cada entregable pasa al cronograma de sus responsables.");
 }
 
@@ -597,5 +626,5 @@ module.exports = {
   validarCargo, cumpleanos, conflictoAusencia, validarMuneco, aviso, toque, responderToque, resumenSemana,
   avisarRevision, validarPersona, avisarVisto, recordatorios, limpiar,
   DOMINIO, arr, hoy, diaSemana, fechaCorta, primerNombre, nombreCompleto, festivos, festivo, esHabil, habiles, recordarPremio, cubre, esDirector, notificar, registrar, integrantes,
-  enviarPlan, retirarPlan, aprobarPlan, nuevaVersion,
+  enviarPlan, retirarPlan, aprobarPlan, aprobarSiCompleto, nuevaVersion,
 };

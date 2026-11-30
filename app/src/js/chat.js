@@ -152,7 +152,7 @@
       if (r) { setTexto(""); setArchivo(null); setEnlace(null); if (r.adjunto) act().chatToken(); act().chatMarca(c.id, "at"); }
       if (input.current) input.current.focus();
     };
-    const escriben = s.chatLecturas.filter((l) => l.chat === c.id && l.user !== me && l.escribe && Date.now() - Date.parse(l.escribe) < 6000).map((l) => L.first(q().name(l.user)));
+    const escriben = s.chatLecturas.filter((l) => l.chat === c.id && l.user !== me && l.escribe && Math.abs(Date.now() - Date.parse(l.escribe)) < 7000).map((l) => L.first(q().name(l.user)));
     // "Visto": en 1 a 1, si la otra persona leyó después de mi último mensaje.
     const ultMio = [...msgs].reverse().find((m) => m.autor === me);
     const suya = c.tipo === "directo" ? s.chatLecturas.find((l) => l.chat === c.id && l.user === otro(c)) : null;

@@ -16,3 +16,11 @@ routerAdd("POST", "/api/lap/recordatorios", (e) => {
   require(`${__hooks}/lib.js`).recordatorios(e.app);
   return e.json(200, { ok: true });
 }, $apis.requireSuperuserAuth());
+
+// Planes que ya tienen todos los vistos buenos y siguen esperando: se aprueban solos y pasan a los cronogramas.
+cronAdd("planes_completos", "*/10 * * * *", () => {
+  const lib = require(`${__hooks}/lib.js`);
+  for (const p of lib.arr($app.findRecordsByFilter("planes", "status = 'en_aprobacion'", "", 200, 0))) {
+    if (lib.aprobarSiCompleto($app, p.id)) console.log("plan aprobado solo:", p.id);
+  }
+});

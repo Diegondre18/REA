@@ -228,7 +228,7 @@
     const markWeek = () => { try { localStorage.setItem("lap-cerebro-semana-vista", wk); } catch (e) { /* bloqueado */ } setSeenWeek(wk); };
     const showWeek = wk && seenWeek !== wk && s.route.name !== "semana";
     return html`
-      ${s.update && html`<div class="banner glass update"><p><strong>LAP Cerebro ${s.update} está lista.</strong> Se instala al reiniciar la app; tarda unos segundos y vuelve a abrir sola.</p><button type="button" class="btn sm primary" onClick=${() => L.desk.installUpdate()}>Reiniciar y actualizar</button></div>`}
+
       ${L.WellAlert && html`<${L.WellAlert} />`}
       ${L.AnunciosBanner && html`<${L.AnunciosBanner} />`}
       ${L.BackupBanner && html`<${L.BackupBanner} />`}
@@ -273,6 +273,23 @@
     }
   }
 
+  // Versión nueva lista: ventana en el centro que no se puede cerrar. Todo el equipo debe estar en la misma versión.
+  function Actualizar({ v }) {
+    const [busy, setBusy] = useState(false);
+    const me = L.state.me;
+    return html`<div class="cumple-wrap update-wrap" role="dialog" aria-modal="true" aria-labelledby="upd-t">
+      <div class="glass cumple-modal update-modal">
+        ${me && L.MunecoDe ? html`<${L.MunecoDe} u=${me} globos=${false} />` : html`<span></span>`}
+        <div class="cumple-body">
+          <span class="eyebrow">Actualización obligatoria</span>
+          <h1 id="upd-t">LAP Cerebro ${v} está lista</h1>
+          <p class="muted">Para seguir trabajando hay que actualizar. La app se cierra y vuelve a abrir sola en unos segundos; no se pierde nada de lo que ya guardaste.</p>
+          <div class="inline"><button type="button" class="btn primary" disabled=${busy} onClick=${() => { setBusy(true); L.desk.installUpdate(); }}>${busy ? "Actualizando…" : "Actualizar ahora"}</button></div>
+        </div>
+      </div>
+    </div>`;
+  }
+
   function Root() {
     const s = L.useStore();
     const main = useRef(null);
@@ -294,6 +311,7 @@
         <${L.SheetHost} />` : s.mode === "gate" ? null : html`<div class="boot"><${Sym} /><p>Conectando con el estudio…</p></div>`}
       ${s.mode === "gate" && html`<${Gate} key=${s.gate.mode} />`}
       ${live && L.BigAlert && html`<${L.BigAlert} />`}
+      ${live && s.update && html`<${Actualizar} v=${s.update} />`}
       ${s.toast && html`<div class="toast" role="status">${s.toast}</div>`}`;
   }
 

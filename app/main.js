@@ -268,7 +268,7 @@ function startUpdates() {
   });
   autoUpdater.on("error", (err) => setUpdateState({ state: "error", error: humanUpdateError(err) }));
   setTimeout(checkUpdates, 15000);
-  setInterval(checkUpdates, 4 * 3600 * 1000);
+  setInterval(checkUpdates, 30 * 60 * 1000); // cada media hora: así todo el equipo queda en la misma versión el mismo día
 }
 ipcMain.handle("update-status", () => updateReady);
 ipcMain.handle("update-state", () => updateState);

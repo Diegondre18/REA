@@ -347,3 +347,9 @@ Próxima etapa: aprobaciones y resumen del día para Dirección.
 - **Editar y borrar** los mensajes propios (pasa el mouse sobre el mensaje). El editado dice "editado"; el borrado queda como "Mensaje eliminado".
 - **Avisos**: sonido, aviso de Windows y globito en el muñeco cuando llega un mensaje, salvo en No molestar, reunión o pausa (el mensaje queda sin leer).
 - **Privacidad**: cada conversación y sus archivos solo los ven sus integrantes. Nadie más, ni Dirección; el servidor lo impide.
+
+## El plan se aprueba solo, pestañas legibles y actualización obligatoria (2.37)
+
+- **Plan de entregables**: cuando el último integrante da su visto bueno, el plan se aprueba solo y cada entregable pasa de una vez al cronograma de su responsable (antes quedaba esperando a que quien dirige tocara "Aprobar"). Los planes que ya tenían todos los vistos buenos se aprueban solos en los siguientes 10 minutos.
+- **Pestañas** y **chat** se leen bien en el tema oscuro.
+- **Actualización obligatoria**: cuando hay una versión nueva lista, sale una ventana en el centro que no se puede cerrar, con el botón "Actualizar ahora". La app busca versiones nuevas cada 30 minutos (antes, cada 4 horas).
