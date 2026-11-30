@@ -1,0 +1,4 @@
+- El plan se aprueba solo cuando todos dan su visto bueno y pasa de una vez a los cronogramas
+- Si el plan lo arma un apoyo, quien dirige el proyecto también da su visto bueno
+- Las pestañas y el chat se leen bien en el tema oscuro
+- Las actualizaciones son obligatorias y muestran este resumen de lo nuevo

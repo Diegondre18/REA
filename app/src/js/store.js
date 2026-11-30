@@ -960,6 +960,8 @@
   // Versión nueva descargada en segundo plano: se ofrece reiniciar para instalarla.
   if (desk && desk.onUpdateReady) {
     desk.onUpdateReady((v) => set({ update: v }));
+    if (desk.onUpdateNotes) desk.onUpdateNotes((n) => set({ updateNotas: Array.isArray(n) ? n : [] }));
+    if (desk.updateNotes) desk.updateNotes().then((n) => { if (Array.isArray(n) && n.length) set({ updateNotas: n }); }).catch(() => {});
     desk.updateStatus().then((v) => { if (v) set({ update: v }); }).catch(() => {});
     if (desk.onUpdateState) {
       desk.onUpdateState((st) => set({ updateState: st }));

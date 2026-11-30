@@ -124,8 +124,10 @@ jobs:
             echo "El tag ${GITHUB_REF_NAME} no coincide con la versión ${VERSION} de app/package.json." >&2
             exit 1
           fi
+          # Las novedades (app/NOVEDADES.md, una línea "- ..." por cambio) salen en la ventana de actualización de la app.
+          { cat app/NOVEDADES.md 2>/dev/null; echo; echo "Los PC que ya tienen LAP Cerebro 2.1 o posterior se actualizan solos. Para instalar por primera vez, usa LAP-Cerebro-Setup en cada PC. El servidor va en un solo PC o NAS: ver LEEME.md dentro del zip."; } > notas.md
           gh release create "${VERSION}" files/* \
             --target "${GITHUB_SHA}" \
             --repo "${GITHUB_REPOSITORY}" \
             --title "LAP Cerebro ${VERSION}" \
-            --notes "Los PC que ya tienen LAP Cerebro 2.1 o posterior se actualizan solos. Para instalar por primera vez, usa LAP-Cerebro-Setup en cada PC. El servidor va en un solo PC o NAS: ver LEEME.md dentro del zip."
+            --notes-file notas.md

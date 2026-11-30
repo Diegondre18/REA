@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld("lap", {
   onNavigate: (fn) => ipcRenderer.on("navigate", (_e, route) => fn(route)),
   updateStatus: () => ipcRenderer.invoke("update-status"),
   onUpdateReady: (fn) => ipcRenderer.on("update-ready", (_e, version) => fn(version)),
+  updateNotes: () => ipcRenderer.invoke("update-notes"),
+  onUpdateNotes: (fn) => ipcRenderer.on("update-notes", (_e, notas) => fn(notas)),
   installUpdate: () => ipcRenderer.send("update-install"),
   updateState: () => ipcRenderer.invoke("update-state"),
   checkUpdates: () => ipcRenderer.invoke("update-check"),

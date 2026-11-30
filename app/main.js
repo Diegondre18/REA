@@ -254,6 +254,16 @@ function humanUpdateError(err) {
   if (/40[34]|rate limit/i.test(m)) return "GitHub no respondió (puede estar caído o limitando consultas). Inténtalo en unos minutos.";
   return "No se pudo actualizar: " + m.split("\n")[0].slice(0, 160);
 }
+// Novedades de la versión nueva: los puntos ("- ...") de las notas del release, sin HTML.
+let updateNotas = [];
+function notasDe(notes) {
+  const txt = (Array.isArray(notes) ? notes.map((n) => (n && n.note) || "").join("\n") : String(notes || ""))
+    .replace(/<\/(li|p|h\d)>/gi, "\n").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const lineas = txt.split("\n").map((l) => l.trim()).filter(Boolean);
+  const puntos = lineas.filter((l) => /^[-•*]\s/.test(l)).map((l) => l.replace(/^[-•*]\s+/, ""));
+  return (puntos.length ? puntos : lineas.filter((l) => !/se actualizan solos|LAP-Cerebro-Setup|LEEME/i.test(l))).slice(0, 8).map((l) => l.slice(0, 160));
+}
 function startUpdates() {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -262,6 +272,8 @@ function startUpdates() {
   autoUpdater.on("download-progress", (p) => setUpdateState({ state: "downloading", percent: Math.round(p.percent || 0) }));
   autoUpdater.on("update-downloaded", (info) => {
     updateReady = info.version;
+    updateNotas = notasDe(info.releaseNotes);
+    if (win) win.webContents.send("update-notes", updateNotas);
     setUpdateState({ state: "ready", version: info.version, percent: 100 });
     if (win) win.webContents.send("update-ready", info.version);
     if (tray) tray.setToolTip("LAP Cerebro · versión " + info.version + " lista para instalar");
@@ -271,6 +283,7 @@ function startUpdates() {
   setInterval(checkUpdates, 30 * 60 * 1000); // cada media hora: así todo el equipo queda en la misma versión el mismo día
 }
 ipcMain.handle("update-status", () => updateReady);
+ipcMain.handle("update-notes", () => updateNotas);
 ipcMain.handle("update-state", () => updateState);
 ipcMain.handle("update-check", () => checkUpdates());
 ipcMain.on("update-install", () => {

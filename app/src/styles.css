@@ -1522,3 +1522,7 @@ button.cap-item { cursor: pointer; } button.cap-item:hover { background: var(--h
 .chat-input textarea { flex: 1; resize: none; min-height: 40px; max-height: 160px; field-sizing: content; }
 @media (max-width: 900px) { .chat { grid-template-columns: 1fr; } .chat-lista { max-height: 220px; border-right: 0; border-bottom: 1px solid var(--line); } }
 .update-wrap { z-index: 300; background: rgba(10, 15, 28, 0.55); } .update-modal { border-color: var(--blue); }
+.update-notas { margin: 10px 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--glass); }
+.update-notas b { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.update-notas ul { margin: 6px 0 0; padding-left: 0; list-style: none; display: grid; gap: 4px; }
+.update-notas li::before { content: "✓ "; color: var(--blue); font-weight: 700; }

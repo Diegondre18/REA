@@ -357,3 +357,7 @@ Próxima etapa: aprobaciones y resumen del día para Dirección.
 ## Visto bueno de quien dirige cuando el plan lo arma un apoyo (2.37.1)
 
 - Además de quienes tienen entregables, también dan visto bueno al plan **quienes están a cargo del proyecto (quien dirige y los apoyos), menos quien lo armó**. Así, si el plan lo arma un apoyo, no pasa a los cronogramas hasta que quien dirige el proyecto lo revise. Cuando están todos los vistos buenos, se aprueba solo. El Director creativo puede aprobar sin esperar, como siempre.
+
+## Resumen de lo nuevo al actualizar (2.37.2)
+
+- La ventana de "Actualización obligatoria" muestra un resumen corto de lo que trae la versión nueva. Sale de app/NOVEDADES.md (una línea "- …" por cambio), que se actualiza con cada versión y queda como notas del release.

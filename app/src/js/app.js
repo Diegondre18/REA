@@ -274,7 +274,7 @@
   }
 
   // Versión nueva lista: ventana en el centro que no se puede cerrar. Todo el equipo debe estar en la misma versión.
-  function Actualizar({ v }) {
+  function Actualizar({ v, notas }) {
     const [busy, setBusy] = useState(false);
     const me = L.state.me;
     return html`<div class="cumple-wrap update-wrap" role="dialog" aria-modal="true" aria-labelledby="upd-t">
@@ -283,6 +283,7 @@
         <div class="cumple-body">
           <span class="eyebrow">Actualización obligatoria</span>
           <h1 id="upd-t">LAP Cerebro ${v} está lista</h1>
+          ${notas.length > 0 && html`<div class="update-notas"><b>Lo nuevo</b><ul>${notas.map((n, i) => html`<li key=${i}>${n}</li>`)}</ul></div>`}
           <p class="muted">Para seguir trabajando hay que actualizar. La app se cierra y vuelve a abrir sola en unos segundos; no se pierde nada de lo que ya guardaste.</p>
           <div class="inline"><button type="button" class="btn primary" disabled=${busy} onClick=${() => { setBusy(true); L.desk.installUpdate(); }}>${busy ? "Actualizando…" : "Actualizar ahora"}</button></div>
         </div>
@@ -311,7 +312,7 @@
         <${L.SheetHost} />` : s.mode === "gate" ? null : html`<div class="boot"><${Sym} /><p>Conectando con el estudio…</p></div>`}
       ${s.mode === "gate" && html`<${Gate} key=${s.gate.mode} />`}
       ${live && L.BigAlert && html`<${L.BigAlert} />`}
-      ${live && s.update && html`<${Actualizar} v=${s.update} />`}
+      ${live && s.update && html`<${Actualizar} v=${s.update} notas=${s.updateNotas || []} />`}
       ${s.toast && html`<div class="toast" role="status">${s.toast}</div>`}`;
   }
 
