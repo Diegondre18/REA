@@ -86,7 +86,7 @@
       if (!openPlan && !q.approvedPlan(p.id)) add("plan", "info", "none" + p.id, `${pname(p.id)} no tiene plan de entregables`, "Sin plan aprobado, nadie tiene sus entregas en el cronograma.", [p.leader], p.id, go);
       if (openPlan && openPlan.status === "en_aprobacion") {
         const vistos = q.planVistos(openPlan.id);
-        const rev = q.reviewers(p);
+        const rev = q.reviewers(p, openPlan.id);
         const faltan = rev.filter((m) => !vistos.some((v) => v.user === m));
         const cambios = vistos.filter((v) => v.verdict === "cambios");
         for (const m of faltan) add("plan", "media", "visto" + openPlan.id + m, `${q.first(m) === "Tú" ? "Falta tu" : "Falta el de " + q.first(m) + ","} visto bueno al plan de ${p.name}`, "El plan no pasa a los cronogramas hasta que todos lo revisen.", [m], p.id, go);

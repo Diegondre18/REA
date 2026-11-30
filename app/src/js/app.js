@@ -274,7 +274,8 @@
   function Root() {
     const s = L.useStore();
     const main = useRef(null);
-    useEffect(() => { if (main.current) main.current.scrollTop = 0; }, [s.route.name, s.route.id]);
+    // Al cambiar de vista se sube al principio; al volver a una pestaña, a donde se había quedado.
+    useEffect(() => { if (main.current) { main.current.scrollTop = L.tabScroll || 0; L.tabScroll = 0; } }, [s.route.name, s.route.id]);
     const live = s.me && (s.mode === "live" || s.mode === "offline" || (s.mode === "gate" && s.gate && s.gate.back));
     // Pantalla de la oficina (TV): sin barra lateral. La cuenta "pantalla" siempre la ve.
     const tv = live && (s.route.name === "pantalla" || s.me.role === "pantalla");
@@ -286,7 +287,7 @@
       ${tv ? html`<${L.Pantalla} />` : live ? html`
         <div class="app">
           <${Sidebar} />
-          <main class="main" ref=${main}><${TopBar} /><${Banners} /><${View} /></main>
+          <main class="main" ref=${main}>${L.Pestanas && html`<${L.Pestanas} />`}<${TopBar} /><${Banners} /><${View} /></main>
         </div>
         <${L.SheetHost} />` : s.mode === "gate" ? null : html`<div class="boot"><${Sym} /><p>Conectando con el estudio…</p></div>`}
       ${s.mode === "gate" && html`<${Gate} key=${s.gate.mode} />`}

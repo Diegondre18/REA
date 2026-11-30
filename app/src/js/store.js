@@ -474,7 +474,14 @@
     planItems: (planId) => state.planItems.filter((i) => i.plan === planId).sort((a, b) => a.date.localeCompare(b.date) || (a.order || 0) - (b.order || 0)),
     planVistos: (planId) => state.vistos.filter((v) => v.plan === planId),
     // Integrantes que deben dar visto bueno: todos menos quien lidera.
-    reviewers: (p) => (p ? (p.members || []).filter((m) => !q.estaACargo(p, m)) : []),
+    // Quienes dan visto bueno al plan: integrantes que no están a cargo y que tienen entregables en ese plan.
+    reviewers: (p, planId) => {
+      if (!p) return [];
+      const base = (p.members || []).filter((m) => !q.estaACargo(p, m));
+      if (!planId) return base;
+      const con = new Set(state.planItems.filter((it) => it.plan === planId).flatMap((it) => it.assignees || []));
+      return base.filter((m) => con.has(m));
+    },
     // La reunión con cliente más cercana del proyecto, a partir de una fecha.
     nextClientMeeting: (pid, from) => {
       const start = from || L.todayIso();
@@ -493,10 +500,11 @@
         if (plan.status !== "en_aprobacion") continue;
         const p = q.project(plan.project); if (!p) continue;
         const vistos = q.planVistos(plan.id);
-        if (q.reviewers(p).includes(me) && !vistos.some((v) => v.user === me)) out.vistos.push({ plan, project: p });
+        const rev = q.reviewers(p, plan.id);
+        if (rev.includes(me) && !vistos.some((v) => v.user === me)) out.vistos.push({ plan, project: p });
         if (q.estaACargo(p, me) || q.isDirector()) {
-          const ok = q.reviewers(p).filter((m) => vistos.some((v) => v.user === m && v.verdict === "ok")).length;
-          out.aprobar.push({ plan, project: p, ok, total: q.reviewers(p).length, cambios: vistos.filter((v) => v.verdict === "cambios") });
+          const ok = rev.filter((m) => vistos.some((v) => v.user === m && v.verdict === "ok")).length;
+          out.aprobar.push({ plan, project: p, ok, total: rev.length, cambios: vistos.filter((v) => v.verdict === "cambios") });
         }
       }
       const t = L.todayIso(), lim = L.iso(L.addDays(L.today(), 3));

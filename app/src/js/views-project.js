@@ -126,7 +126,7 @@
     }
 
     const items = q.planItems(plan.id);
-    const reviewers = q.reviewers(project);
+    const reviewers = q.reviewers(project, plan.id);
     const vistos = q.planVistos(plan.id);
     const okCount = reviewers.filter((m) => vistos.some((v) => v.user === m && v.verdict === "ok")).length;
     const allOk = okCount === reviewers.length;

@@ -320,3 +320,11 @@ Próxima etapa: aprobaciones y resumen del día para Dirección.
 ## Adicionales también en obra (2.33.2)
 
 - En los contratos de **obra (AIU)** ya se pueden agregar adicionales con "＋", igual que en diseño. De cada adicional se pone su **costo directo**; Cerebro le aplica los mismos % de administración, imprevistos y utilidad del contrato, el IVA sobre su utilidad y las mismas retenciones, y suma todo al monto a recibir.
+
+## Pestañas, contrato de diseño y obra, pagos en efectivo y visto bueno del plan (2.34)
+
+- **Pestañas**, como en un navegador: cada proyecto, reunión, acta o libreta que se abre queda en su pestaña, arriba de la app. Inicio y las demás secciones van en la pestaña principal. Al volver a una pestaña queda donde estaba (por ejemplo, en Finanzas del proyecto, a la misma altura). Se cierran con ✕ o con clic del medio; Ctrl+Tab pasa a la siguiente. Se recuerdan al volver a abrir la app.
+- **Contrato con el cliente por diseño y por obra a la vez**: en la calculadora se marca "Se contrató el diseño" y/o "Se contrató la obra (AIU)". Cada uno con su empresa (LAP o JC), sus adicionales y sus retenciones. En Finanzas del proyecto se ven los dos y el total.
+- **Pagos en efectivo**: "Se paga en efectivo" en el diseño o en la obra, y la casilla "Efectivo" en cada adicional. Ese valor va sin IVA ni retenciones.
+- **Cobros del cliente por diseño y por obra**: cada cobro dice si es de diseño o de obra, y el panel del cliente muestra contrato, pagado, lo que debe y lo que falta por facturar de cada uno.
+- **Visto bueno del plan**: el plan se envía solo a los integrantes que tienen entregables asignados en él. Quien está en el proyecto para supervisar, o sin tareas en ese plan, no tiene que dar visto bueno.

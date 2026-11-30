@@ -100,6 +100,7 @@
       title: "Cobro",
       initial: (d) => ({ estado: "pendiente", fechaEsperada: today(), ...d }),
       fields: [
+        { k: "tipo", label: "Es de", type: "pills", options: () => [{ id: "diseno", label: "Diseño" }, { id: "obra", label: "Obra" }] },
         { k: "concepto", label: "Concepto", required: true, placeholder: "Anticipo, entrega del anteproyecto…" },
         { row: [{ k: "valor", label: "Valor (COP)", type: "number", min: 0, required: true }, { k: "fechaEsperada", label: "Fecha esperada", type: "date" }] },
         { k: "estado", label: "Estado", type: "pills", options: () => L.COBRO_ESTADOS },

@@ -111,9 +111,17 @@ function registrar(app, byId, kind, title, ref, projectId, to) {
 }
 
 // Integrantes que deben dar visto bueno: todos menos quienes están a cargo (dirige y apoyo).
-function integrantes(project) {
+// Si se pasa el plan, solo cuentan quienes tienen entregables asignados en ese plan: quien está en el proyecto
+// solo para supervisar, o sin tareas previstas, no tiene que dar visto bueno.
+function integrantes(project, app, planId) {
   const cargo = aCargo(project);
-  return arr(project.getStringSlice("members")).filter((m) => cargo.indexOf(m) < 0);
+  let out = arr(project.getStringSlice("members")).filter((m) => cargo.indexOf(m) < 0);
+  if (app && planId) {
+    const con = {};
+    for (const it of arr(app.findRecordsByFilter("plan_items", "plan = {:p}", "", 2000, 0, { p: planId }))) for (const u of arr(it.getStringSlice("assignees"))) con[u] = true;
+    out = out.filter((m) => con[m]);
+  }
+  return out;
 }
 // Quien dirige el proyecto y todos sus apoyos (sin el Director creativo).
 function aCargo(project) {
@@ -174,12 +182,13 @@ function enviarPlan(e) {
     plan.set("sentAt", new Date().toISOString());
     tx.save(plan);
     const ruta = "#proyecto/" + project.id + "/plan";
-    for (const m of integrantes(project)) {
+    const revisan = integrantes(project, tx, plan.id);
+    for (const m of revisan) {
       notificar(tx, m, "plan_visto", "Da tu visto bueno al plan de " + project.getString("name"),
         nombreCompleto(e.auth) + " envió la versión " + plan.getInt("version") + " del plan de entregables. Revísala y da tu visto bueno.", ruta);
     }
     registrar(tx, e.auth.id, "plan_sent", "Plan v" + plan.getInt("version"), plan.id, project.id);
-    out = { id: plan.id, status: "en_aprobacion", pendientes: integrantes(project).length };
+    out = { id: plan.id, status: "en_aprobacion", pendientes: revisan.length };
   });
   return e.json(200, out);
 }
@@ -209,7 +218,7 @@ function aprobarPlan(e) {
     const vistos = arr(tx.findRecordsByFilter("vistos", "plan = {:p}", "", 500, 0, { p: plan.id }));
     const ok = {};
     for (const v of vistos) if (v.getString("verdict") === "ok") ok[v.getString("user")] = true;
-    const faltan = integrantes(project).filter((m) => !ok[m]);
+    const faltan = integrantes(project, tx, plan.id).filter((m) => !ok[m]);
     if (faltan.length && !director) {
       throw new BadRequestError((faltan.length === 1 ? "Falta 1 visto bueno" : "Faltan " + faltan.length + " vistos buenos") + ". El plan se aprueba cuando todos los integrantes lo acepten.");
     }
@@ -329,7 +338,7 @@ function avisarVisto(app, visto, auth) {
   const vistos = arr(app.findRecordsByFilter("vistos", "plan = {:p} && verdict = 'ok'", "", 500, 0, { p: plan.id }));
   const ok = {};
   for (const v of vistos) ok[v.getString("user")] = true;
-  const faltan = integrantes(project).filter((m) => !ok[m]).length;
+  const faltan = integrantes(project, app, plan.id).filter((m) => !ok[m]).length;
   if (faltan) avisar(quien + " dio visto bueno al plan de " + nombre, faltan === 1 ? "Falta 1 persona." : "Faltan " + faltan + " personas.");
   else avisar("Todos dieron visto bueno: ya puedes aprobar el plan de " + nombre, "Al aprobarlo, cada entregable pasa al cronograma de sus responsables.");
 }

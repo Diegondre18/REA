@@ -1434,3 +1434,23 @@ button.cap-item { cursor: pointer; } button.cap-item:hover { background: var(--h
 .anuncio-modal { border-color: var(--accent, #0057ff); }
 .anuncio-modal.imp { border-color: #e5484d; }
 .anuncio-modal .anuncio-txt { font-size: 30px; line-height: 1.2; white-space: pre-wrap; }
+.parte { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+.parte.on { border-color: var(--accent, #0057ff); }
+.parte-tit { margin: 0; }
+.parte-form { margin-top: 10px; }
+.adic-row { grid-template-columns: 1fr 140px auto auto; }
+.mini-check { display: inline-flex; gap: 4px; align-items: center; font-size: 12.5px; white-space: nowrap; }
+.contrato-partes { display: grid; gap: 16px; }
+.contrato-parte h4, .cli-tipo { margin: 4px 0 8px; font-size: 13px; }
+.ret-sel { display: grid; gap: 8px; margin-bottom: 12px; } .ret-sel > .lbl { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+
+/* Pestañas (2.34) */
+.pestanas { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; padding: 8px 0 0; margin-bottom: -10px; overflow-x: auto; scrollbar-width: thin; background: linear-gradient(var(--bg, #f3f5f9) 70%, transparent); }
+.pestana { display: flex; align-items: center; max-width: 230px; min-width: 0; border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--panel-2, rgba(255,255,255,0.55)); }
+.pestana.on { background: var(--panel, #fff); border-color: var(--accent, #0057ff); box-shadow: inset 0 2px 0 var(--accent, #0057ff); }
+.pestana-ir { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px 4px 7px 12px; border: 0; background: none; font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
+.pestana.on .pestana-ir { cursor: default; font-weight: 600; }
+.pestana-ir span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pestana.principal .pestana-ir { padding-right: 12px; }
+.pestana-x { border: 0; background: none; color: var(--muted); font-size: 11px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.pestana-x:hover { background: rgba(0,0,0,0.07); color: var(--fg); }
