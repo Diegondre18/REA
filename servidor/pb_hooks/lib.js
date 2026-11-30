@@ -120,6 +120,11 @@ function integrantes(project, app, planId) {
     const con = {};
     for (const it of arr(app.findRecordsByFilter("plan_items", "plan = {:p}", "", 2000, 0, { p: planId }))) for (const u of arr(it.getStringSlice("assignees"))) con[u] = true;
     out = out.filter((m) => con[m]);
+    // Quienes están a cargo (dirige y apoyos) también revisan el plan, menos quien lo armó: si lo armó un apoyo,
+    // quien dirige el proyecto tiene que darle el visto bueno antes de que pase a los cronogramas.
+    let autor = "";
+    try { autor = app.findRecordById("planes", planId).getString("createdBy"); } catch (e) { /* sin plan */ }
+    for (const u of aCargo(project)) if (u !== autor && out.indexOf(u) < 0) out.push(u);
   }
   return out;
 }

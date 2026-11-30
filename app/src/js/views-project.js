@@ -173,7 +173,7 @@
           <article class="glass panel span-4">
             <div class="panel-head"><h2><span class="sl">/</span>Vistos buenos</h2><span class="tag">${okCount} de ${reviewers.length}</span></div>
             <div class="rows">
-              ${[project.leader, ...q.apoyosDe(project)].filter(Boolean).map((uid) => html`<div class="row static" key=${uid}><${Avatar} id=${uid} /><div class="row-main"><div class="row-title">${q.name(uid)}</div><div class="row-meta">${uid === project.leader ? "Dirige el proyecto y aprueba" : "Apoyo: arma y aprueba"}</div></div></div>`)}
+              ${[project.leader, ...q.apoyosDe(project)].filter((uid) => uid && !reviewers.includes(uid)).map((uid) => html`<div class="row static" key=${uid}><${Avatar} id=${uid} /><div class="row-main"><div class="row-title">${q.name(uid)}</div><div class="row-meta">${uid === plan.createdBy ? (uid === project.leader ? "Dirige el proyecto · armó el plan" : "Apoyo · armó el plan") : uid === project.leader ? "Dirige el proyecto y aprueba" : "Apoyo: arma y aprueba"}</div></div></div>`)}
               ${reviewers.map((m) => {
                 const v = vistos.find((x) => x.user === m);
                 return html`<div class="row static" key=${m}><${Avatar} id=${m} /><div class="row-main"><div class="row-title">${q.name(m)}</div>

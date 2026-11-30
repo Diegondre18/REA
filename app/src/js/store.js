@@ -482,7 +482,10 @@
       const base = (p.members || []).filter((m) => !q.estaACargo(p, m));
       if (!planId) return base;
       const con = new Set(state.planItems.filter((it) => it.plan === planId).flatMap((it) => it.assignees || []));
-      return base.filter((m) => con.has(m));
+      // Quienes están a cargo también revisan, menos quien armó el plan.
+      const plan = state.planes.find((x) => x.id === planId);
+      const cargo = [p.leader, ...q.apoyosDe(p)].filter((u) => u && u !== (plan && plan.createdBy));
+      return [...new Set([...base.filter((m) => con.has(m)), ...cargo])];
     },
     // La reunión con cliente más cercana del proyecto, a partir de una fecha.
     nextClientMeeting: (pid, from) => {
