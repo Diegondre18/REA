@@ -10,7 +10,7 @@
   const DETALLE = ["proyecto", "evento", "acta", "libreta"];
   const SECCION = { inicio: "Inicio", semana: "Mi semana", linea: "Línea de tiempo", agenda: "Mi cronograma", proyectos: "Proyectos", reuniones: "Reuniones",
     area: "Área", equipo: "Equipo", solicitudes: "Solicitudes", directorio: "Directorio", ausencias: "Ausencias", finanzas: "Finanzas", oficina: "Oficina",
-    agentes: "Agentes", revision: "Revisión", libretas: "Libretas", gestion: "Gestión", pausa: "Pausa activa", cierre: "Cierre del día" };
+    agentes: "Agentes", revision: "Revisión", libretas: "Libretas", gestion: "Gestión", chat: "Chat", pausa: "Pausa activa", cierre: "Cierre del día" };
   const leer = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); return v && Array.isArray(v.tabs) ? v : null; } catch (e) { return null; } };
   let estado = leer() || { tabs: [{ key: "main", hash: "#inicio" }] };
   if (!estado.tabs.some((t) => t.key === "main")) estado.tabs.unshift({ key: "main", hash: "#inicio" });

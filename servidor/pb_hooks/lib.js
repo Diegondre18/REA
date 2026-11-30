@@ -128,6 +128,12 @@ function aCargo(project) {
   const out = [project.getString("leader"), project.getString("apoyo")].concat(arr(project.getStringSlice("apoyos")));
   return out.filter((u, i) => u && out.indexOf(u) === i);
 }
+// Todos los del proyecto para su grupo de chat: integrantes, quien dirige, apoyos y el Director creativo.
+function integrantesTodos(app, project) {
+  const out = arr(project.getStringSlice("members")).concat(aCargo(project));
+  try { for (const d of arr(app.findRecordsByFilter("users", "role = 'director'", "", 10, 0))) out.push(d.id); } catch (e) { /* sin director */ }
+  return out.filter((u, i) => u && out.indexOf(u) === i);
+}
 const estaACargo = (project, uid) => !!uid && aCargo(project).indexOf(uid) >= 0;
 
 // A cargo del proyecto: el Director creativo siempre; además quien lo dirige (obligatorio, otra
@@ -587,7 +593,7 @@ function recordarPremio(app) {
 }
 
 module.exports = {
-  aCargo, estaACargo,
+  aCargo, estaACargo, integrantesTodos,
   validarCargo, cumpleanos, conflictoAusencia, validarMuneco, aviso, toque, responderToque, resumenSemana,
   avisarRevision, validarPersona, avisarVisto, recordatorios, limpiar,
   DOMINIO, arr, hoy, diaSemana, fechaCorta, primerNombre, nombreCompleto, festivos, festivo, esHabil, habiles, recordarPremio, cubre, esDirector, notificar, registrar, integrantes,

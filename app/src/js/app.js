@@ -108,6 +108,7 @@
           ${item("#libretas", "note", "Libretas", r.name === "libretas" || r.name === "libreta")}
           ${item("#agenda", "calendar", "Mi cronograma", r.name === "agenda")}
           ${item("#linea", "folder", "Línea de tiempo", r.name === "linea")}
+          ${item("#chat", "chat", "Chat", r.name === "chat", L.chatNoLeidos ? L.chatNoLeidos() || null : null)}
           ${item("#oficina", "office", "Oficina", r.name === "oficina")}
           ${item("#agentes", "bot", "Agentes", r.name === "agentes", L.myFindings ? L.myFindings().filter((f) => f.level === "alta").length || null : null)}
           ${item("#proyectos", "folder", "Proyectos", r.name === "proyectos")}
@@ -267,6 +268,7 @@
       case "libreta": return html`<${L.LibretaView} key=${r.id} id=${r.id} />`;
       case "acta": return html`<${L.ActaView} key=${r.id} id=${r.id} />`;
       case "gestion": return L.Gestion ? html`<${L.Gestion} tab=${r.id} />` : null;
+      case "chat": return L.ChatView ? html`<${L.ChatView} id=${r.id} />` : null;
       default: return html`<${L.Inicio} />`;
     }
   }

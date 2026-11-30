@@ -259,6 +259,7 @@
         sub=${[L.PHASE[p.phase] && L.PHASE[p.phase].label, q.aCargo(p).map((x) => (x.rol === "Director creativo" ? "Dirección creativa " : x.rol === "Apoyo" ? "apoyo " : "dirige ") + L.first(q.name(x.id))).join(", "), p.end && "Entrega final " + L.fmtShort(p.end)].filter(Boolean).join(" · ")}>
         <${Faces} ids=${p.members || []} max=${6} />
         ${p.folder && L.desk && html`<button type="button" class="btn" onClick=${() => L.openPath(p.folder)}><${Icon} name="folder" /> Carpeta</button>`}
+        ${L.chatDelProyecto && ((p.members || []).includes(s.me.id) || q.estaACargo(p, s.me.id) || q.isDirector()) && html`<button type="button" class="btn" title=${s.chats.some((c) => c.clave === "p_" + p.id) ? "Abrir el chat del equipo del proyecto" : "Crea un chat con todo el equipo del proyecto"} onClick=${() => L.chatDelProyecto(p.id)}><${Icon} name="chat" /> ${s.chats.some((c) => c.clave === "p_" + p.id) ? "Chat del proyecto" : "Crear chat del proyecto"}</button>`}
         <button type="button" class="btn" onClick=${() => L.openSheet("project", p.id)}><${Icon} name="edit" /> ${q.canLead(p) ? "Editar" : "Datos"}</button>
       <//>
       <nav class="tabs" aria-label="Secciones del proyecto">${tabs.map((x) => html`<a key=${x.id} href=${"#proyecto/" + id + "/" + x.id} aria-current=${cur === x.id ? "page" : null}>${x.label}${x.count != null && html`<span class="count">${x.count}</span>`}</a>`)}</nav>

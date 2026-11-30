@@ -336,3 +336,14 @@ Próxima etapa: aprobaciones y resumen del día para Dirección.
 - **Mi puesto**: el botón abre un espacio propio en grande: escritorio, silla, ventana, el muñeco (con gafas, bufanda o gorra si las ganó) y todos los premios en su lugar: el cuadro en la pared, la planta grande en la esquina, la lámpara y la taza en el escritorio, y trofeos y medallas en la repisa. Lo que falta por ganar se ve como una silueta, y al lado la lista con lo que falta para ganarlo.
 - **Visitar el puesto** de alguien: desde el menú de la persona o el panel de su puesto en la oficina.
 - **Premios iguales a lo prometido**: en los escritorios de la oficina y en "Mi puesto" se dibujan con el mismo pixel art del panel de premios.
+
+## Chat interno (2.36)
+
+- **Chat** en el menú lateral, con el número de conversaciones sin leer.
+- **1 a 1** con cualquiera del equipo ("＋ Nuevo" → Con una persona, o "Escribirle" desde su perfil o desde su muñeco en la oficina) y **grupos** que crea cada quien (nombre e integrantes; quien lo crea puede agregar o quitar personas, y cualquiera puede salirse).
+- **Grupo del proyecto**: no se crea solo. En el proyecto aparece "Crear chat del proyecto" para quienes están en él; quien lo pide lo crea con todo el equipo del proyecto y el Director creativo, y quien entra después al proyecto entra al grupo.
+- Mensajes **en vivo**, con día y hora, "escribiendo…" y "Visto" en los 1 a 1. Enter envía y Shift+Enter baja de línea.
+- **Adjuntar** imágenes (se ven en el chat) y archivos de hasta 25 MB (también pegando una captura), y **enlazar** una tarea, un proyecto o una reunión, que queda como enlace clickeable.
+- **Editar y borrar** los mensajes propios (pasa el mouse sobre el mensaje). El editado dice "editado"; el borrado queda como "Mensaje eliminado".
+- **Avisos**: sonido, aviso de Windows y globito en el muñeco cuando llega un mensaje, salvo en No molestar, reunión o pausa (el mensaje queda sin leer).
+- **Privacidad**: cada conversación y sus archivos solo los ven sus integrantes. Nadie más, ni Dirección; el servidor lo impide.

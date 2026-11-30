@@ -1194,6 +1194,7 @@
           ${menu && html`<div class="o-menu glass" role="menu" style=${{ left: menu.x + "px", top: menu.y + "px" }} onMouseLeave=${() => setMenu(null)}>
             <div class="o-menu-head"><b>${menu.u.name}</b><small><${L.PresDot} id=${q.presence(menu.u)} /> ${q.presenceInfo(menu.u).label}</small></div>
             <button type="button" role="menuitem" onClick=${() => { setMenu(null); setPuesto(menu.u); }}>Visitar su puesto</button>
+            <button type="button" role="menuitem" onClick=${() => { setMenu(null); L.escribirA && L.escribirA(menu.u.id); }}>Escribirle</button>
             <button type="button" role="menuitem" onClick=${() => { setMenu(null); L.openSheet("toque", menu.u.id); }}>Tocar el hombro</button>
             <button type="button" role="menuitem" onClick=${() => { setMenu(null); L.openSheet("gracias", menu.u.id); }}>Dar las gracias</button>
             ${menu.working && html`<button type="button" role="menuitem" onClick=${() => { setMenu(null); L.openTask(menu.u.taskId); }}>Ver en qué trabaja</button>`}

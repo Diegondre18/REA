@@ -18,9 +18,10 @@
     libretas: "libretas", libreta_items: "libretaItems", actas: "actas",
     asistencias: "asistencias", proyecto_finanzas: "pfin", presupuesto: "presupuesto", contratos: "contratos", adicionales: "adicionales", pagos_proveedor: "pagosProv",
     costos: "costos", flujo: "flujo", gastos_fijos: "gastosFijos", tiempos: "tiempos", premios_semana: "premiosSemana", fotos_obra: "fotosObra", puntos_semana: "puntosSemana",
+    chats: "chats", chat_lecturas: "chatLecturas", mensajes: "mensajes",
   };
   const TOOL_COLS = ["tramites", "planos", "envios", "visitas", "contactos", "cobros", "ausencias", "solicitudes", "revisiones", "respaldos", "bienestar", "cierres", "ajustes", "reconocimientos", "anuncios", "libretas", "libreta_items", "actas",
-    "proyecto_finanzas", "presupuesto", "contratos", "adicionales", "pagos_proveedor", "costos", "flujo", "gastos_fijos", "tiempos", "premios_semana", "fotos_obra", "puntos_semana", "materiales", "horas", "tarifas", "asistencias"];
+    "proyecto_finanzas", "presupuesto", "contratos", "adicionales", "pagos_proveedor", "costos", "flujo", "gastos_fijos", "tiempos", "premios_semana", "fotos_obra", "puntos_semana", "materiales", "horas", "tarifas", "asistencias", "chats", "chat_lecturas"];
 
   const state = {
     mode: "boot", // boot | gate | connecting | live | offline
@@ -28,7 +29,7 @@
     me: null,
     users: [], proyectos: [], tareas: [], eventos: [], planes: [], planItems: [], vistos: [], reportes: [], notifs: [], actividad: [],
     tramites: [], planos: [], envios: [], visitas: [], contactos: [], materiales: [], horas: [], cobros: [], tarifas: [], ausencias: [], solicitudes: [], revisiones: [], respaldos: [], bienestar: [], cierres: [], ajustes: [], reconocimientos: [], anuncios: [], libretas: [], libretaItems: [], actas: [],
-    asistencias: [], pfin: [], presupuesto: [], contratos: [], adicionales: [], pagosProv: [], costos: [], flujo: [], gastosFijos: [], tiempos: [], premiosSemana: [], fotosObra: [], puntosSemana: [],
+    asistencias: [], chats: [], chatLecturas: [], mensajes: [], pfin: [], presupuesto: [], contratos: [], adicionales: [], pagosProv: [], costos: [], flujo: [], gastosFijos: [], tiempos: [], premiosSemana: [], fotosObra: [], puntosSemana: [],
     route: { name: "inicio", id: "", tab: "" },
     sheet: null, // { type, id, defaults }
     toast: null,
@@ -180,6 +181,7 @@
           if (isNew) { state.notifs = [ev.record, ...state.notifs]; announce(ev.record); } else upsert(k, ev.record);
         } else upsert(k, ev.record);
         if (k === "users" && ev.record.id === state.me.id) state.me = ev.record;
+        if (k === "mensajes" && ev.action === "create" && L.onMensaje) L.onMensaje(ev.record);
         emit();
       }).catch(() => {});
     }
@@ -741,6 +743,73 @@
       return pb.collection("users").update(state.me.id, data).then((rec) => { upsert("users", rec); state.me = rec; emit(); return rec; }).catch(() => null);
     },
 
+    // ---- chat interno ----
+    // Carga los últimos mensajes de una conversación (los nuevos llegan solos en vivo).
+    async chatCargar(chatId) {
+      if (!pb) return [];
+      try {
+        const r = await pb.collection("mensajes").getList(1, 200, { filter: pb.filter("chat = {:c}", { c: chatId }), sort: "-created" });
+        for (const m of r.items) upsert("mensajes", m);
+        emit();
+        return r.items;
+      } catch (e) { return []; }
+    },
+    // Token para ver los archivos del chat (son privados de cada conversación). Dura unos minutos.
+    async chatToken() {
+      if (!pb) return "";
+      if (state.chatTok && Date.now() - state.chatTokAt < 90e3) return state.chatTok;
+      try { state.chatTok = await pb.files.getToken(); state.chatTokAt = Date.now(); emit(); } catch (e) { /* sin token */ }
+      return state.chatTok || "";
+    },
+    chatFile(m, thumb) { return pb && m && m.adjunto ? pb.files.getURL(m, m.adjunto, { token: state.chatTok || "", ...(thumb ? { thumb } : {}) }) : ""; },
+    // Conversación 1 a 1: si ya existe se abre, si no se crea.
+    async chatDirecto(uid) {
+      const clave = [state.me.id, uid].sort().join("_");
+      const ya = state.chats.find((c) => c.clave === clave);
+      if (ya) return ya;
+      return run(async () => {
+        try {
+          const rec = await pb.collection("chats").create({ tipo: "directo", miembros: [state.me.id, uid], creadoPor: state.me.id });
+          upsert("chats", rec); emit(); return rec;
+        } catch (e) {
+          // Otro computador la acaba de crear: se busca.
+          const r = await pb.collection("chats").getFirstListItem(pb.filter("clave = {:k}", { k: clave })).catch(() => null);
+          if (r) { upsert("chats", r); emit(); return r; }
+          throw e;
+        }
+      });
+    },
+    async chatGrupo(nombre, miembros) {
+      return run(async () => { const rec = await pb.collection("chats").create({ tipo: "grupo", nombre, miembros: [...new Set([state.me.id, ...miembros])], creadoPor: state.me.id }); upsert("chats", rec); emit(); return rec; });
+    },
+    async chatProyecto(pid) {
+      const ya = state.chats.find((c) => c.clave === "p_" + pid);
+      if (ya) return ya;
+      return run(async () => { const rec = await pb.collection("chats").create({ tipo: "proyecto", proyecto: pid, miembros: [state.me.id], creadoPor: state.me.id }); upsert("chats", rec); emit(); return rec; });
+    },
+    async chatEnviar(chatId, { texto, archivo, enlace }) {
+      return run(async () => {
+        let body = { chat: chatId, autor: state.me.id, texto: (texto || "").slice(0, 4000) };
+        if (enlace) body.enlace = enlace;
+        if (archivo) { const fd = new FormData(); for (const [k, v] of Object.entries(body)) fd.append(k, typeof v === "object" ? JSON.stringify(v) : v); fd.append("adjunto", archivo); body = fd; }
+        const rec = await pb.collection("mensajes").create(body);
+        upsert("mensajes", rec); emit();
+        return rec;
+      });
+    },
+    async chatEditar(id, texto) { return run(async () => { const rec = await pb.collection("mensajes").update(id, { texto: texto.slice(0, 4000) }); upsert("mensajes", rec); emit(); return rec; }); },
+    async chatBorrar(id) { return run(async () => { const rec = await pb.collection("mensajes").update(id, { borrado: true }); upsert("mensajes", rec); emit(); return rec; }); },
+    // Hasta dónde leí esta conversación, y "estoy escribiendo".
+    async chatMarca(chatId, campo) {
+      if (!pb || !state.me) return;
+      const prev = state.chatLecturas.find((l) => l.chat === chatId && l.user === state.me.id);
+      const t = new Date().toISOString();
+      try {
+        const rec = prev ? await pb.collection("chat_lecturas").update(prev.id, { [campo]: t }) : await pb.collection("chat_lecturas").create({ chat: chatId, user: state.me.id, [campo]: t });
+        upsert("chatLecturas", rec); emit();
+      } catch (e) { /* sin conexión: se intenta la próxima vez */ }
+    },
+
     // ---- herramientas: guardado genérico (colección del servidor, id o null para crear, datos) ----
     async save(col, id, data) {
       return run(async () => {
@@ -845,7 +914,7 @@
 
   /* ---------- rutas ---------- */
   const VIEWS = ["inicio", "semana", "linea", "pausa", "cierre", "pantalla", "agenda", "proyectos", "proyecto", "reuniones", "evento", "area", "equipo",
-    "solicitudes", "directorio", "ausencias", "finanzas", "revision", "oficina", "agentes", "libretas", "libreta", "acta", "gestion"];
+    "solicitudes", "directorio", "ausencias", "finanzas", "revision", "oficina", "agentes", "libretas", "libreta", "acta", "gestion", "chat"];
   // Dirección de un archivo guardado en el servidor (fotos de libretas y actas). thumb: "480x0".
   L.pbFile = (rec, name, thumb) => (pb && rec && name ? pb.files.getURL(rec, name, thumb ? { thumb } : {}) : "");
   function parseRoute() {
