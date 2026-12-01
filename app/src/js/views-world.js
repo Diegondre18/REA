@@ -97,12 +97,13 @@
     const rows = ROWS.map(([id, label]) => ({ id, label, people: by[id] || [] })).filter((r) => r.people.length);
     if (by.otros && by.otros.length) rows.push({ id: "otros", label: "Sin área", people: by.otros });
     const N = Math.max(3, ...rows.map((r) => r.people.length));
-    const DX = 8, RX = DX + 2 * N + 1;
+    const GX = 9; // pared de vidrio de Dirección y del laboratorio
+    const DX = GX + 2, RX = DX + 2 * N + 1;
     const TX = RX + 12; // sala de nuevas tecnologías
-    // Laboratorio de agentes: consolas en tres columnas (13 agentes = 5 filas).
+    // Laboratorio de agentes: consolas en cuatro columnas, con pasillos entre filas.
     const labAgents = L.visibleAgents ? L.visibleAgents() : L.AGENTS || [];
-    const labRows = Math.ceil(labAgents.length / 3);
-    const W = TX + 7, D = Math.max(19, 3 + rows.length * 4 + 2, Math.ceil(9.8 + (labRows - 1) * 2.2) + 2);
+    const labRows = Math.ceil(labAgents.length / 4);
+    const W = TX + 7, D = Math.max(19, 3 + rows.length * 4 + 2, Math.ceil(10.2 + (labRows - 1) * 3) + 3);
     const blocked = new Set();
     const block = (x, y, w = 1, d = 1) => { for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) blocked.add((x + i) + "," + (y + j)); };
     const seats = {}; // uid → { x, y, desk }
@@ -128,11 +129,11 @@
     if (dirDesk.u) seats[dirDesk.u.id] = { x: 1.5, y: 3.5, desk: dirDesk };
     // Paredes de vidrio (ocupan su baldosa; con puerta).
     const glass = [];
-    for (let y = 0; y <= 6; y++) if (y !== 4) { glass.push([6, y, "x"]); block(6, y); }
-    for (let x = 0; x <= 5; x++) if (x !== 3) { glass.push([x, 7, "y"]); block(x, 7); }
-    glass.push([6, 7, "c"]); block(6, 7);
-    for (let y = 8; y < D; y++) if (y !== 12) { glass.push([6, y, "x"]); block(6, y); }
-    const labSpots = labAgents.map((a, i) => ({ a, x: 1.2 + (i % 3) * 1.8, y: 9.8 + Math.floor(i / 3) * 2.2 }));
+    for (let y = 0; y <= 6; y++) if (y !== 4) { glass.push([GX, y, "x"]); block(GX, y); }
+    for (let x = 0; x < GX; x++) if (x !== 3) { glass.push([x, 7, "y"]); block(x, 7); }
+    glass.push([GX, 7, "c"]); block(GX, 7);
+    for (let y = 8; y < D; y++) if (y !== 12) { glass.push([GX, y, "x"]); block(GX, y); }
+    const labSpots = labAgents.map((a, i) => ({ a, x: 1.4 + (i % 4) * 2.1, y: 10.2 + Math.floor(i / 4) * 3 }));
     for (const sp of labSpots) block(Math.floor(sp.x), Math.floor(sp.y - 1));
     // Sala de juntas, maqueta, biblioteca y cafetería a la derecha.
     const meet = { x: RX + 1, y: 2, w: 5, d: 2 };
@@ -181,14 +182,14 @@
     const cafeSpots = [0, 1, 2].map((i) => ({ x: bar.x + i + 0.5, y: bar.y + 1.5 })).concat([{ x: coffee.x - 0.5, y: coffee.y + 0.5 }, { x: coffee.x + 0.5, y: coffee.y - 0.5 }, { x: coffee.x + 1.5, y: coffee.y - 0.5 }]);
     // Zonas para hacer zoom (clic en su nombre).
     const zones = {
-      direccion: { x0: -0.5, y0: -0.5, x1: 7, y1: 7.5, label: "Dirección" },
-      lab: { x0: -0.5, y0: 7.5, x1: 7, y1: D, label: "Laboratorio de agentes" },
+      direccion: { x0: -0.5, y0: -0.5, x1: GX + 1, y1: 7.5, label: "Dirección" },
+      lab: { x0: -0.5, y0: 7.5, x1: GX + 1, y1: D, label: "Laboratorio de agentes" },
       meet: { x0: RX, y0: -0.5, x1: RX + 7, y1: 6.5, label: "Sala de juntas" },
       tech: { x0: RX + 11, y0: -0.5, x1: W + 0.3, y1: D, label: "Nuevas tecnologías" },
       cafe: { x0: RX, y0: D - 9, x1: RX + 11, y1: D, label: "Cafetería" },
     };
     for (const row of rows) zones["row-" + row.id] = { x0: DX - 1.5, y0: row.y - 1.2, x1: DX + 2 * Math.max(2, row.n) + 0.5, y1: row.y + 3, label: row.label, row };
-    return { W, D, DX, RX, TX, N, rows, desks, seats, blocked, glass, labSpots, meet, maq, shelf, sofa, coffee, bar, plants, lamp, chairs, stools, armchairs, meetSpots, cafeSpots, tableKey, tech, tv, logoFloor, zones };
+    return { W, D, GX, DX, RX, TX, N, rows, desks, seats, blocked, glass, labSpots, meet, maq, shelf, sofa, coffee, bar, plants, lamp, chairs, stools, armchairs, meetSpots, cafeSpots, tableKey, tech, tv, logoFloor, zones };
   }
   const walkable = (m, x, y) => x >= 0 && y >= 0 && x < m.W && y < m.D && !m.blocked.has(x + "," + y);
 
@@ -317,11 +318,14 @@
     box(ctx, x + 0.2, y + 0.55, 8, 0.6, 0.2, 1, alert ? "#ff6b7d" : "#9be7b0", null, null, null);
   }
   // Robot del laboratorio: pixel art propio, con el color de cada agente.
-  function drawRobot(ctx, sx, sy, a, t, alert) {
-    const bob = Math.round(Math.sin(t / 380 + a.color.length) * 1);
+  // mode: "walk" (camina, rebota y mueve las piernas) o "busy" (revisando algo: puntos sobre la cabeza).
+  function drawRobot(ctx, sx, sy, a, t, alert, mode) {
+    const walk = mode === "walk";
+    const bob = walk ? Math.round(Math.abs(Math.sin(t / 110 + a.color.length)) * 2) : Math.round(Math.sin(t / 380 + a.color.length) * 1);
     const k = Math.max(1, Math.round(U)), ow = Math.max(1, Math.round(k * 0.4));
     const x = sx - 6 * k, y = sy - (19 - bob) * k, c = a.color, cS = sh(c, 0.25);
-    const R = [[5, 0, 1, 3, c], [4, -1, 3, 1, alert ? "#ff3b55" : "#ffe27a"], [1, 3, 10, 7, c], [2, 4, 8, 4, "#f2f5f8"], [4, 5, 1, 2, INK], [7, 5, 1, 2, INK], [10, 4, 1, 5, cS], [2, 10, 8, 5, cS], [3, 11, 6, 3, c], [0, 11, 1, 4, cS], [11, 11, 1, 4, cS], [3, 15, 2, 3, "#3b3f4a"], [7, 15, 2, 3, "#3b3f4a"]];
+    const R = [[5, 0, 1, 3, c], [4, -1, 3, 1, alert ? "#ff3b55" : "#ffe27a"], [1, 3, 10, 7, c], [2, 4, 8, 4, "#f2f5f8"], [4, 5, 1, 2, INK], [7, 5, 1, 2, INK], [10, 4, 1, 5, cS], [2, 10, 8, 5, cS], [3, 11, 6, 3, c], [0, 11, 1, 4, cS], [11, 11, 1, 4, cS], [3, 15, 2, walk && Math.floor(t / 120) % 2 ? 2 : 3, "#3b3f4a"], [7, 15, 2, walk && Math.floor(t / 120) % 2 === 0 ? 2 : 3, "#3b3f4a"]];
+    if (mode === "busy") for (let i = 0; i < 3; i++) if (Math.floor(t / 300) % 4 > i) R.push([3 + i * 2.5, -4, 1, 1, c]);
     ctx.fillStyle = INK;
     for (const [rx, ry, w, h] of R) ctx.fillRect(x + rx * k - ow, y + ry * k - ow, w * k + 2 * ow, h * k + 2 * ow);
     for (const [rx, ry, w, h, col] of R) { ctx.fillStyle = col; ctx.fillRect(x + rx * k, y + ry * k, w * k, h * k); }
@@ -459,13 +463,13 @@
     for (let i = 1; i < W; i++) line(ctx, P(i, 0), P(i, D), C.floorLine);
     for (let j = 1; j < D; j++) line(ctx, P(0, j), P(W, j), C.floorLine);
     const zone = (x0, y0, x1, y1, col, lc) => { fillPoly(ctx, [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], col); for (let j = y0 + 1; j < y1; j++) line(ctx, P(x0, j), P(x1, j), lc); };
-    zone(0, 0, 7, 7, C.dirFloor, C.dirLine);
-    zone(0, 8, 7, D, C.lab, C.labLine);
+    zone(0, 0, m.GX + 1, 7, C.dirFloor, C.dirLine);
+    zone(0, 8, m.GX + 1, D, C.lab, C.labLine);
     zone(m.RX + 11, 0, W, D, "#d3d9e0", "#c7ced7");
     floorLogo(ctx, m.logoFloor.x, m.logoFloor.y, m.logoFloor.size, "rgba(0,87,255,0.55)");
     drawRug(ctx, m);
     drawVR(ctx, m.tech, 0);
-    for (let i = 1; i < 7; i++) line(ctx, P(i, 8), P(i, D), C.labLine);
+    for (let i = 1; i < m.GX + 1; i++) line(ctx, P(i, 8), P(i, D), C.labLine);
     // Franja de color de cada área frente a su fila de escritorios.
     for (const row of m.rows) fillPoly(ctx, [P(m.DX - 0.3, row.y + 2.55), P(m.DX + 2 * row.n + 0.3, row.y + 2.55), P(m.DX + 2 * row.n + 0.3, row.y + 2.8), P(m.DX - 0.3, row.y + 2.8)], AREA_HEX[row.id] || "#999");
     const H = 46;
@@ -521,6 +525,7 @@
     const ctx = canvas.getContext("2d");
     let map = null, raf = 0, last = 0, dirty = true, mapKey = "", box0 = { w: 1000, h: 600 }, DPR = 1;
     const actors = new Map(); // uid → { x, y, path, dir, frame, flip, user, state }
+    const bots = new Map(); // agente → { x, y, path, mode: home | going | there | back, until }
     let me = null, data = { findings: {}, meet: null };
     let sparks = [];
     let sendAt = 0, lastSig = "";
@@ -528,7 +533,7 @@
     // Cámara: toda la oficina o un acercamiento (un puesto, un área, una sala). Se mueve suave.
     let cam = null, goal = null, focus = null, showNames = !!opts.showNames, hover = null;
 
-    function setMap(m) { map = m; fit(); }
+    function setMap(m) { map = m; bots.clear(); fit(); }
     function computeGoal() {
       const cw = canvas.width, ch = canvas.height;
       if (!focus) {
@@ -651,6 +656,73 @@
       const path = findPath(a.x, a.y, gx, gy);
       if (path) { a.path = path; dirty = true; }
     }
+    /* Agentes vivos: cada robot trabaja en su consola y de vez en cuando sale a revisar algo por la oficina:
+       el puesto de alguien a quien le encontró algo, o el lugar de su oficio (Obra a la maqueta, Agenda a la
+       sala de juntas, Calendario a la TV…). Después vuelve a su consola. Solo es animación: no cambia datos. */
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    function nearFree(x, y) {
+      for (let r = 0; r <= 3; r++) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        if (walkable(map, x + dx, y + dy) && !isSeatTile(x + dx, y + dy)) return [x + dx, y + dy];
+      }
+      return null;
+    }
+    function themeSpot(id) {
+      const m = map, desk = () => { const d = m.desks.filter((k) => k.u); const k = d[Math.floor(Math.random() * d.length)]; return k ? [k.x + 1, k.y + 1] : null; };
+      const fila = (areas) => { const d = m.desks.filter((k) => k.u && areas.includes(k.area)); const k = d[Math.floor(Math.random() * d.length)]; return k ? [k.x + 1, k.y + 1] : desk(); };
+      const T = {
+        vigia: desk, equipo: desk, agenda: () => [m.meet.x + 1, m.meet.y + 3], plan: () => [m.meet.x + 3, m.meet.y + 3], cliente: () => [m.meet.x + 5, m.meet.y + 3],
+        obra: () => [m.maq.x + 1, m.maq.y + 2], tramites: () => [m.shelf.x + 1, m.shelf.y + 1], archivo: () => [m.shelf.x, m.shelf.y + 1],
+        calendario: () => [m.tv.x + 1, m.tv.y + 1], ritmo: () => [m.bar.x + 1, m.bar.y + 2], cierre: () => [m.maq.x + 3, m.maq.y + 2],
+        cuentas: () => fila(["administracion", "gestion"]), gestion: () => fila(["gestion", "administracion"]),
+      };
+      return (T[id] || desk)();
+    }
+    function botTarget(sp) {
+      const who = ((data.visits || {})[sp.a.id] || []).filter((u) => seatOf(u));
+      let t = null;
+      if (who.length && Math.random() < 0.6) { const s0 = seatOf(who[Math.floor(Math.random() * who.length)]); t = [Math.floor(s0.x) + 1, Math.floor(s0.y)]; }
+      if (!t) t = themeSpot(sp.a.id);
+      return t && nearFree(t[0], t[1]);
+    }
+    function botPath(b, gx, gy, fx, fy) {
+      const p = findPath(b.x, b.y, gx, gy);
+      return p && p.length ? [...p.slice(0, -1), [fx, fy]] : null;
+    }
+    function stepBots(dt) {
+      if (!map) return false;
+      const now = performance.now();
+      let moving = false, fuera = 0;
+      for (const b of bots.values()) if (b.mode !== "home") fuera++;
+      for (const sp of map.labSpots) {
+        let b = bots.get(sp.a.id);
+        if (!b) { b = { x: sp.x, y: sp.y, path: [], mode: "home", until: now + rnd(3, 25) * 1000 }; bots.set(sp.a.id, b); }
+        if (b.path.length) {
+          moving = true;
+          const [tx, ty] = b.path[0];
+          const dx = tx - b.x, dy = ty - b.y, dist = Math.hypot(dx, dy), speed = 1.7 * dt;
+          if (dist <= speed) { b.x = tx; b.y = ty; b.path.shift(); } else { b.x += (dx / dist) * speed; b.y += (dy / dist) * speed; }
+          if (!b.path.length) {
+            if (b.mode === "going") { b.mode = "there"; b.until = now + rnd(6, 12) * 1000; }
+            else { b.mode = "home"; b.x = sp.x; b.y = sp.y; b.until = now + rnd(15, 45) * 1000; }
+          }
+          continue;
+        }
+        if (now < b.until) continue;
+        if (b.mode === "home") {
+          // Nunca sale más de un tercio del laboratorio a la vez: siempre se ve gente trabajando en las consolas.
+          const t = fuera < Math.ceil(map.labSpots.length / 3) && botTarget(sp);
+          const p = t && botPath(b, t[0], t[1], t[0] + 0.5, t[1] + 0.5);
+          if (p) { b.path = p; b.mode = "going"; fuera++; } else b.until = now + rnd(8, 20) * 1000;
+        } else if (b.mode === "there") {
+          const p = botPath(b, Math.floor(sp.x), Math.floor(sp.y), sp.x, sp.y);
+          if (p) { b.path = p; b.mode = "back"; } else { b.x = sp.x; b.y = sp.y; b.mode = "home"; b.until = now + rnd(15, 45) * 1000; }
+        }
+      }
+      return moving;
+    }
+    const botAt = (sp) => bots.get(sp.a.id) || { x: sp.x, y: sp.y, path: [], mode: "home" };
+
     function goToDesk() { const s = seatOf(me && me.id); if (s) walkMeTo(Math.floor(s.x), Math.floor(s.y)); }
 
     // Presencia: en su puesto o fuera; la posición viaja al servidor sin saturarlo.
@@ -731,7 +803,8 @@
       for (const sp of m.labSpots) {
         const c = data.findings[sp.a.id] || { total: 0, alta: 0 };
         add(sp.x + sp.y - 1, () => drawConsole(ctx, sp, c.alta));
-        add(sp.x + sp.y + 0.1, () => { const [px, py] = P(sp.x, sp.y); drawRobot(ctx, px, py, sp.a, t, c.alta); });
+        const b = botAt(sp);
+        add(b.x + b.y + 0.1, () => { const [px, py] = P(b.x, b.y); drawRobot(ctx, px, py, sp.a, t, c.alta, b.path.length ? "walk" : b.mode === "there" ? "busy" : ""); });
       }
       for (const [, a] of actors) {
         const seat = seatOf(a.user.id);
@@ -805,7 +878,8 @@
       }
       const showAgents = showNames || (focus && focus.key === "lab");
       for (const sp of map.labSpots) {
-        const [px, py] = P(sp.x, sp.y);
+        const b = botAt(sp);
+        const [px, py] = P(b.x, b.y);
         const c = data.findings[sp.a.id] || { total: 0, alta: 0 };
         if (showAgents || (hover && hover.kind === "agent" && hover.id === sp.a.id)) want.set("a" + sp.a.id, { x: px, y: py + 5 * U, cls: "o-agent", text: sp.a.name });
         if (c.total) want.set("c" + sp.a.id, { x: px + 8 * U, y: py - 22 * U, cls: L.cx("o-count", c.alta && "alta"), text: String(c.total) });
@@ -835,7 +909,7 @@
     function loop(ts) {
       const dt = Math.min(0.05, (ts - (last || ts)) / 1000);
       last = ts;
-      const moving = step(dt);
+      const moving = step(dt) | stepBots(dt);
       if (stepCam()) dirty = true;
       // Quieto se redibuja poco (los robots respiran); en movimiento, cada cuadro.
       if (moving || dirty || sparks.length || ts - lastTick > 140) { draw(ts); dirty = false; lastTick = ts; }
@@ -850,7 +924,8 @@
         if (mx >= px - 7 * U && mx <= px + 7 * U && my >= py - 23 * U && my <= py + U) return { kind: "person", id, a };
       }
       for (const sp of map.labSpots) {
-        const [px, py] = P(sp.x, sp.y);
+        const b = botAt(sp);
+        const [px, py] = P(b.x, b.y);
         if (mx >= px - 8 * U && mx <= px + 8 * U && my >= py - 22 * U && my <= py + 2 * U) return { kind: "agent", a: sp.a };
       }
       const rx = (mx - OX) / U, ry = (my - OY) / U;
@@ -1171,8 +1246,12 @@
     }, []);
     useEffect(() => {
       if (!eng.current) return;
-      const findings = L.agentCounts ? L.agentCounts(L.myFindings()) : {};
-      eng.current.update({ findings, meet: meetNow() });
+      const mios = L.myFindings ? L.myFindings() : [];
+      const findings = L.agentCounts ? L.agentCounts(mios) : {};
+      // A quién va a visitar cada robot: las personas de lo que encontró (sin contarte a ti).
+      const visits = {};
+      for (const f of mios) for (const u of f.who) if (u !== L.state.me.id) (visits[f.agent] = visits[f.agent] || []).includes(u) || visits[f.agent].push(u);
+      eng.current.update({ findings, visits, meet: meetNow() });
     });
     useEffect(() => { if (eng.current) eng.current.setShowNames(names); }, [names]);
     const staff = q.staff();
