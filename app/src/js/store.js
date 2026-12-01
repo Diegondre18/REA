@@ -537,8 +537,13 @@
         const clash = touched2 ? q.absenceIssues(next.assignees, next.start, next.due, next.startTime, next.dueTime).block : [];
         if (clash.length) { toast(clash[0].text); return null; }
         // Plazos realistas: no se guarda una entrega más corta de lo que esa persona suele tardar en ese tipo de tarea.
-        const touched3 = !prev || ["assignees", "start", "due", "kind"].some((k) => k in data && JSON.stringify(data[k]) !== JSON.stringify(prev[k]));
-        if (touched3 && next.status !== "terminado" && L.plazoCorto) { const pc = L.plazoCorto(next.kind, next.assignees, next.start, next.due); if (pc) { toast(pc.text); return null; } }
+        const touched3 = !prev || ["assignees", "start", "due", "kind", "tamano", "area"].some((k) => k in data && JSON.stringify(data[k]) !== JSON.stringify(prev[k]));
+        if (touched3 && next.status !== "terminado" && L.plazoCorto) { const pc = L.plazoCorto(next.kind, next.assignees, next.start, next.due, next.tamano || "normal", next.area); if (pc) { toast(pc.text); return null; } }
+        // Para el mismo día, asignada a otra persona: hay que decir por qué es urgente.
+        const paraOtros = (next.assignees || []).some((u) => u !== state.me.id);
+        if (touched3 && next.status !== "terminado" && next.due === L.todayIso() && paraOtros && !String(next.urgencia || "").trim()) { toast("Es para hoy: escribe por qué es urgente."); return null; }
+        // Carga: con lo que ya tiene cada persona, ¿le alcanza el tiempo?
+        if (touched3 && L.cargaNoAlcanza) { const cg = L.cargaNoAlcanza(next, id); if (cg) { toast(cg.text); return null; } }
         if (body.status === "terminado") { body.progress = 100; if (!prev || prev.status !== "terminado") body.doneAt = L.todayIso(); }
         else if (body.status) body.doneAt = "";
         if (body.status && body.status !== "en_curso") body.stage = "";

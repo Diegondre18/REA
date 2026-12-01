@@ -16,6 +16,23 @@
   const projectOptions = () => L.state.proyectos.filter((p) => p.status !== "cerrado").sort((a, b) => a.name.localeCompare(b.name, "es"));
 
   /* ---------- tarea ---------- */
+  const TAMANOS = [{ id: "ajuste", label: "Ajuste rápido" }, { id: "normal", label: "Normal" }, { id: "grande", label: "Grande" }];
+  // Un "ajuste rápido" que le asignaron a alguien: lo confirma quien lo hace. Si dice que no, pasa a normal y la
+  // entrega se mueve a lo que suele tardar.
+  function ConfirmarAjuste({ task }) {
+    const s = L.useStore();
+    const soy = (task.assignees || []).includes(s.me.id);
+    const quien = q.name(task.asignadaPor) || "Alguien";
+    if (!soy) return html`<p class="note">Esperando que ${(task.assignees || []).filter((u) => u !== s.me.id).map((u) => L.first(q.name(u))).join(", ")} confirme que es un ajuste rápido.</p>`;
+    const responder = async (ok) => {
+      if (ok) { if (await act.save("tareas", task.id, { confirmacion: "ok" })) L.toast("Confirmado: es un ajuste rápido"); return; }
+      const sg = L.durSuggest && task.kind ? L.durSuggest(task.kind, [s.me.id], task.start || L.todayIso(), "normal") : null;
+      const due = sg && sg.due > (task.due || "") ? sg.due : task.due;
+      if (await act.save("tareas", task.id, { confirmacion: "rechazada", tamano: "normal", due })) L.toast(due !== task.due ? "Quedó como tarea normal, para el " + L.fmtDay(due) : "Quedó como tarea normal");
+    };
+    return html`<div class="note ajuste-conf"><p><b>${quien} te lo asignó como ajuste rápido${task.due === L.todayIso() ? " para hoy" : ""}.</b> ${task.urgencia ? "Motivo: «" + task.urgencia + "». " : ""}¿De verdad es un ajuste?</p>
+      <div class="inline"><button type="button" class="btn sm primary" onClick=${() => responder(true)}>Sí, es un ajuste</button><button type="button" class="btn sm" onClick=${() => responder(false)}>No, es más grande</button></div></div>`;
+  }
   function TaskSheet({ id, defaults }) {
     const s = L.useStore();
     const task = id ? q.task(id) : null;
@@ -23,7 +40,7 @@
     const t0 = L.today();
     const [f, setF, set] = useForm(() => task ? { ...task } : {
       title: "", project: "", area: (me.areas || []).find((a) => a !== "direccion") || "", kind: "", status: "pendiente", stage: "", progress: 0,
-      assignees: [me.id], start: L.iso(t0), due: L.iso(L.addDays(t0, 3)), startTime: "", dueTime: "", meeting: "", path: "", version: "", engine: "", resolution: "", notes: "", ...defaults,
+      assignees: [me.id], start: L.iso(t0), due: L.iso(L.addDays(t0, 3)), startTime: "", dueTime: "", meeting: "", path: "", version: "", engine: "", resolution: "", notes: "", tamano: "normal", urgencia: "", ...defaults,
     });
     const [meetingTouched, setMeetingTouched] = useState(!!task);
     const [newMeeting, setNewMeeting] = useState(null); // { title, date, time }
@@ -68,6 +85,7 @@
         progress: Number(f.progress) || 0, assignees: f.assignees || [], start: start || "", due: due || "", startTime: (start && f.startTime) || "", dueTime: (due && f.dueTime) || "", meeting: meeting || "",
         path: (f.path || "").trim(), version: (f.version || "").trim(), engine: (f.engine || "").trim(), resolution: (f.resolution || "").trim(), notes: f.notes || "",
         dependsOn: (f.dependsOn || []).filter((d) => d !== id), parent: f.parent || "",
+        tamano: f.tamano || "normal", urgencia: (f.urgencia || "").trim().slice(0, 300),
       };
       if (!id && f.origen) body.origen = f.origen;
       const rec = await act.saveTask(id, body);
@@ -94,12 +112,15 @@
                 : q.task(id) && html`<span class="tag">Entregada${q.task(id).doneAt ? " el " + L.fmtShort(q.task(id).doneAt) : ""}</span><button type="button" class="btn sm ghost" onClick=${() => act.saveTask(id, { status: "en_curso" })}>Reabrir</button>`}
             </div></div>
         </div>`}
+        ${task && task.confirmacion === "pendiente" && html`<${ConfirmarAjuste} task=${task} />`}
         <${Field} label="Qué hay que hacer" id="t-title" error=${err && !f.title.trim() ? err : ""}><input id="t-title" value=${f.title} onInput=${set("title")} placeholder="Renders de fachada, planos de licencia, moodboard…" /><//>
         <div class="two">
           <${Field} label="Proyecto" id="t-project"><select id="t-project" value=${f.project} onChange=${set("project")}><option value="">Sin proyecto</option>${projectOptions().map((p) => html`<option key=${p.id} value=${p.id}>${p.code ? p.code + " · " : ""}${p.name}</option>`)}</select><//>
           <${Field} label="Tipo" id="t-kind"><select id="t-kind" value=${f.kind} onChange=${(e) => { const k = e.target.value; setF((p) => ({ ...p, kind: k, area: p.area || L.KIND_AREA[k] || "" })); }}><option value="">Sin tipo</option>${L.KINDS.map((k) => html`<option key=${k.id} value=${k.id}>${k.label}</option>`)}</select><//>
         </div>
         <div class="fld"><span class="lbl">Área</span><${Pills} options=${L.AREAS} value=${f.area} attr="data-a" onChange=${(a) => setF((p) => ({ ...p, area: p.area === a ? "" : a }))} /></div>
+        <div class="fld"><span class="lbl">Tamaño</span><${Pills} options=${TAMANOS} value=${f.tamano || "normal"} onChange=${(t) => setF((p) => ({ ...p, tamano: t }))} />
+          <span class="hint">${(f.tamano || "normal") === "ajuste" ? "Cambios o correcciones de pocas horas: se puede pedir para el mismo día, pero quien la hace lo confirma. Si tarda más de un día, queda como normal." : (f.tamano === "grande" ? "Un modelado completo, un set de planos…" : "La mayoría de las tareas.") + " El plazo no puede ser menor de lo que esa persona suele tardar."}</span></div>
         <div class="fld"><span class="lbl">Estado</span><${Pills} options=${L.STATUSES} value=${f.status} attr="data-s" onChange=${(st) => setF((p) => ({ ...p, status: st, progress: st === "terminado" ? 100 : p.progress }))} /></div>
         ${viz && f.status === "en_curso" && html`<div class="fld"><span class="lbl">Etapa de visualización</span><${Pills} options=${L.STAGES} value=${f.stage} onChange=${(st) => setF((p) => ({ ...p, stage: p.stage === st ? "" : st }))} /></div>`}
         <div class="fld"><span class="lbl">Responsables</span><${PeoplePicker} candidates=${candidates} value=${f.assignees || []} onChange=${set("assignees")} range=${[f.start, f.due, f.startTime, f.dueTime]} />
@@ -109,7 +130,8 @@
           <${Field} label="Entrega" id="t-due"><div class="fecha-hora"><input id="t-due" type="date" value=${f.due} onInput=${set("due")} /><input type="time" aria-label="Hora de entrega (opcional)" title="Hora de entrega (opcional)" value=${f.dueTime || ""} onInput=${set("dueTime")} /></div><//>
         </div>
         ${[["Inicio", f.start], ["Entrega", f.due]].filter(([, d]) => d && !L.esHabil(d)).map(([n, d]) => html`<p class="hint warn-hint" key=${n}>${n}: el ${L.fmtShort(d)} es ${L.festivo(d) ? "festivo (" + L.festivo(d) + ")" : "fin de semana"}.</p>`)}
-        ${L.DurationHint && f.status !== "terminado" && html`<${L.DurationHint} kind=${f.kind} assignees=${f.assignees} start=${f.start} due=${f.due} onUse=${(d) => setF((p) => ({ ...p, due: d }))} />`}
+        ${L.DurationHint && f.status !== "terminado" && html`<${L.DurationHint} kind=${f.kind} assignees=${f.assignees} start=${f.start} due=${f.due} tamano=${f.tamano || "normal"} onUse=${(d) => setF((p) => ({ ...p, due: d }))} />`}
+        ${f.due === L.todayIso() && f.status !== "terminado" && (f.assignees || []).some((u) => u !== me.id) && html`<${Field} label="¿Por qué es urgente? (es para hoy)" id="t-urg" hint="Queda registrado: Dirección ve cuántas entregas para el mismo día hay y por qué."><input id="t-urg" value=${f.urgencia || ""} onInput=${set("urgencia")} placeholder="El cliente lo pidió para la reunión de mañana…" maxlength="300" /><//>`}
         ${f.project && html`<${Field} label="Es contenido para la reunión" id="t-meeting" hint=${!newMeeting && f.meeting && !meetingTouched ? "Se eligió sola la reunión con cliente más cercana del proyecto." : ""}>
           <select id="t-meeting" value=${newMeeting ? "__new" : f.meeting || ""} onChange=${(e) => { const v = e.target.value; setMeetingTouched(true); if (v === "__new") setNewMeeting({ title: "Reunión con cliente", date: f.due || L.todayIso(), time: "10:00" }); else { setNewMeeting(null); setF((p) => ({ ...p, meeting: v })); } }}>
             <option value="">Ninguna</option>

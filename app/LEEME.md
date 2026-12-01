@@ -366,3 +366,14 @@ Próxima etapa: aprobaciones y resumen del día para Dirección.
 
 - Cuando llega un mensaje y la app no está al frente, el globito del muñeco muestra **de quién es** ("Mensaje de Víctor Viz", o el nombre del grupo), **los últimos mensajes** que escribió y un campo **"Responder a…"**. Enter envía (Shift+Enter baja de línea) y el globito confirma "✓ Enviado a …". "Abrir chat" lleva a la conversación completa.
 - Si la persona escribe varias veces seguidas, los mensajes se juntan en el mismo globito (sin borrar lo que estás escribiendo). El globito no se cierra mientras escribes la respuesta.
+
+## Tamaño de las tareas, ajustes rápidos y carga de cada persona (2.39)
+
+- **Tamaño** de cada tarea y de cada entregable del plan: **Ajuste rápido**, **Normal** (por defecto; lo de antes queda así) o **Grande**. El plazo realista se calcula con lo que esa persona suele tardar en ese tipo **y tamaño** de tarea.
+- **Ajuste rápido**: no se bloquea por plazo (puede ser para el mismo día), pero:
+  - si se le asigna a otra persona, ella lo **confirma** ("Sí, es un ajuste" / "No, es más grande"). Si dice que no, pasa a normal, la entrega se mueve a lo que suele tardar y se le avisa a quien la asignó;
+  - **Dirección define por área qué tipos nunca pueden ser ajuste rápido** (Equipo → "Qué nunca puede ser «ajuste rápido»"). Viene marcado: Render en Visualización;
+  - si al terminarlo tardó **más de un día hábil**, se reclasifica solo como normal y se avisa a quien lo pidió.
+- **Para el mismo día**: si se le asigna a otra persona, hay que escribir **por qué es urgente**.
+- **Carga**: al asignar, Cerebro suma lo que la persona ya tiene comprometido (lo que suele tardar en cada tarea abierta, menos lo que ya avanzó) y, si con la nueva tarea no le alcanzan los días hábiles hasta alguna entrega, no deja guardarla: dice con qué tarea choca y que hay que mover una fecha, asignarla a otra persona o pedirle a quien dirige que decida qué va primero.
+- **A la vista**: el agente de Equipo avisa cuando en un proyecto hay varios "ajustes" que no lo eran o cuando alguien pide muchas entregas para el mismo día; Gestión → Tablero muestra las **entregas exprés** del mes por proyecto y por quién las pidió.

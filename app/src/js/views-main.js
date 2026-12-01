@@ -329,6 +329,7 @@
       <//>
       <div class="grid">
         <${L.Carga} />
+        ${q.isDirector() && L.ReglasTareas && html`<${L.ReglasTareas} />`}
         ${L.Reconocimientos && html`<${L.Reconocimientos} />`}
         ${sections.filter((x) => x.people.length).map(({ a, people }) => html`<${Panel} key=${a.id} title=${a.label} cls="span-12" action=${html`<span class="tag">${people.length}</span>`}><div class="members">${sortPeople(people).map(card)}</div><//>`)}
         ${none.length > 0 && html`<${Panel} title="Sin área asignada" cls="span-12" action=${q.isDirector() ? html`<span class="tag">Ábreles el perfil para asignarla</span>` : null}><div class="members">${sortPeople(none).map(card)}</div><//>`}

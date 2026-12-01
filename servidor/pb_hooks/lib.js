@@ -132,6 +132,10 @@ function aCargo(project) {
   const out = [project.getString("leader"), project.getString("apoyo")].concat(arr(project.getStringSlice("apoyos")));
   return out.filter((u, i) => u && out.indexOf(u) === i);
 }
+// Un "ajuste rápido" que se le asigna a otra persona queda esperando su confirmación.
+function necesitaConfirmar(r, yo) {
+  return r.getString("tamano") === "ajuste" && arr(r.getStringSlice("assignees")).some((u) => u && u !== yo);
+}
 // Todos los del proyecto para su grupo de chat: integrantes, quien dirige, apoyos y el Director creativo.
 function integrantesTodos(app, project) {
   const out = arr(project.getStringSlice("members")).concat(aCargo(project));
@@ -264,6 +268,8 @@ function pasarPlanACronogramas(tx, plan, project, quien) {
       t.set("title", it.getString("content"));
       t.set("area", it.getString("area"));
       t.set("kind", it.getString("kind"));
+      t.set("tamano", it.getString("tamano") || "normal");
+      if (!t.getString("asignadaPor")) t.set("asignadaPor", plan.getString("createdBy") || e.auth.id);
       t.set("start", it.getString("date"));
       t.set("due", it.getString("end") || it.getString("date"));
       t.set("assignees", arr(it.getStringSlice("assignees")));
@@ -350,7 +356,7 @@ function nuevaVersion(e) {
     for (const it of items) {
       const c = new Record(itemsCol);
       c.set("plan", nuevo.id);
-      for (const f of ["key", "date", "end", "content", "area", "kind", "meeting"]) c.set(f, it.getString(f));
+      for (const f of ["key", "date", "end", "content", "area", "kind", "meeting", "tamano"]) c.set(f, it.getString(f));
       c.set("assignees", arr(it.getStringSlice("assignees")));
       c.set("order", it.getInt("order"));
       tx.save(c);
@@ -626,7 +632,7 @@ function recordarPremio(app) {
 }
 
 module.exports = {
-  aCargo, estaACargo, integrantesTodos,
+  aCargo, estaACargo, integrantesTodos, necesitaConfirmar,
   validarCargo, cumpleanos, conflictoAusencia, validarMuneco, aviso, toque, responderToque, resumenSemana,
   avisarRevision, validarPersona, avisarVisto, recordatorios, limpiar,
   DOMINIO, arr, hoy, diaSemana, fechaCorta, primerNombre, nombreCompleto, festivos, festivo, esHabil, habiles, recordarPremio, cubre, esDirector, notificar, registrar, integrantes,

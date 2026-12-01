@@ -106,6 +106,28 @@
       add("equipo", "alta", "premio", `Falta el premio del ranking de ${cuando}`, "Ponlo en Inicio o en el ranking: el equipo ve por qué compite.", resp, "", "#inicio");
     }
 
+    /* Equipo: "ajustes rápidos" que no lo eran y entregas para el mismo día (este mes) */
+    {
+      const mes = L.todayIso().slice(0, 7);
+      const dirs = q.staff().filter((u) => u.role === "director").map((u) => u.id);
+      const delMes = s.tareas.filter((t) => String(t.updated || t.created || "").slice(0, 7) === mes || String(t.created || "").slice(0, 7) === mes);
+      const porProy = {};
+      for (const t of delMes.filter((x) => x.reclasificada || x.confirmacion === "rechazada")) (porProy[t.project || ""] = porProy[t.project || ""] || []).push(t);
+      for (const [pid, l] of Object.entries(porProy)) {
+        if (l.length < 2) continue;
+        const p = q.project(pid);
+        add("equipo", "media", "ajustes" + pid + mes, `${L.plural(l.length, "«ajuste rápido» no lo era", "«ajustes rápidos» no lo eran")}${p ? " en " + p.name : ""} este mes`,
+          "Se marcaron como ajuste pero tardaron más de un día o quien los hacía dijo que eran más grandes: " + l.slice(0, 3).map((t) => "«" + t.title + "»").join(", ") + ".", [...dirs, p && p.leader].filter(Boolean), pid, p ? "#proyecto/" + pid : "#equipo");
+      }
+      const expres = s.tareas.filter((t) => String(t.created || "").slice(0, 7) === mes && t.urgencia && t.due === String(t.created || "").slice(0, 10));
+      const porQuien = {};
+      for (const t of expres) if (t.asignadaPor) (porQuien[t.asignadaPor] = porQuien[t.asignadaPor] || []).push(t);
+      for (const [uid, l] of Object.entries(porQuien)) {
+        if (l.length < 3) continue;
+        add("equipo", "media", "expres" + uid + mes, `${q.name(uid)} ha pedido ${l.length} entregas para el mismo día este mes`, "Motivos: " + l.slice(0, 3).map((t) => "«" + t.urgencia + "»").join(" · "), dirs, "", "#gestion/resumen");
+      }
+    }
+
     /* Equipo: sobrecarga y entregas para quien está ausente */
     const weekEnd = L.iso(L.addDays(L.monday(L.today()), 6));
     for (const u of q.staff()) {

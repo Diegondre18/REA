@@ -1526,3 +1526,8 @@ button.cap-item { cursor: pointer; } button.cap-item:hover { background: var(--h
 .update-notas b { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .update-notas ul { margin: 6px 0 0; padding-left: 0; list-style: none; display: grid; gap: 4px; }
 .update-notas li::before { content: "✓ "; color: var(--blue); font-weight: 700; }
+.reglas-areas { display: grid; gap: 10px; margin-top: 8px; }
+.regla-area { display: grid; grid-template-columns: 200px 1fr; gap: 10px; align-items: center; }
+.regla-area .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.ajuste-conf { border-left: 3px solid var(--blue); }
+.metrics.two { grid-template-columns: 1fr 1fr; }

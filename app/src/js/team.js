@@ -174,35 +174,91 @@
     const diffs = list.filter((r) => r.plan).map((r) => r.real - r.plan);
     return { n: list.length, real: median(list.map((r) => r.real)), plan: median(list.filter((r) => r.plan).map((r) => r.plan)), onTime: withDue.length ? Math.round((withDue.filter((r) => r.onTime).length / withDue.length) * 100) : null, diff: median(diffs) };
   }
-  // Sugerencia para una tarea nueva: con el historial de la persona si tiene al menos 3 de ese tipo; si no, del estudio.
-  function suggest(kind, assignees, start) {
+  // Tamaño de una tarea: lo de antes, sin tamaño, cuenta como normal.
+  const TAM = { ajuste: "ajuste rápido", normal: "normal", grande: "grande" };
+  const tamDe = (t) => (t && t.tamano) || "normal";
+  // Sugerencia para una tarea nueva: con el historial de la persona en ese tipo y tamaño si tiene al menos 3; si no,
+  // del estudio; si no hay de ese tamaño, de ese tipo en general (salvo los ajustes rápidos, que no se comparan).
+  function suggest(kind, assignees, start, tamano) {
     if (!kind || !start) return null;
+    const tam = tamano || "normal";
     const uid = (assignees || [])[0];
-    const mine = uid ? rows((t) => (t.kind || "otro") === kind && (t.assignees || []).includes(uid)) : [];
-    const all = rows((t) => (t.kind || "otro") === kind);
-    const use = mine.length >= 3 ? mine : all.length >= 3 ? all : null;
-    if (!use) return null;
-    const st = stats(use);
-    return { ...st, who: use === mine ? L.first(q.name(uid)) : "el estudio", due: addBdays(start, st.real) };
+    const deTipo = (t) => (t.kind || "otro") === kind;
+    const mio = (t) => uid && (t.assignees || []).includes(uid);
+    const opciones = [
+      [uid ? rows((t) => deTipo(t) && mio(t) && tamDe(t) === tam) : [], true],
+      [rows((t) => deTipo(t) && tamDe(t) === tam), false],
+    ];
+    if (tam !== "ajuste") opciones.push([uid ? rows((t) => deTipo(t) && mio(t) && tamDe(t) !== "ajuste") : [], true], [rows((t) => deTipo(t) && tamDe(t) !== "ajuste"), false]);
+    const hit = opciones.find(([l]) => l.length >= 3);
+    if (!hit) return null;
+    const st = stats(hit[0]);
+    return { ...st, who: hit[1] ? L.first(q.name(uid)) : "el estudio", due: addBdays(start, st.real), tamano: tam };
   }
+  // Reglas por área: qué tipos de tarea nunca pueden ser "ajuste rápido" (por ejemplo, un render en Visualización).
+  const NO_AJUSTE0 = { visualizacion: ["render"] };
+  const reglasTareas = () => { const a = (L.state.ajustes || []).find((x) => x.clave === "tareas"); return { noAjuste: NO_AJUSTE0, ...((a && a.valor) || {}) }; };
   // Plazos realistas: una entrega no puede tener menos días hábiles de los que esa persona suele tardar en ese
-  // tipo de tarea (su propio historial desde 3 terminadas; antes, el del estudio). Devuelve el primer choque.
-  function plazoCorto(kind, assignees, start, due) {
+  // tipo y tamaño de tarea (su propio historial desde 3 terminadas; antes, el del estudio). Un ajuste rápido no se
+  // bloquea por plazo, salvo que en esa área ese tipo de tarea nunca pueda ser ajuste. Devuelve el primer choque.
+  function plazoCorto(kind, assignees, start, due, tamano, area) {
+    const label = (L.KIND[kind] || { label: "Esta tarea" }).label;
+    if (tamano === "ajuste") {
+      const no = (reglasTareas().noAjuste || {})[area] || [];
+      if (kind && no.includes(kind)) return { text: `En ${(L.AREA[area] || { label: "esta área" }).label} un${kind === "render" ? "" : "a tarea de tipo"} ${label.toLowerCase()} no puede ser ajuste rápido: márcala como normal o grande.` };
+      return null;
+    }
     if (!kind || !due) return null;
     const ini = start || L.todayIso();
     const planned = bdays(ini, due);
     if (!planned) return null;
     for (const uid of assignees || []) {
-      const sg = suggest(kind, [uid], ini);
+      const sg = suggest(kind, [uid], ini, tamano);
       if (sg && planned < sg.real) {
-        const label = (L.KIND[kind] || { label: "Esta tarea" }).label;
-        return { uid, sg, planned, text: `${label} le toma ${sg.who === "el estudio" ? "al estudio" : "a " + sg.who} unos ${L.plural(sg.real, "día hábil", "días hábiles")} y este plazo tiene ${L.plural(planned, "día", "días")}. La entrega más cercana posible es el ${L.fmtDay(sg.due)}.` };
+        return { uid, sg, planned, text: `${label} (${TAM[tamano || "normal"]}) le toma ${sg.who === "el estudio" ? "al estudio" : "a " + sg.who} unos ${L.plural(sg.real, "día hábil", "días hábiles")} y este plazo tiene ${L.plural(planned, "día", "días")}. La entrega más cercana posible es el ${L.fmtDay(sg.due)}.` };
       }
     }
     return null;
   }
-  function DurationHint({ kind, assignees, start, due, onUse }) {
-    const sg = suggest(kind, assignees, start);
+  // Carga de cada persona: con lo que ya tiene comprometido (lo que suele tardar en cada tarea abierta, descontando
+  // lo que ya avanzó), ¿le alcanzan los días hábiles hasta cada entrega? Se revisa por orden de entrega. Solo se
+  // bloquea si es esta tarea la que hace que ya no alcance.
+  function duracion(t, uid) {
+    const tam = tamDe(t);
+    const sg = t.kind ? suggest(t.kind, [uid], t.start || L.todayIso(), tam) : null;
+    const base = sg ? sg.real : tam === "ajuste" ? 0.25 : tam === "grande" ? 2 : 1;
+    return tam === "ajuste" ? Math.min(base, 0.5) : base;
+  }
+  function cargaNoAlcanza(next, prevId) {
+    const hoy = L.todayIso();
+    if (!next || !next.due || next.due < hoy || next.status === "terminado" || next.status === "revision") return null;
+    for (const uid of next.assignees || []) {
+      const abiertas = L.state.tareas.filter((t) => t.id !== prevId && (t.assignees || []).includes(uid) && (t.status === "pendiente" || t.status === "en_curso") && t.due && t.due >= hoy);
+      const falta = (t) => duracion(t, uid) * (1 - Math.min(90, Number(t.progress) || 0) / 100);
+      const revisa = (lista) => {
+        let suma = 0;
+        for (const t of [...lista].sort((a, b) => a.due.localeCompare(b.due))) {
+          suma += falta(t);
+          const dias = bdays(hoy, t.due) || 0;
+          if (suma > dias + 0.01) return t;
+        }
+        return null;
+      };
+      if (revisa(abiertas)) continue; // ya no le alcanzaba antes de esta tarea: no se bloquea por esto
+      const nueva = { ...next, id: "__nueva" };
+      const choca = revisa([...abiertas, nueva]);
+      if (!choca) continue;
+      // La tarea con la que choca: la que se queda sin tiempo o, si es la nueva, la entrega más próxima que ya tenía.
+      const otra = choca.id !== "__nueva" ? choca : [...abiertas].filter((t) => t.due <= next.due).sort((a, b) => falta(b) - falta(a))[0] || abiertas.sort((a, b) => a.due.localeCompare(b.due))[0];
+      const nom = L.first(q.name(uid));
+      const dd = otra ? Math.max(1, Math.round(falta(otra))) : 0;
+      return { uid, otra, text: `A ${nom} no le alcanza el tiempo${otra ? `: ya tiene «${otra.title}» para el ${L.fmtDay(otra.due)} (unos ${L.plural(dd, "día", "días")} de trabajo)` : ""}. Mueve una de las fechas, asígnala a otra persona o pídele a quien dirige el proyecto que decida qué va primero.` };
+    }
+    return null;
+  }
+  function DurationHint({ kind, assignees, start, due, onUse, tamano }) {
+    if (tamano === "ajuste") return null;
+    const sg = suggest(kind, assignees, start, tamano);
     if (!sg) return null;
     const planned = due ? bdays(start, due) : null;
     const short = planned && planned < sg.real;
@@ -235,5 +291,22 @@
       <p class="hint">Es la mediana (el valor del medio), así una tarea que se alargó mucho no distorsiona el resto. Al crear una tarea con tipo y fecha de inicio, la app sugiere una entrega realista.</p>`;
   }
 
-  Object.assign(L, { GraciasSheet, Reconocimientos, graciasPara, AnuncioSheet, AnunciosBanner, AnuncioPantalla, anunciosActivos: activos, Bienvenida, DurationHint, Duraciones, durSuggest: suggest, plazoCorto });
+  // Reglas de las tareas por área (las define Dirección): qué tipos nunca pueden ser "ajuste rápido".
+  function ReglasTareas() {
+    const s = L.useStore();
+    const r = reglasTareas();
+    const [no, setNo] = useState(() => JSON.parse(JSON.stringify(r.noAjuste || {})));
+    const cambiado = JSON.stringify(no) !== JSON.stringify(r.noAjuste || {});
+    const toggle = (area, kind) => setNo((x) => { const l = x[area] || []; return { ...x, [area]: l.includes(kind) ? l.filter((k) => k !== kind) : [...l, kind] }; });
+    const guardar = async () => {
+      const rec = s.ajustes.find((a) => a.clave === "tareas");
+      if (await act.save("ajustes", rec ? rec.id : null, { clave: "tareas", valor: { ...r, noAjuste: no } })) L.toast("Reglas de las tareas guardadas");
+    };
+    return html`<${L.Panel} title="Qué nunca puede ser «ajuste rápido»" cls="span-12" action=${cambiado ? html`<button type="button" class="btn sm primary" onClick=${guardar}>Guardar</button>` : null}>
+      <p class="muted light">Por área: los tipos de tarea marcados nunca se pueden pedir como ajuste rápido (por ejemplo, un render en Visualización). Así no llegan tareas grandes para el mismo día disfrazadas de ajuste.</p>
+      <div class="reglas-areas">${L.AREAS.filter((a) => a.id !== "direccion").map((a) => html`<div class="regla-area" key=${a.id}><b><i class="area-dot" data-a=${a.id}></i> ${a.label}</b>
+        <div class="pills">${L.KINDS.filter((k) => k.id !== "otro").map((k) => html`<button type="button" key=${k.id} class="pill" aria-pressed=${(no[a.id] || []).includes(k.id)} onClick=${() => toggle(a.id, k.id)}>${k.label}</button>`)}</div></div>`)}</div>
+    <//>`;
+  }
+  Object.assign(L, { ReglasTareas, GraciasSheet, Reconocimientos, graciasPara, AnuncioSheet, AnunciosBanner, AnuncioPantalla, anunciosActivos: activos, Bienvenida, DurationHint, Duraciones, durSuggest: suggest, plazoCorto, cargaNoAlcanza, reglasTareas, TAMANOS: TAM });
 })();

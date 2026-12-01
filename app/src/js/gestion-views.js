@@ -354,6 +354,24 @@
   }
   const activos = () => L.state.proyectos.filter((p) => p.status !== "cerrado");
 
+  // Entregas para el mismo día y "ajustes rápidos" que no lo eran, este mes: por proyecto y por quien las pidió.
+  function Expres() {
+    const s = L.useStore();
+    const mes = L.todayIso().slice(0, 7);
+    const deMes = (t) => String(t.created || "").slice(0, 7) === mes;
+    const expres = s.tareas.filter((t) => deMes(t) && t.urgencia && t.due === String(t.created || "").slice(0, 10));
+    const malos = s.tareas.filter((t) => deMes(t) && (t.reclasificada || t.confirmacion === "rechazada"));
+    const cuenta = (lista, key) => { const m = {}; for (const t of lista) { const k = key(t) || ""; m[k] = (m[k] || 0) + 1; } return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+    return html`<${L.Panel} title=${"Entregas exprés de " + L.MES_L[Number(mes.slice(5)) - 1]} cls="span-6">
+      <div class="glass metrics money two" role="list"><div class="metric"><b>${expres.length}</b><span>Para el mismo día</span></div><div class="metric"><b>${malos.length}</b><span>«Ajustes» que no lo eran</span></div></div>
+      ${expres.length || malos.length ? html`<div class="rent-list">
+        ${cuenta([...expres, ...malos], (t) => t.project).slice(0, 5).map(([pid, n]) => html`<div class="rent-row" key=${"p" + pid}><span>${pid ? pname(pid) : "Sin proyecto"}</span><b class="mono">${n}</b></div>`)}
+        <span class="lbl">Quién las pidió</span>
+        ${cuenta(expres, (t) => t.asignadaPor).slice(0, 5).map(([uid, n]) => html`<div class="rent-row" key=${"u" + uid}><span>${uid ? q().name(uid) : "—"}</span><b class="mono">${n}</b></div>`)}
+      </div>` : html`<p class="note">Este mes no hay entregas para el mismo día ni ajustes mal marcados.</p>`}
+    <//>`;
+  }
+
   function Tablero() {
     const s = L.useStore();
     const ps = activos();
@@ -389,6 +407,7 @@
           <span>${pname(x.p.id)}</span><${Bar} value=${Math.max(0, x.sem.r.margen || 0)} max=${Math.max(40, x.sem.r.margenObjetivo * 1.5)} level=${x.sem.dims.find((d) => d.k === "margen").level} /><b class="mono">${Math.round(x.sem.r.margen || 0)}%</b></a>`)}
           ${!data.some((x) => x.sem.r.ingresos) && html`<p class="note">Pon el valor del contrato en cada proyecto (pestaña Finanzas del proyecto) para ver su rentabilidad.</p>`}</div>
       <//>
+      <${Expres} />
       <${L.Panel} title="Lo que dice el agente de Gestión" cls="span-6" action=${html`<a class="btn sm ghost" href="#agentes/gestion">Ver todo</a>`}>
         <div class="rows">${findings.length ? findings.map((f) => html`<a class="row" key=${f.key} href=${f.go || "#gestion"}><span class=${"lvl " + f.level}></span><div class="row-main"><div class="row-title">${f.title}</div><div class="row-meta"><span>${f.detail}</span></div></div></a>`) : html`<p class="note">Todo en orden por ahora.</p>`}</div>
       <//>

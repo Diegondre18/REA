@@ -60,7 +60,7 @@
 
   /* ---------- plan de entregables ---------- */
   function ItemEditor({ item, plan, project, onDone }) {
-    const base = item || { date: L.todayIso(), end: "", content: "", area: "", kind: "", assignees: [], meeting: "" };
+    const base = item || { date: L.todayIso(), end: "", content: "", area: "", kind: "", assignees: [], meeting: "", tamano: "normal" };
     const [f, setF] = useState({ ...base });
     const [err, setErr] = useState("");
     const set = (k) => (e) => setF({ ...f, [k]: e && e.target ? e.target.value : e });
@@ -70,7 +70,10 @@
       if (!f.content.trim() || !f.date) { setErr("Pon la fecha y qué se va a entregar."); return; }
       let { date, end } = f;
       if (end && end < date) [date, end] = [end, date];
-      const body = { plan: plan.id, date, end: end || "", content: f.content.trim(), area: f.area || "", kind: f.kind || "", assignees: f.assignees || [], meeting: f.meeting || "", order: item ? item.order : Date.now() % 1e9 };
+      // El mismo control de plazos que en las tareas: no menos de lo que esa persona suele tardar en ese tipo y tamaño.
+      const pc = L.plazoCorto ? L.plazoCorto(f.kind, f.assignees, date, end || date, f.tamano || "normal", f.area) : null;
+      if (pc) { setErr(pc.text); return; }
+      const body = { plan: plan.id, date, end: end || "", content: f.content.trim(), area: f.area || "", kind: f.kind || "", assignees: f.assignees || [], meeting: f.meeting || "", tamano: f.tamano || "normal", order: item ? item.order : Date.now() % 1e9 };
       if (await act.saveItem(item ? item.id : null, body)) onDone();
     };
     return html`
@@ -83,6 +86,7 @@
         <div class="item-grid">
           <div class="fld"><label>Tipo</label><select value=${f.kind} onChange=${(e) => setF({ ...f, kind: e.target.value, area: f.area || L.KIND_AREA[e.target.value] || "" })}><option value="">Sin tipo</option>${L.KINDS.map((k) => html`<option key=${k.id} value=${k.id}>${k.label}</option>`)}</select></div>
           <div class="fld"><label>Área</label><select value=${f.area} onChange=${set("area")}><option value="">Sin área</option>${L.AREAS.map((a) => html`<option key=${a.id} value=${a.id}>${a.label}</option>`)}</select></div>
+          <div class="fld"><label>Tamaño</label><select value=${f.tamano || "normal"} onChange=${set("tamano")}><option value="ajuste">Ajuste rápido</option><option value="normal">Normal</option><option value="grande">Grande</option></select></div>
           <div class="fld grow"><label>Es para la reunión</label><select value=${f.meeting} onChange=${set("meeting")}><option value="">Ninguna</option>${meetings.map((m) => html`<option key=${m.id} value=${m.id}>${L.fmtDay(m.date)} · ${m.title}</option>`)}</select></div>
         </div>
         <div class="fld"><span class="lbl">Quién está al mando</span><${PeoplePicker} candidates=${members} value=${f.assignees} onChange=${set("assignees")} range=${[f.date, f.end || f.date]} />
