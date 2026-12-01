@@ -377,3 +377,7 @@ Próxima etapa: aprobaciones y resumen del día para Dirección.
 - **Para el mismo día**: si se le asigna a otra persona, hay que escribir **por qué es urgente**.
 - **Carga**: al asignar, Cerebro suma lo que la persona ya tiene comprometido (lo que suele tardar en cada tarea abierta, menos lo que ya avanzó) y, si con la nueva tarea no le alcanzan los días hábiles hasta alguna entrega, no deja guardarla: dice con qué tarea choca y que hay que mover una fecha, asignarla a otra persona o pedirle a quien dirige que decida qué va primero.
 - **A la vista**: el agente de Equipo avisa cuando en un proyecto hay varios "ajustes" que no lo eran o cuando alguien pide muchas entregas para el mismo día; Gestión → Tablero muestra las **entregas exprés** del mes por proyecto y por quién las pidió.
+
+## Actualizaciones cada 10 minutos (2.39.1)
+
+- La app busca versiones nuevas 15 segundos después de abrirla y luego cada 10 minutos (antes, cada 30). Cuando encuentra una, la descarga y sale la ventana obligatoria con el resumen de lo nuevo.

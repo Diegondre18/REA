@@ -1,5 +1,1 @@
-- Las tareas tienen tamaño: Ajuste rápido, Normal o Grande, y el plazo realista se calcula según el tamaño
-- Un ajuste rápido lo confirma quien lo hace; si dice que es más grande, pasa a normal con fecha realista
-- En Visualización un render no puede pedirse como ajuste rápido (Dirección define las reglas de cada área en Equipo)
-- Si a la persona no le alcanza el tiempo con lo que ya tiene, Cerebro no deja asignarle más para esa fecha
-- Lo que se pide para el mismo día necesita un motivo, y Gestión muestra las entregas exprés del mes
+- La app busca actualizaciones cada 10 minutos: las versiones nuevas les llegan a todos enseguida
