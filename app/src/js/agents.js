@@ -21,6 +21,18 @@
       intro: "Llevo los cobros vencidos y lo que toca facturar pronto." },
     { id: "gestion", name: "Gestión", job: "Presupuesto, costos, horas, proveedores y caja", color: "#b0601e", prop: "coin", fin: true,
       intro: "Comparo lo presupuestado con lo gastado, cuento las horas (y las extra) de cada proyecto, reviso lo que se debe a proveedores y aviso si la caja se pone en rojo." },
+    { id: "cliente", name: "Cliente", job: "Relación con cada cliente", color: "#d6336c", prop: "chat",
+      intro: "Cuido que ningún cliente se quede sin noticias: reuniones, compromisos que le hicimos, envíos sin respuesta y sus datos en el directorio." },
+    { id: "obra", name: "Obra", job: "Visitas, fotos, actas y avance de obra", color: "#c2410c", prop: "helmet",
+      intro: "Sigo las obras: que alguien vaya, que haya fotos de la semana, que los compromisos del acta se cumplan y que el avance vaya con el tiempo." },
+    { id: "ritmo", name: "Ritmo", job: "Bienestar y desgaste del equipo", color: "#5c7cfa", prop: "heart", dir: true,
+      intro: "Solo para Dirección: aviso si alguien acumula horas extra, recibe muchas entregas exprés, no toma pausas o lleva mucho sin vacaciones." },
+    { id: "archivo", name: "Archivo", job: "Carpetas, rutas y contratos en orden", color: "#6b7280", prop: "folder",
+      intro: "Reviso que cada proyecto tenga su carpeta, que lo entregado tenga ruta y que los contratos estén en la calculadora." },
+    { id: "calendario", name: "Calendario", job: "Puentes, festivos y vacaciones", color: "#74b816", prop: "sun",
+      intro: "Miro el calendario que viene: entregas justo después de un puente, vacaciones que se cruzan en la misma área y entregas de quien sale antes." },
+    { id: "cierre", name: "Cierre", job: "Lista de cierre de cada proyecto", color: "#364fc7", prop: "check",
+      intro: "Cuando un proyecto se cierra o pasa su entrega final, reviso que no quede nada suelto: cobros, tareas, rutas, licencias, documentos del cliente y fotos finales." },
   ];
   const AGENT = Object.fromEntries(AGENTS.map((a) => [a.id, a]));
   const LEVELS = { alta: 0, media: 1, info: 2 };
@@ -169,6 +181,178 @@
       const finIds = q.staff().filter((u) => u.role === "director" || (u.areas || []).some((a) => a === "administracion" || a === "gestion")).map((u) => u.id);
       for (const f of L.gestionFindings()) add("gestion", f.level, f.key, f.title, f.detail, [...finIds, ...(f.who || [])], f.project, f.go);
     }
+    /* ---------- agentes nuevos (2.40) ---------- */
+    const activos = s.proyectos.filter((p) => p.status === "activo" && !p.sample);
+    const dirIds = q.staff().filter((u) => u.role === "director").map((u) => u.id);
+    const finIds = q.staff().filter((u) => u.role === "director" || (u.areas || []).some((a) => a === "administracion" || a === "gestion")).map((u) => u.id);
+    const cargo = (p) => [p.leader, ...q.apoyosDe(p)];
+    const ENTREGABLE = (x) => !!x.plan || ["render", "modelado", "planos"].includes(x.kind);
+    const maxIso = (arr) => arr.filter(Boolean).sort().pop() || "";
+
+    /* Cliente: reuniones, compromisos con el cliente, envíos sin respuesta y datos del directorio */
+    for (const p of activos.filter((x) => x.phase !== "cerrado")) {
+      const go = "#proyecto/" + p.id;
+      const evs = s.eventos.filter((e) => e.project === p.id && e.kind === "cliente");
+      const ultima = maxIso(evs.filter((e) => e.date <= t).map((e) => e.date));
+      const proxima = evs.some((e) => e.date > t);
+      const desde = ultima || String(p.start || p.created || "").slice(0, 10);
+      if (!proxima && desde && days(desde, t) > 21) {
+        const sem = Math.floor(days(desde, t) / 7);
+        add("cliente", sem >= 5 ? "media" : "info", "reu" + p.id, ultima ? `Hace ${sem} semanas no hay reunión con el cliente de ${pname(p.id)}` : `${pname(p.id)} no tiene reuniones con el cliente`,
+          (p.client ? p.client + " · " : "") + "Agenda una revisión o una llamada corta para mostrar el avance.", cargo(p), p.id, go);
+      }
+      const comp = evs.flatMap((e) => q.fromOrigin("evento:" + e.id)).filter((x) => x.status !== "terminado" && x.due && x.due < t);
+      if (comp.length) add("cliente", "media", "comp" + p.id, `${L.plural(comp.length, "compromiso con el cliente atrasado", "compromisos con el cliente atrasados")} en ${pname(p.id)}`,
+        comp.slice(0, 3).map((x) => "«" + x.title + "»").join(", ") + ". Salieron de reuniones con el cliente.", [...cargo(p), ...comp.flatMap((x) => x.assignees || [])], p.id, go);
+      const env = s.envios.filter((e) => e.project === p.id && e.proposito === "aprobacion" && e.fecha && days(e.fecha, t) >= 10 && days(e.fecha, t) <= 60);
+      for (const e of env) {
+        const despues = evs.some((ev) => ev.date >= e.fecha && ev.date <= t) || s.envios.some((o) => o.project === p.id && o.id !== e.id && o.fecha > e.fecha);
+        if (!despues) add("cliente", "info", "env" + e.id, `¿${e.destinatario || "El cliente"} ya aprobó lo enviado el ${L.fmtShort(e.fecha)}?`, `${pname(p.id)} · ${(e.items || []).length ? L.plural((e.items || []).length, "plano", "planos") + " para aprobación" : "Envío para aprobación"}, sin reunión ni envío después.`, [...cargo(p), e.by], p.id, "#proyecto/" + p.id + "/planos");
+      }
+      const cli = p.cliente && s.contactos.find((c) => c.id === p.cliente);
+      if (!cli) add("cliente", "info", "sincli" + p.id, `${pname(p.id)} no tiene el cliente del directorio`, p.client ? "Dice «" + p.client + "»: elígelo o créalo en el directorio." : "Elígelo en los datos del proyecto.", cargo(p), p.id, go);
+      else {
+        const falta = [!cli.identificacion && "CC o NIT", !cli.carpeta && "carpeta de documentos (RUT)"].filter(Boolean);
+        if (falta.length) add("cliente", "info", "datos" + cli.id, `A ${cli.nombre} le falta ${falta.join(" y ")}`, "Se necesita para facturar y para el contrato. Complétalo en el directorio.", [...cargo(p), ...finIds], p.id, "#directorio");
+      }
+    }
+
+    /* Obra: visitas, fotos de la semana, actas, adicionales del proveedor y avance contra el tiempo */
+    for (const p of activos.filter((x) => x.phase === "obra")) {
+      const go = "#proyecto/" + p.id + "/obra";
+      const actas = s.actas.filter((a) => a.proyecto === p.id);
+      const vis = s.visitas.filter((v) => v.project === p.id);
+      const ultVisita = maxIso([...vis.map((v) => v.fecha), ...actas.map((a) => a.fecha)].filter((f) => f <= t));
+      const inicio = String(p.start || p.created || "").slice(0, 10);
+      if ((ultVisita && days(ultVisita, t) > 14) || (!ultVisita && inicio && days(inicio, t) > 14))
+        add("obra", "media", "vis" + p.id, ultVisita ? `Hace ${days(ultVisita, t)} días nadie visita la obra de ${pname(p.id)}` : `La obra de ${pname(p.id)} no tiene visitas registradas`, "Programa una visita y deja el acta con las fotos.", cargo(p), p.id, go);
+      const fotos = [...s.fotosObra.filter((f) => f.proyecto === p.id).map((f) => f.fecha || String(f.created || "").slice(0, 10)), ...actas.filter((a) => (a.fotos || []).length).map((a) => a.fecha)];
+      const ultFoto = maxIso(fotos);
+      if (!ultFoto || days(ultFoto, t) > 7) add("obra", "info", "fotos" + p.id, `No hay fotos de esta semana de la obra de ${pname(p.id)}`, ultFoto ? "Las últimas son del " + L.fmtShort(ultFoto) + "." : "Súbelas desde la app o por Telegram.", cargo(p), p.id, go);
+      for (const a of actas) {
+        if (a.estado === "borrador" && a.fecha && days(a.fecha, t) > 3) add("obra", "info", "borr" + a.id, `El acta ${a.numero || ""} de ${pname(p.id)} sigue en borrador`, "Es del " + L.fmtShort(a.fecha) + ". Ciérrala para que los compromisos queden firmes.", [a.by, ...cargo(p)], p.id, go);
+        for (const c of a.compromisos || []) {
+          if (c.hecho || c.tarea || !c.fecha || c.fecha >= t) continue;
+          const n = days(c.fecha, t);
+          add("obra", n > 7 ? "alta" : "media", "comp" + a.id + c.id, `Compromiso de obra vencido: «${c.texto}»`, `${pname(p.id)} · acta ${a.numero || ""} · ${c.respNombre || (c.resp ? q.name(c.resp) : "sin responsable")} · era para el ${L.fmtShort(c.fecha)}`, [c.resp, ...cargo(p)], p.id, go);
+        }
+      }
+      for (const c of s.contratos.filter((x) => x.proyecto === p.id)) {
+        for (const ad of s.adicionales.filter((x) => x.contrato === c.id && !x.aprobado && x.fecha && days(x.fecha, t) > 7))
+          add("obra", "media", "adic" + ad.id, `Adicional de ${c.proveedorNombre} lleva ${days(ad.fecha, t)} días sin respuesta`, `${pname(p.id)} · ${ad.descripcion}${q.canSeeMoney(p) ? " · " + L.money(ad.valor) : ""}. Apruébalo o recházalo para no frenar la obra.`, cargo(p), p.id, "#proyecto/" + p.id + "/finanzas");
+      }
+      // Avance de la última acta o visita contra el tiempo transcurrido de la obra.
+      const conAvance = [...actas.filter((a) => a.avance != null && a.avance !== 0).map((a) => ({ f: a.fecha, v: a.avance })), ...vis.filter((v) => v.avance).map((v) => ({ f: v.fecha, v: v.avance }))].sort((a, b) => (a.f < b.f ? -1 : 1));
+      if (conAvance.length && p.start && p.end && p.end > p.start) {
+        const av = conAvance[conAvance.length - 1].v;
+        const tiempo = Math.min(100, Math.max(0, (days(p.start, t) / days(p.start, p.end)) * 100));
+        if (tiempo - av >= 15) add("obra", tiempo - av >= 30 ? "alta" : "media", "avance" + p.id, `La obra de ${pname(p.id)} va ${Math.round(av)}% y el tiempo ${Math.round(tiempo)}%`, "Revisa el cronograma con el contratista; la entrega es el " + L.fmtShort(p.end) + ".", cargo(p), p.id, go);
+      }
+      if (q.canSeeMoney(p) && L.G) for (const c of L.G.presupuestoDe(p.id).capitulos) {
+        if (c.presupuesto && c.real >= c.presupuesto * 0.9 && c.real <= c.presupuesto * 1.05) add("obra", "info", "cap" + p.id + c.capitulo, `El capítulo «${c.capitulo}» ya va en ${Math.round((c.real / c.presupuesto) * 100)}%`, `${pname(p.id)} · ${L.money(c.real)} de ${L.money(c.presupuesto)}. Ojo con lo que falta de ese capítulo.`, cargo(p), p.id, "#proyecto/" + p.id + "/finanzas");
+      }
+    }
+
+    /* Ritmo: solo Dirección (horas extra seguidas, exprés recibidas, pausas, vacaciones) */
+    if (q.isDirector()) {
+      const lunes = L.monday(L.today());
+      const semanas = [1, 2, 3, 4].map((k) => { const a = L.addDays(lunes, -7 * k); return [L.iso(a), L.iso(L.addDays(a, 6))]; });
+      const hace = (n) => L.iso(L.addDays(L.today(), -n));
+      for (const u of q.staff().filter((x) => x.role !== "pantalla" && x.role !== "maestro")) {
+        const go = "#equipo";
+        const mis = s.tiempos.filter((x) => x.user === u.id);
+        const extraSem = semanas.map(([a, b]) => mis.filter((x) => x.fecha >= a && x.fecha <= b).reduce((m, x) => m + (Number(x.extra) || 0), 0));
+        const conExtra = extraSem.filter((m) => m >= 180).length;
+        if (conExtra >= 3) add("ritmo", conExtra === 4 ? "alta" : "media", "extra" + u.id + L.iso(lunes), `${q.name(u.id)} lleva ${conExtra} de las últimas 4 semanas con horas extra`, `${Math.round(extraSem.reduce((a, b) => a + b, 0) / 60)} h extra en el mes. Habla con la persona y revisa su carga.`, dirIds, "", go);
+        const exp = s.tareas.filter((x) => x.urgencia && (x.assignees || []).includes(u.id) && String(x.created || "").slice(0, 10) >= hace(30));
+        if (exp.length >= 4) add("ritmo", "media", "expr" + u.id + L.iso(lunes), `${q.name(u.id)} recibió ${exp.length} entregas exprés en 30 días`, "Pidieron: " + uniq(exp.map((x) => x.asignadaPor)).map((x) => q.first(x)).join(", ") + ". Puede estar apagando incendios todo el tiempo.", dirIds, "", go);
+        const activo = mis.some((x) => x.fecha >= hace(14));
+        const pausas = s.bienestar.filter((b) => b.user === u.id && b.fecha >= hace(14)).reduce((m, b) => m + (Number(b.pausas) || 0), 0);
+        if (activo && !pausas) add("ritmo", "info", "pausas" + u.id + L.iso(lunes), `${q.name(u.id)} no ha hecho pausas activas en dos semanas`, "Una invitación directa suele funcionar mejor que el aviso.", dirIds, "", go);
+        const alta = String(u.created || "").slice(0, 10);
+        if (alta && days(alta, t) > 182) {
+          const vac = s.ausencias.filter((a) => a.user === u.id && a.tipo === "vacaciones");
+          const futura = vac.some((a) => a.desde >= t);
+          const ultima = maxIso(vac.filter((a) => a.hasta < t).map((a) => a.hasta));
+          const meses = Math.floor(days(ultima || alta, t) / 30.4);
+          if (!futura && (ultima ? meses >= 12 : true)) add("ritmo", meses >= 12 ? "media" : "info", "vac" + u.id, ultima ? `${q.name(u.id)} lleva ${meses} meses sin vacaciones` : `${q.name(u.id)} no tiene vacaciones registradas (está en Cerebro hace ${meses} meses)`, "Conviene planearlas con tiempo para repartir sus entregas.", dirIds, "", go);
+        }
+      }
+    }
+
+    /* Archivo: carpetas, rutas de lo entregado y contratos en la calculadora */
+    for (const p of activos) {
+      const go = "#proyecto/" + p.id;
+      if (!String(p.folder || "").trim()) add("archivo", "media", "folder" + p.id, `${pname(p.id)} no tiene carpeta`, "Ponla en los datos del proyecto para que todos abran los archivos desde la app.", cargo(p), p.id, go);
+      const sinRuta = s.tareas.filter((x) => x.project === p.id && x.status === "terminado" && ENTREGABLE(x) && !String(x.path || "").trim() && (x.doneAt || x.updated || "").slice(0, 10) >= plus(-45));
+      if (sinRuta.length) add("archivo", "info", "ruta" + p.id, `${L.plural(sinRuta.length, "entregable terminado", "entregables terminados")} sin ruta en ${pname(p.id)}`, sinRuta.slice(0, 3).map((x) => "«" + x.title + "»").join(", ") + ". Sin ruta nadie encuentra la versión final.", [...cargo(p), ...sinRuta.flatMap((x) => x.assignees || [])], p.id, go);
+      if (q.isFin() && L.G) {
+        const f = s.pfin.find((x) => x.proyecto === p.id);
+        const pt = L.G.partesDe(f);
+        const conValor = (pt.diseno && Number(pt.diseno.valor)) || (pt.obra && Number(pt.obra.costoDirecto));
+        if (!conValor) add("archivo", "info", "contrato" + p.id, `${pname(p.id)} no tiene el contrato en la calculadora`, "Sin el valor de diseño u obra no hay rentabilidad, cobros ni retenciones.", finIds, p.id, "#proyecto/" + p.id + "/finanzas");
+      }
+    }
+
+    /* Calendario: entregas después de un puente, vacaciones cruzadas en la misma área y entregas de quien sale */
+    {
+      const lim = plus(21);
+      const trasPuente = (d) => { let k = L.addDays(L.parse(d), -1), fest = ""; for (let i = 0; i < 4 && !L.esHabil(L.iso(k)); i++) { fest = fest || L.festivo(L.iso(k)); k = L.addDays(k, -1); } return fest; };
+      for (const x of open.filter((y) => y.due && y.due > t && y.due <= lim && (y.assignees || []).length && L.esHabil(y.due))) {
+        const fest = trasPuente(x.due);
+        if (fest) add("calendario", "info", "puente" + x.id, `«${x.title}» se entrega justo después del puente (${fest})`, `${pname(x.project) ? pname(x.project) + " · " : ""}${L.cap(L.relDay(x.due))}. Déjala lista antes del festivo: el puente se come los días.`, [...(x.assignees || []), leaderOf(x.project)], x.project, "#tarea/" + x.id);
+      }
+      for (const ev of s.eventos.filter((e) => (e.kind === "entrega" || e.kind === "cliente") && e.date > t && e.date <= lim && L.esHabil(e.date))) {
+        const fest = trasPuente(ev.date);
+        if (fest) add("calendario", "info", "puenteev" + ev.id, `«${ev.title}» cae justo después del puente (${fest})`, L.cap(L.relDay(ev.date)) + ". Todo lo que se muestra debe estar listo antes del festivo.", [leaderOf(ev.project), ev.createdBy], ev.project, "#evento/" + ev.id);
+      }
+      const vac = s.ausencias.filter((a) => a.tipo === "vacaciones" && a.hasta >= t && a.desde <= plus(90));
+      for (let i = 0; i < vac.length; i++) for (let j = i + 1; j < vac.length; j++) {
+        const a = vac[i], b = vac[j];
+        if (a.user === b.user || a.desde > b.hasta || b.desde > a.hasta) continue;
+        const ua = q.user(a.user), ub = q.user(b.user);
+        const areas = ((ua && ua.areas) || []).filter((x) => ((ub && ub.areas) || []).includes(x));
+        if (!areas.length) continue;
+        const desde = a.desde > b.desde ? a.desde : b.desde, hasta = a.hasta < b.hasta ? a.hasta : b.hasta;
+        add("calendario", "media", "cruce" + [a.id, b.id].sort().join(""), `${q.first(a.user)} y ${q.first(b.user)} (${L.labelOf(L.AREAS, areas[0])}) salen de vacaciones a la vez`, `Del ${L.fmtShort(desde)} al ${L.fmtShort(hasta)}. Revisa quién cubre el área.`, [...dirIds, a.user, b.user], "", "#equipo");
+      }
+      for (const a of vac.filter((x) => x.desde > t && x.desde <= lim)) {
+        const vuelta = L.iso(L.addDays(L.parse(a.hasta), 7));
+        const tras = open.filter((x) => (x.assignees || []).includes(a.user) && x.due && x.due > a.hasta && x.due <= vuelta);
+        if (tras.length) add("calendario", "media", "sale" + a.id, `${q.first(a.user) === "Tú" ? "Sales" : q.first(a.user) + " sale"} de vacaciones el ${L.fmtShort(a.desde)} y ${q.first(a.user) === "Tú" ? "tienes" : "tiene"} ${L.plural(tras.length, "entrega", "entregas")} apenas regresa`, tras.slice(0, 3).map((x) => "«" + x.title + "» (" + L.fmtShort(x.due) + ")").join(", ") + `. Regresa el ${L.fmtShort(L.iso(L.addDays(L.parse(a.hasta), 1)))}: adelanta o reasigna antes de que salga.`, [a.user, ...dirIds, ...tras.map((x) => leaderOf(x.project))], "", "#equipo");
+      }
+    }
+
+    /* Cierre: lista de cierre de proyectos cerrados o con la entrega final pasada, y su resumen */
+    for (const p of s.proyectos.filter((x) => !x.sample && (x.status === "cerrado" || x.phase === "cerrado" || (x.status === "activo" && x.end && x.end < t)))) {
+      const cerrado = p.status === "cerrado" || p.phase === "cerrado";
+      const cuando = cerrado ? String(p.updated || "").slice(0, 10) : p.end;
+      if (cuando && days(cuando, t) > 180) continue;
+      const go = "#proyecto/" + p.id;
+      const falta = [];
+      const abiertas = s.tareas.filter((x) => x.project === p.id && x.status !== "terminado").length;
+      if (abiertas) falta.push(L.plural(abiertas, "tarea abierta", "tareas abiertas"));
+      if (q.canSeeMoney(p)) { const c = s.cobros.filter((x) => x.project === p.id && x.estado !== "pagado"); if (c.length) falta.push(L.plural(c.length, "cobro sin pagar", "cobros sin pagar") + " (" + L.money(c.reduce((m, x) => m + (Number(x.valor) || 0), 0)) + ")"); }
+      const sinRuta = s.tareas.filter((x) => x.project === p.id && x.status === "terminado" && ENTREGABLE(x) && !String(x.path || "").trim()).length;
+      if (sinRuta) falta.push(L.plural(sinRuta, "entregable sin ruta", "entregables sin ruta"));
+      const lic = s.tramites.filter((x) => x.project === p.id && x.estado === "aprobado" && !x.vigenciaHasta).length;
+      if (lic) falta.push(L.plural(lic, "licencia sin vigencia", "licencias sin vigencia"));
+      const cli = p.cliente && s.contactos.find((c) => c.id === p.cliente);
+      if (!cli || !cli.carpeta) falta.push("documentos del cliente");
+      if (!String(p.fotosFinales || "").trim()) falta.push("fotos finales");
+      if (falta.length) add("cierre", cerrado ? "media" : "info", "lista" + p.id, cerrado ? `Cierre de ${pname(p.id)}: ${L.plural(falta.length, "cosa pendiente", "cosas pendientes")}` : `${pname(p.id)} pasó su entrega final (${L.fmtShort(p.end)})`,
+        (cerrado ? "Falta: " : "Si ya terminó, ciérralo. Para cerrar falta: ") + falta.join(" · ") + ".", cargo(p), p.id, go);
+      // Resumen para Dirección y Administración: duración, horas y margen.
+      if (cerrado && q.isFin() && L.G && cuando && days(cuando, t) <= 60) {
+        const r = L.G.semaforo(p.id).r || {};
+        const real = p.start && cuando ? Math.round(days(p.start, cuando) / 7) : null;
+        const plan = p.start && p.end ? Math.round(days(p.start, p.end) / 7) : null;
+        const h = (r.hNormal || 0) + (r.hExtra || 0);
+        const partes = [real !== null && `duró ${real} semanas${plan !== null ? " (planeadas " + plan + ")" : ""}`, h && `${Math.round(h)} h${r.horasPresupuesto ? " de " + Math.round(r.horasPresupuesto) + " presupuestadas" : ""}`, h > 0 && r.margen != null && `margen final ${Math.round(r.margen)}%`].filter(Boolean);
+        if (partes.length) add("cierre", "info", "resumen" + p.id, `Resumen de cierre de ${pname(p.id)}`, L.cap(partes.join(" · ")) + ".", finIds, p.id, "#proyecto/" + p.id + "/finanzas");
+      }
+    }
+
     return out.sort((a, b) => LEVELS[a.level] - LEVELS[b.level]);
   }
 
@@ -176,10 +360,14 @@
   const relevant = (f, me) => f.who.includes(me) || (f.project && (leaderOf(f.project) === me || q.apoyosDe(q.project(f.project)).includes(me)));
   function mine() { const me = L.state.me && L.state.me.id; return run().filter((f) => relevant(f, me)); }
   function counts(list) { const c = {}; for (const f of list) { c[f.agent] = c[f.agent] || { total: 0, alta: 0 }; c[f.agent].total++; if (f.level === "alta") c[f.agent].alta++; } return c; }
-  const visibleAgents = () => AGENTS.filter((a) => !a.fin || q.isFin());
+  const visibleAgents = () => AGENTS.filter((a) => (!a.fin || q.isFin()) && (!a.dir || q.isDirector()));
 
   /* ---------- muñequito: figura propia, hecha con formas simples ---------- */
-  const PROP_PATHS = { coin: "M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM9.8 5.6C9.4 5.2 8.8 5 8 5c-1.2 0-2 .6-2 1.5 0 2 4 1 4 3 0 .9-.8 1.5-2 1.5-.9 0-1.6-.3-2-.8M8 4v1M8 11v1", clock: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5v3l2 1.5", calendar: "M2.5 4h11v9.5h-11zM2.5 6.5h11M5.5 2.5v3M10.5 2.5v3", plan: "M3 3.5h10M3 8h10M3 12.5h6", users: "M5.5 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM1.5 13c0-2.2 1.8-4 4-4s4 1.8 4 4M11 7a1.8 1.8 0 1 0 0-3.6M12 9c1.6.4 2.5 1.9 2.5 4", flag: "M3.5 14V2.5M3.5 3h8l-1.5 3 1.5 3h-8", grid: "M2.5 2.5h4.5v4.5h-4.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5h-4.5zM9 9h4.5v4.5H9z" };
+  const PROP_PATHS = { coin: "M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM9.8 5.6C9.4 5.2 8.8 5 8 5c-1.2 0-2 .6-2 1.5 0 2 4 1 4 3 0 .9-.8 1.5-2 1.5-.9 0-1.6-.3-2-.8M8 4v1M8 11v1", clock: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5v3l2 1.5", calendar: "M2.5 4h11v9.5h-11zM2.5 6.5h11M5.5 2.5v3M10.5 2.5v3", plan: "M3 3.5h10M3 8h10M3 12.5h6", users: "M5.5 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM1.5 13c0-2.2 1.8-4 4-4s4 1.8 4 4M11 7a1.8 1.8 0 1 0 0-3.6M12 9c1.6.4 2.5 1.9 2.5 4", flag: "M3.5 14V2.5M3.5 3h8l-1.5 3 1.5 3h-8", grid: "M2.5 2.5h4.5v4.5h-4.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5h-4.5zM9 9h4.5v4.5H9z",
+    chat: "M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z", helmet: "M2 12h12M3.5 12v-2a4.5 4.5 0 0 1 9 0v2M8 5.5v2.5",
+    heart: "M8 13.5S2.5 10 2.5 6.3A2.8 2.8 0 0 1 8 5a2.8 2.8 0 0 1 5.5 1.3C13.5 10 8 13.5 8 13.5z", folder: "M2 4.5h4.5l1.5 1.5h6v7H2z",
+    sun: "M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4",
+    check: "M2.5 2.5h11v11h-11zM5 8l2 2 4-4" };
   // Dibujada con el origen en los pies; sirve en la página y dentro de la oficina isométrica.
   function AgentShape({ agent, mood = "ok", bob = true }) {
     const c = agent.color;

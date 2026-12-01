@@ -248,7 +248,7 @@
       if (!cli) { L.toast("Elige el cliente del directorio (o créalo aquí mismo)."); return; }
       const [apoyo = "", ...apoyos] = todos;
       const members = [...new Set([f.leader, ...todos, ...(f.members || [])].filter(Boolean))];
-      const rec = await act.saveProject(id, { name: f.name.trim(), code: (f.code || "").trim(), cliente: cli.id, client: cli.nombre, phase: f.phase, status: f.status, leader: f.leader, apoyo, apoyos, members, areas: f.areas || [], start: f.start || "", end: f.end || "", folder: (f.folder || "").trim(), notes: f.notes || "" });
+      const rec = await act.saveProject(id, { name: f.name.trim(), code: (f.code || "").trim(), cliente: cli.id, client: cli.nombre, phase: f.phase, status: f.status, leader: f.leader, apoyo, apoyos, members, areas: f.areas || [], start: f.start || "", end: f.end || "", folder: (f.folder || "").trim(), fotosFinales: (f.fotosFinales || "").trim(), notes: f.notes || "" });
       if (rec) {
         // El proyecto queda en "Proyectos asociados" del cliente (y sale del cliente anterior si cambió).
         const antes = p && p.cliente && p.cliente !== cli.id ? s.contactos.find((c) => c.id === p.cliente) : null;
@@ -259,6 +259,7 @@
     };
     const remove = async () => { if (await act.deleteProject(id)) { L.toast("Proyecto eliminado"); L.closeSheet(); L.go("#proyectos"); } };
     const pickFolder = async () => { const dir = await L.desk.pickFolder(f.folder || ""); if (dir) setF((x) => ({ ...x, folder: dir })); };
+    const pickFotos = async () => { const dir = await L.desk.pickFolder(f.fotosFinales || f.folder || ""); if (dir) setF((x) => ({ ...x, fotosFinales: dir })); };
     const ro = !can;
     const clientes = s.contactos.filter((c) => c.tipo === "cliente").sort((a, b) => (a.nombre || "").localeCompare(b.nombre || "", "es"));
     // Crear un cliente sin salir del formulario del proyecto.
@@ -310,6 +311,7 @@
           <${Field} label="Entrega final" id="p-end"><input id="p-end" type="date" value=${f.end} onInput=${set("end")} disabled=${ro} /><//>
         </div>
         <${Field} label="Carpeta del proyecto" id="p-folder"><div class="pick-row"><input id="p-folder" class="mono" value=${f.folder} onInput=${set("folder")} disabled=${ro} placeholder="\\\\NAS\\Proyectos\\TA-24_TorreAlameda\\" />${L.desk && can && html`<button type="button" class="btn" onClick=${pickFolder}>Elegir…</button>`}</div><//>
+        ${(id || f.phase === "obra" || f.phase === "cerrado") && html`<${Field} label="Fotos finales del proyecto" id="p-fotos" hint="Carpeta o enlace con las fotos ya tomadas. El agente Cierre lo pide al cerrar."><div class="pick-row"><input id="p-fotos" class="mono" value=${f.fotosFinales || ""} onInput=${set("fotosFinales")} disabled=${ro} placeholder="Carpeta o enlace de las fotos" />${L.desk && can && html`<button type="button" class="btn" onClick=${pickFotos}>Elegir…</button>`}</div><//>`}
         <${Field} label="Notas" id="p-notes"><textarea id="p-notes" value=${f.notes} onInput=${set("notes")} disabled=${ro}></textarea><//>
       <//>`;
   }

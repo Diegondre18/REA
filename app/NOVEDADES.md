@@ -1,1 +1,5 @@
-- La app busca actualizaciones cada 10 minutos: las versiones nuevas les llegan a todos enseguida
+- Seis agentes nuevos: Cliente, Obra, Ritmo (solo Dirección), Archivo, Calendario y Cierre
+- Cliente avisa de clientes sin reunión, compromisos atrasados y envíos sin respuesta
+- Obra sigue visitas, fotos de la semana, actas, adicionales y avance contra el tiempo
+- Calendario avisa de entregas tras un puente y vacaciones que se cruzan
+- Cierre revisa lo que falta al cerrar un proyecto, incluidas las fotos finales (campo nuevo en el proyecto)

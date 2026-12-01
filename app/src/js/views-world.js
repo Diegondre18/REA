@@ -99,7 +99,10 @@
     const N = Math.max(3, ...rows.map((r) => r.people.length));
     const DX = 8, RX = DX + 2 * N + 1;
     const TX = RX + 12; // sala de nuevas tecnologías
-    const W = TX + 7, D = Math.max(19, 3 + rows.length * 4 + 2);
+    // Laboratorio de agentes: consolas en tres columnas (13 agentes = 5 filas).
+    const labAgents = L.visibleAgents ? L.visibleAgents() : L.AGENTS || [];
+    const labRows = Math.ceil(labAgents.length / 3);
+    const W = TX + 7, D = Math.max(19, 3 + rows.length * 4 + 2, Math.ceil(9.8 + (labRows - 1) * 2.2) + 2);
     const blocked = new Set();
     const block = (x, y, w = 1, d = 1) => { for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) blocked.add((x + i) + "," + (y + j)); };
     const seats = {}; // uid → { x, y, desk }
@@ -129,8 +132,7 @@
     for (let x = 0; x <= 5; x++) if (x !== 3) { glass.push([x, 7, "y"]); block(x, 7); }
     glass.push([6, 7, "c"]); block(6, 7);
     for (let y = 8; y < D; y++) if (y !== 12) { glass.push([6, y, "x"]); block(6, y); }
-    // Laboratorio de agentes: consolas en dos columnas.
-    const labSpots = (L.AGENTS || []).map((a, i) => ({ a, x: 1.5 + (i % 2) * 2.6, y: 10.5 + Math.floor(i / 2) * 2.7 }));
+    const labSpots = labAgents.map((a, i) => ({ a, x: 1.2 + (i % 3) * 1.8, y: 9.8 + Math.floor(i / 3) * 2.2 }));
     for (const sp of labSpots) block(Math.floor(sp.x), Math.floor(sp.y - 1));
     // Sala de juntas, maqueta, biblioteca y cafetería a la derecha.
     const meet = { x: RX + 1, y: 2, w: 5, d: 2 };

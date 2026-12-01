@@ -45,7 +45,7 @@ El botón del sol y la luna arriba cambia entre modo claro, oscuro o el del sist
 
 Si el muñeco se para de su puesto, el equipo lo ve **fuera del puesto**; En reunión va a la sala de juntas, Almuerzo y En pausa a la cafetería, No molestar lleva audífonos.
 
-**Agentes** son seis muñequitos que revisan el estudio con reglas fijas: Vigía (atrasos y tareas bloqueadas), Agenda (reuniones, actas y avances de comité), Plan (planes y vistos buenos), Equipo (carga y ausencias), Trámites (licencias, planos y revisiones de imagen) y Cuentas (cobros vencidos y por facturar; solo Dirección y Administración). No usan inteligencia artificial ni internet ni consumo de ningún servicio: corren en cada PC con los datos que ya están sincronizados. Viven en el **laboratorio de agentes** de la oficina, disponibles para todos (clic en uno para ver lo que encontró), y lo urgente aparece en Inicio.
+**Agentes** son trece muñequitos (los seis primeros, Gestión y los seis de la 2.40, abajo) que revisan el estudio con reglas fijas: Vigía (atrasos y tareas bloqueadas), Agenda (reuniones, actas y avances de comité), Plan (planes y vistos buenos), Equipo (carga y ausencias), Trámites (licencias, planos y revisiones de imagen) y Cuentas (cobros vencidos y por facturar; solo Dirección y Administración). No usan inteligencia artificial ni internet ni consumo de ningún servicio: corren en cada PC con los datos que ya están sincronizados. Viven en el **laboratorio de agentes** de la oficina, disponibles para todos (clic en uno para ver lo que encontró), y lo urgente aparece en Inicio.
 
 ## Burbuja, estados y tocar el hombro
 
@@ -381,3 +381,14 @@ Próxima etapa: aprobaciones y resumen del día para Dirección.
 ## Actualizaciones cada 10 minutos (2.39.1)
 
 - La app busca versiones nuevas 15 segundos después de abrirla y luego cada 10 minutos (antes, cada 30). Cuando encuentra una, la descarga y sale la ventana obligatoria con el resumen de lo nuevo.
+
+## Seis agentes nuevos (2.40)
+
+Siguen siendo reglas fijas, sin inteligencia artificial ni consumo de ningún servicio. El laboratorio de la oficina ahora tiene las consolas en tres columnas para que quepan todos.
+
+- **Cliente:** proyectos sin reunión con el cliente hace más de 3 semanas (y sin ninguna agendada), compromisos de reuniones con el cliente atrasados, envíos «para aprobación» de hace más de 10 días sin reunión ni envío después, proyectos sin cliente del directorio y clientes sin CC/NIT o sin carpeta de documentos.
+- **Obra** (proyectos en fase Obra): más de 14 días sin visita ni acta, sin fotos de la semana, actas en borrador, compromisos del acta vencidos, adicionales del proveedor con más de 7 días sin respuesta, avance de obra 15 puntos o más por debajo del tiempo transcurrido y capítulos que ya van entre el 90% y el 105% del presupuesto.
+- **Ritmo** (solo lo ve Dirección): 3 o más de las últimas 4 semanas con 3 h extra o más, 4 o más entregas exprés recibidas en 30 días, dos semanas trabajando sin pausas activas y más de un año sin vacaciones (o sin vacaciones registradas si lleva más de 6 meses en Cerebro).
+- **Archivo:** proyectos sin carpeta, entregables terminados sin ruta y proyectos sin el contrato en la calculadora (esto último solo Dirección y Administración).
+- **Calendario:** entregas y reuniones de las próximas 3 semanas que caen justo después de un puente o festivo, dos personas de la misma área de vacaciones a la vez y entregas de quien sale de vacaciones en las próximas 3 semanas que vencen apenas regresa.
+- **Cierre:** cuando un proyecto se cierra o pasa su entrega final revisa lo que queda: tareas abiertas, cobros sin pagar, entregables sin ruta, licencias aprobadas sin vigencia, documentos del cliente y **fotos finales** (campo nuevo en los datos del proyecto: carpeta o enlace de las fotos). A Dirección y Administración les da además el resumen de cierre: duración real contra la planeada, horas contra las presupuestadas y margen final.
