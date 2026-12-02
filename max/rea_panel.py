@@ -18,6 +18,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+# Al reabrir el panel se vuelve a cargar el código de 'rea' (por si se actualizó) sin reiniciar 3ds Max.
+for _name in [m for m in sys.modules if m == "rea" or m.startswith("rea.")]:
+    del sys.modules[_name]
+
 try:  # 3ds Max 2025+ usa PySide6; 2023-2024 usan PySide2
     from PySide6 import QtCore, QtGui, QtWidgets
 except ImportError:  # pragma: no cover
@@ -34,7 +38,7 @@ from rea.settings import load_settings, rea_home, save_settings
 SOURCES = ["Último render (Frame Buffer)", "Viewport activo", "Archivo de imagen..."]
 RESOLUTIONS = ["1k", "2k", "4k"]
 WORKER_TIMEOUT_SECONDS = 20 * 60
-FALLBACK_MODELS =["nano_banana_pro", "nano_banana_2", "seedream_v4_5", "seedream_5_5", "flux_2", "gpt_image_2_6"]
+FALLBACK_MODELS = ["nano_banana_pro", "nano_banana_2", "seedream_v4_5", "seedream_5_5", "flux_2", "gpt_image_2_6"]
 
 
 # ---------------------------------------------------------------- captura en 3ds Max
@@ -222,8 +226,13 @@ class ReaPanel(QtWidgets.QWidget):
         mix_row.addWidget(self.sld_mix, 1)
         mix_row.addWidget(QtWidgets.QLabel("IA"))
         lay.addLayout(mix_row)
+        bottom = QtWidgets.QHBoxLayout()
         self.btn_open = QtWidgets.QPushButton("Abrir carpeta de resultados")
-        lay.addWidget(self.btn_open)
+        self.btn_update_plugin = QtWidgets.QPushButton("Actualizar plugin")
+        self.btn_update_plugin.setToolTip("Descarga la última versión desde GitHub y reabre el panel")
+        bottom.addWidget(self.btn_open, 1)
+        bottom.addWidget(self.btn_update_plugin)
+        lay.addLayout(bottom)
 
         self.lbl_status = QtWidgets.QLabel("Listo.")
         self.lbl_status.setWordWrap(True)
@@ -242,6 +251,7 @@ class ReaPanel(QtWidgets.QWidget):
         self.btn_cancel.clicked.connect(lambda: self._cancel())
         self.sld_mix.valueChanged.connect(lambda v: self.view.set_mix(v / 100.0))
         self.btn_open.clicked.connect(self._open_out_dir)
+        self.btn_update_plugin.clicked.connect(self._update_plugin)
 
     # -- presets
     def _reload_presets(self, select: str | None = None):
@@ -452,6 +462,48 @@ class ReaPanel(QtWidgets.QWidget):
         Path(self.txt_out.text()).mkdir(parents=True, exist_ok=True)
         QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(self.txt_out.text()))
 
+    # -- actualizar el plugin desde GitHub (git pull) y reabrir el panel
+    def _update_plugin(self):
+        if not (REPO_ROOT / ".git").exists():
+            self._status(
+                f"La carpeta {REPO_ROOT} no está conectada a GitHub (se instaló desde un ZIP). "
+                "Instálala una vez con 'git clone' para poder actualizar desde aquí."
+            )
+            return
+        if self.proc and self.proc.state() != QtCore.QProcess.NotRunning:
+            self._status("Espera a que termine la operación actual.")
+            return
+        self.git = QtCore.QProcess(self)
+        self.git.setWorkingDirectory(str(REPO_ROOT))
+        self.git.setProcessChannelMode(QtCore.QProcess.MergedChannels)
+        self.git.finished.connect(self._on_update_finished)
+        self.btn_update_plugin.setEnabled(False)
+        self._status("Buscando actualizaciones...")
+        self.git.start("git", ["pull", "--ff-only"])
+        if not self.git.waitForStarted(5000):
+            self.btn_update_plugin.setEnabled(True)
+            self._status("No se encontró Git. Instala 'Git for Windows' (git-scm.com) y vuelve a intentar.")
+
+    def _on_update_finished(self, *_):
+        self.btn_update_plugin.setEnabled(True)
+        out = bytes(self.git.readAll()).decode("utf-8", "replace").strip()
+        if self.git.exitCode() != 0:
+            last = out.splitlines()[-1] if out else f"código {self.git.exitCode()}"
+            self._status(f"No se pudo actualizar: {last}")
+            return
+        if "Already up to date" in out or "Ya está actualizado" in out:
+            self._status("Ya tienes la última versión.")
+            return
+        self._status("Actualizado. Reabriendo el panel...")
+        QtCore.QTimer.singleShot(300, _reopen_panel)
+
+
+def _reopen_panel():
+    """Vuelve a ejecutar este archivo: carga el código nuevo y reemplaza el panel abierto."""
+    import runpy
+
+    runpy.run_path(str(Path(__file__).resolve()), run_name="__main__")
+
 
 def _short(balance) -> str:
     if isinstance(balance, dict):
@@ -469,16 +521,21 @@ def _max_main_window():
         return None
 
 
-_panel = None
-
-
 def show():
-    global _panel
-    if _panel is not None:
-        _panel.close()
-    _panel = ReaPanel(_max_main_window())
-    _panel.show()
-    return _panel
+    # El panel abierto se guarda en 'builtins' para sobrevivir cuando el archivo se vuelve a ejecutar.
+    import builtins
+
+    old = getattr(builtins, "_rea_panel", None)
+    if old is not None:
+        try:
+            old.close()
+            old.deleteLater()
+        except RuntimeError:
+            pass  # ya estaba destruido
+    panel = ReaPanel(_max_main_window())
+    panel.show()
+    builtins._rea_panel = panel
+    return panel
 
 
 if __name__ == "__main__":

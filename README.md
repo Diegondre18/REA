@@ -30,12 +30,18 @@ Imagen descargada en tu carpeta  →  vista comparativa Render ↔ IA en el pane
 ## Instalación (Windows)
 
 1. Instala **Python 3.10 o superior** (python.org) y marca "Add Python to PATH".
-2. Instala las dependencias del worker:
+2. Instala **Git for Windows** (git-scm.com) y descarga el plugin con git, para poder actualizarlo
+   desde el propio panel:
+   ```bash
+   git clone -b claude/wizardly-bardeen-edmu8a https://github.com/Diegondre18/REA.git C:\REA
+   ```
+   Luego entra a la carpeta (`cd C:\REA`) y sigue con el paso 3.
+3. Instala las dependencias del worker:
    ```bash
    pip install -r requirements.txt
    ```
-3. En 3ds Max: **Scripting → Run Script…** → `max/install_rea.ms`.
-4. **Customize → Customize User Interface → Toolbars**, categoría **REA**, arrastra el botón a una barra.
+4. En 3ds Max: **Scripting → Run Script…** → `max/install_rea.ms`.
+5. **Customize → Customize User Interface → Toolbars**, categoría **REA**, arrastra el botón a una barra.
 
 También puedes abrir el panel directamente con **Scripting → Run Script…** → `max/rea_panel.py`.
 
@@ -52,6 +58,12 @@ Si 3ds Max no encuentra Python, pon la ruta completa en `~/.rea/settings.json`:
 4. Elige **modelo** (↻ carga la lista completa de Higgsfield), **preset** y **resolución**.
 5. **Generar con IA**. El resultado se guarda como `nombre_AAAAMMDD_HHMMSS.png`.
 6. Mueve el deslizador **Render ↔ IA** para comparar.
+
+### Actualizar
+
+Botón **"Actualizar plugin"** del panel: descarga la última versión (`git pull`) y reabre el panel con
+el código nuevo, sin reiniciar 3ds Max. Requiere haber instalado con `git clone`.
+Los presets, la carpeta de salida y la sesión de Higgsfield se conservan (viven en `~/.rea`).
 
 ### Presets
 
