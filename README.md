@@ -1,1 +1,102 @@
-hola
+# REA · Render a Foto con Higgsfield
+
+Plugin para **3ds Max** que toma tu render (o el viewport), le aplica un **preset de prompt** y genera
+una **imagen fotorrealista** con el modelo de Higgsfield que elijas, usando los **créditos de tu plan**.
+
+Funciona como Plugin X de Monokolor, pero en lugar de Gemini usa Higgsfield, así que puedes
+elegir entre Nano Banana Pro, Seedream, FLUX, GPT Image, Kling y los demás modelos de imagen.
+
+> Estado: **prototipo v0.1**. El flujo está probado con un servidor de prueba y el registro con
+> Higgsfield funciona, pero falta la primera generación real desde tu PC (ver "Primera prueba").
+
+## Cómo funciona
+
+```
+3ds Max (panel REA, PySide)
+   │  captura: último render del Frame Buffer / viewport / archivo
+   ▼
+python -m rea.worker  (proceso aparte, tu Python del sistema)
+   │  MCP + OAuth con tu cuenta Higgsfield  →  https://mcp.higgsfield.ai/mcp
+   │  media_upload → media_confirm → generate_image_batch → jobs_wait
+   ▼
+Imagen descargada en tu carpeta  →  vista comparativa Render ↔ IA en el panel
+```
+
+- **Sin IA intermedia:** el plugin llama directo a las herramientas MCP de Higgsfield.
+- **Créditos del plan:** cada generación descuenta de tu plan (`use_unlim` siempre en `false`).
+- **Inicio de sesión una vez:** se abre el navegador, entras con tu cuenta y listo. El token se
+  guarda en `~/.rea/auth.json` y se renueva solo.
+
+## Instalación (Windows)
+
+1. Instala **Python 3.10 o superior** (python.org) y marca "Add Python to PATH".
+2. Instala las dependencias del worker:
+   ```bash
+   pip install -r requirements.txt
+   ```
+3. En 3ds Max: **Scripting → Run Script…** → `max/install_rea.ms`.
+4. **Customize → Customize User Interface → Toolbars**, categoría **REA**, arrastra el botón a una barra.
+
+También puedes abrir el panel directamente con **Scripting → Run Script…** → `max/rea_panel.py`.
+
+Si 3ds Max no encuentra Python, pon la ruta completa en `~/.rea/settings.json`:
+```json
+{ "python_exe": "C:/Users/TU_USUARIO/AppData/Local/Programs/Python/Python312/python.exe" }
+```
+
+## Uso
+
+1. **Conectar Higgsfield** (solo la primera vez): inicia sesión en el navegador.
+2. Haz un **render rápido** (puede ser de baja calidad; la IA se encarga del realismo).
+3. **Fuente** → "Último render", "Viewport activo" o "Archivo de imagen…" → **Capturar**.
+4. Elige **modelo** (↻ carga la lista completa de Higgsfield), **preset** y **resolución**.
+5. **Generar con IA**. El resultado se guarda como `nombre_AAAAMMDD_HHMMSS.png`.
+6. Mueve el deslizador **Render ↔ IA** para comparar.
+
+### Presets
+
+Se guardan en `~/.rea/presets.json` (Nuevo / Actualizar / Borrar desde el panel). Los de fábrica
+están en `rea/presets_default.json`. A cada preset se le antepone el `base_prompt` de
+`~/.rea/settings.json`, que pide mantener la cámara, la geometría y la composición.
+
+## Desde la terminal (sin 3ds Max)
+
+```bash
+python -m rea.worker login
+```
+```bash
+python -m rea.worker balance
+```
+```bash
+python -m rea.worker models
+```
+```bash
+python -m rea.worker generate --image render.png --preset "Exterior - nublado suave" --model nano_banana_pro --resolution 2k
+```
+
+## Primera prueba recomendada
+
+1. `python -m rea.worker login` y luego `python -m rea.worker balance` para confirmar la conexión.
+2. Una generación en **1K** con un render pequeño, para ver el costo en créditos.
+3. Si algo falla, el mensaje de error del panel (o de la terminal) dice en qué paso fue.
+
+## Pruebas
+
+```bash
+pip install -r requirements.txt
+```
+```bash
+python -m pytest -q
+```
+
+Las pruebas usan un servidor MCP falso que imita a Higgsfield: no gastan créditos ni necesitan cuenta.
+
+## Limitaciones conocidas
+
+- La respuesta exacta de `generate_image_batch` / `jobs_wait` se interpreta de forma flexible; la
+  primera generación real confirmará el formato.
+- La captura usa `getLastRenderedImage()`, que toma el canal RGB final. Elegir canales concretos de
+  V-Ray (por ejemplo, sin post) queda para una siguiente versión.
+- El resultado se ve en el panel, no como capa dentro del V-Ray Frame Buffer (siguiente versión).
+- Usar el MCP como motor de una app es para **uso personal**. Si se quiere vender, hay que
+  confirmar con Higgsfield o pasar a su API oficial.

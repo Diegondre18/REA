@@ -1,0 +1,4 @@
+# Para el worker (Python 3.10+ instalado en tu PC, NO el de 3ds Max)
+mcp>=2.3,<3
+# Solo para correr las pruebas
+pytest>=8

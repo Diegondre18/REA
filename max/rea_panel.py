@@ -1,0 +1,426 @@
+"""Panel REA dentro de 3ds Max.
+
+Ejecutar en 3ds Max: Scripting > Run Script... > rea_panel.py
+(o usar install_rea.ms para crear un botón de barra de herramientas).
+
+El panel solo usa lo que trae 3ds Max (pymxs + PySide). La conexión con Higgsfield
+corre en un proceso aparte (python -m rea.worker) para no instalar nada dentro de Max.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+try:  # 3ds Max 2025+ usa PySide6; 2023-2024 usan PySide2
+    from PySide6 import QtCore, QtGui, QtWidgets
+except ImportError:  # pragma: no cover
+    from PySide2 import QtCore, QtGui, QtWidgets
+
+try:
+    from pymxs import runtime as rt
+except ImportError:  # fuera de 3ds Max (para probar la interfaz)
+    rt = None
+
+from rea.presets import PresetStore
+from rea.settings import load_settings, rea_home, save_settings
+
+SOURCES = ["Último render (Frame Buffer)", "Viewport activo", "Archivo de imagen..."]
+RESOLUTIONS = ["1k", "2k", "4k"]
+FALLBACK_MODELS = ["nano_banana_pro", "nano_banana_2", "seedream_v4_5", "seedream_5_5", "flux_2", "gpt_image_2_6"]
+
+
+# ---------------------------------------------------------------- captura en 3ds Max
+
+def capture_last_render(dest: Path) -> Path:
+    """Guarda la última imagen renderizada (V-Ray, Corona, Arnold, Scanline...)."""
+    bmp = rt.getLastRenderedImage(copy=True)
+    if bmp is None:
+        raise RuntimeError("No hay un render reciente. Haz un render rápido primero.")
+    return _save_bitmap(bmp, dest)
+
+
+def capture_viewport(dest: Path) -> Path:
+    """Guarda lo que se ve en el viewport activo."""
+    bmp = rt.gw.getViewportDib()
+    if bmp is None:
+        raise RuntimeError("No se pudo leer el viewport activo.")
+    return _save_bitmap(bmp, dest)
+
+
+def _save_bitmap(bmp, dest: Path) -> Path:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    out = rt.copy(bmp)
+    out.filename = str(dest)
+    rt.save(out)
+    rt.close(out)
+    return dest
+
+
+# ---------------------------------------------------------------- vista comparativa
+
+class CompareView(QtWidgets.QLabel):
+    """Muestra la imagen fuente y el resultado IA mezclados con un deslizador de opacidad."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMinimumSize(320, 240)
+        self.setAlignment(QtCore.Qt.AlignCenter)
+        self.setStyleSheet("background:#1e1e1e; color:#888;")
+        self.setText("Sin imagen todavía")
+        self.source: QtGui.QPixmap | None = None
+        self.result: QtGui.QPixmap | None = None
+        self.mix = 1.0
+
+    def set_images(self, source: str | None = None, result: str | None = None):
+        if source:
+            self.source = QtGui.QPixmap(source)
+        if result:
+            self.result = QtGui.QPixmap(result)
+        self._redraw()
+
+    def set_mix(self, value: float):
+        self.mix = value
+        self._redraw()
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._redraw()
+
+    def _redraw(self):
+        base = self.source or self.result
+        if base is None or base.isNull():
+            return
+        size = self.size()
+        canvas = QtGui.QPixmap(base.size())
+        canvas.fill(QtCore.Qt.black)
+        painter = QtGui.QPainter(canvas)
+        if self.source:
+            painter.drawPixmap(canvas.rect(), self.source)
+        if self.result and not self.result.isNull():
+            painter.setOpacity(self.mix if self.source else 1.0)
+            painter.drawPixmap(canvas.rect(), self.result)
+        painter.end()
+        self.setPixmap(canvas.scaled(size, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation))
+
+
+# ---------------------------------------------------------------- panel principal
+
+class ReaPanel(QtWidgets.QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent, QtCore.Qt.Window)
+        self.setWindowTitle("REA · Render a Foto (Higgsfield)")
+        self.resize(420, 860)
+        self.cfg = load_settings()
+        self.presets = PresetStore()
+        self.proc: QtCore.QProcess | None = None
+        self.source_path: Path | None = None
+        self.last_result: str | None = None
+        self._build_ui()
+        self._reload_presets()
+
+    # -- interfaz
+    def _build_ui(self):
+        lay = QtWidgets.QVBoxLayout(self)
+
+        acc = QtWidgets.QGroupBox("Cuenta Higgsfield")
+        a = QtWidgets.QHBoxLayout(acc)
+        self.btn_login = QtWidgets.QPushButton("Conectar Higgsfield")
+        self.btn_balance = QtWidgets.QPushButton("Ver créditos")
+        a.addWidget(self.btn_login)
+        a.addWidget(self.btn_balance)
+        lay.addWidget(acc)
+
+        src = QtWidgets.QGroupBox("Fuente")
+        s = QtWidgets.QFormLayout(src)
+        self.cmb_source = QtWidgets.QComboBox()
+        self.cmb_source.addItems(SOURCES)
+        self.btn_capture = QtWidgets.QPushButton("Capturar")
+        s.addRow("Tomar de:", self.cmb_source)
+        s.addRow(self.btn_capture)
+        lay.addWidget(src)
+
+        gen = QtWidgets.QGroupBox("Generar")
+        g = QtWidgets.QFormLayout(gen)
+        model_row = QtWidgets.QHBoxLayout()
+        self.cmb_model = QtWidgets.QComboBox()
+        self.cmb_model.setEditable(True)
+        self.cmb_model.addItems(FALLBACK_MODELS)
+        self.cmb_model.setCurrentText(self.cfg["model"])
+        self.btn_models = QtWidgets.QPushButton("↻")
+        self.btn_models.setToolTip("Cargar la lista de modelos de Higgsfield")
+        self.btn_models.setFixedWidth(32)
+        model_row.addWidget(self.cmb_model, 1)
+        model_row.addWidget(self.btn_models)
+        g.addRow("Modelo:", model_row)
+
+        self.cmb_preset = QtWidgets.QComboBox()
+        g.addRow("Preset:", self.cmb_preset)
+        prow = QtWidgets.QHBoxLayout()
+        self.btn_new = QtWidgets.QPushButton("Nuevo")
+        self.btn_update = QtWidgets.QPushButton("Actualizar")
+        self.btn_delete = QtWidgets.QPushButton("Borrar")
+        for b in (self.btn_new, self.btn_update, self.btn_delete):
+            prow.addWidget(b)
+        g.addRow(prow)
+        self.txt_prompt = QtWidgets.QPlainTextEdit()
+        self.txt_prompt.setFixedHeight(110)
+        g.addRow("Prompt:", self.txt_prompt)
+
+        res_row = QtWidgets.QHBoxLayout()
+        self.res_group = QtWidgets.QButtonGroup(self)
+        for r in RESOLUTIONS:
+            rb = QtWidgets.QRadioButton(r.upper())
+            rb.setProperty("res", r)
+            rb.setChecked(r == self.cfg["resolution"])
+            self.res_group.addButton(rb)
+            res_row.addWidget(rb)
+        g.addRow("Resolución:", res_row)
+
+        out_row = QtWidgets.QHBoxLayout()
+        self.txt_out = QtWidgets.QLineEdit(self.cfg["output_dir"])
+        self.btn_out = QtWidgets.QPushButton("...")
+        self.btn_out.setFixedWidth(32)
+        out_row.addWidget(self.txt_out, 1)
+        out_row.addWidget(self.btn_out)
+        g.addRow("Guardar en:", out_row)
+        self.txt_name = QtWidgets.QLineEdit(self.cfg["base_name"])
+        g.addRow("Nombre base:", self.txt_name)
+
+        self.btn_generate = QtWidgets.QPushButton("Generar con IA")
+        self.btn_generate.setMinimumHeight(36)
+        self.btn_generate.setStyleSheet("font-weight:bold;")
+        g.addRow(self.btn_generate)
+        lay.addWidget(gen)
+
+        self.view = CompareView()
+        lay.addWidget(self.view, 1)
+        mix_row = QtWidgets.QHBoxLayout()
+        mix_row.addWidget(QtWidgets.QLabel("Render"))
+        self.sld_mix = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+        self.sld_mix.setRange(0, 100)
+        self.sld_mix.setValue(100)
+        mix_row.addWidget(self.sld_mix, 1)
+        mix_row.addWidget(QtWidgets.QLabel("IA"))
+        lay.addLayout(mix_row)
+        self.btn_open = QtWidgets.QPushButton("Abrir carpeta de resultados")
+        lay.addWidget(self.btn_open)
+
+        self.lbl_status = QtWidgets.QLabel("Listo.")
+        self.lbl_status.setWordWrap(True)
+        lay.addWidget(self.lbl_status)
+
+        self.btn_login.clicked.connect(lambda: self._run_worker(["login"]))
+        self.btn_balance.clicked.connect(lambda: self._run_worker(["balance"]))
+        self.btn_models.clicked.connect(lambda: self._run_worker(["models"]))
+        self.btn_capture.clicked.connect(self._capture)
+        self.cmb_preset.currentTextChanged.connect(self._load_preset)
+        self.btn_new.clicked.connect(self._new_preset)
+        self.btn_update.clicked.connect(self._update_preset)
+        self.btn_delete.clicked.connect(self._delete_preset)
+        self.btn_out.clicked.connect(self._pick_out_dir)
+        self.btn_generate.clicked.connect(self._generate)
+        self.sld_mix.valueChanged.connect(lambda v: self.view.set_mix(v / 100.0))
+        self.btn_open.clicked.connect(self._open_out_dir)
+
+    # -- presets
+    def _reload_presets(self, select: str | None = None):
+        self.cmb_preset.blockSignals(True)
+        self.cmb_preset.clear()
+        self.cmb_preset.addItems(self.presets.names())
+        self.cmb_preset.blockSignals(False)
+        if select:
+            self.cmb_preset.setCurrentText(select)
+        self._load_preset(self.cmb_preset.currentText())
+
+    def _load_preset(self, name: str):
+        if name in self.presets.names():
+            self.txt_prompt.setPlainText(self.presets.get(name))
+
+    def _new_preset(self):
+        name, ok = QtWidgets.QInputDialog.getText(self, "Nuevo preset", "Nombre del preset:")
+        if ok and name:
+            try:
+                self.presets.create(name, self.txt_prompt.toPlainText())
+                self._reload_presets(select=name.strip())
+            except ValueError as exc:
+                self._status(str(exc))
+
+    def _update_preset(self):
+        name = self.cmb_preset.currentText()
+        if name:
+            self.presets.update(name, self.txt_prompt.toPlainText())
+            self._status(f"Preset '{name}' actualizado.")
+
+    def _delete_preset(self):
+        name = self.cmb_preset.currentText()
+        if name and QtWidgets.QMessageBox.question(self, "Borrar preset", f"¿Borrar '{name}'?") == QtWidgets.QMessageBox.Yes:
+            self.presets.delete(name)
+            self._reload_presets()
+
+    # -- captura
+    def _capture(self) -> bool:
+        choice = self.cmb_source.currentIndex()
+        dest = rea_home() / "capture" / "source.png"
+        try:
+            if choice == 2:
+                path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Elegir imagen", "", "Imágenes (*.png *.jpg *.jpeg)")
+                if not path:
+                    return False
+                self.source_path = Path(path)
+            elif rt is None:
+                raise RuntimeError("La captura solo funciona dentro de 3ds Max.")
+            elif choice == 0:
+                self.source_path = capture_last_render(dest)
+            else:
+                self.source_path = capture_viewport(dest)
+        except Exception as exc:
+            self._status(f"Error al capturar: {exc}")
+            return False
+        self.view.source = None
+        self.view.set_images(source=str(self.source_path))
+        self._status(f"Imagen lista: {self.source_path.name}")
+        return True
+
+    # -- generar
+    def _generate(self):
+        if self.source_path is None and not self._capture():
+            return
+        res = self.res_group.checkedButton().property("res")
+        self.cfg.update({
+            "model": self.cmb_model.currentText().strip(),
+            "resolution": res,
+            "output_dir": self.txt_out.text().strip(),
+            "base_name": self.txt_name.text().strip() or "rea",
+        })
+        save_settings(self.cfg)
+        self._run_worker([
+            "generate", "--image", str(self.source_path),
+            "--prompt", self.txt_prompt.toPlainText(),
+            "--model", self.cfg["model"], "--resolution", res,
+            "--out", self.cfg["output_dir"], "--name", self.cfg["base_name"],
+        ])
+
+    # -- proceso worker
+    def _python(self) -> str:
+        return self.cfg.get("python_exe") or ("python" if os.name == "nt" else "python3")
+
+    def _run_worker(self, args: list[str]):
+        if self.proc and self.proc.state() != QtCore.QProcess.NotRunning:
+            self._status("Espera a que termine la operación actual.")
+            return
+        self.proc = QtCore.QProcess(self)
+        self.proc.setWorkingDirectory(str(REPO_ROOT))
+        env = QtCore.QProcessEnvironment.systemEnvironment()
+        env.insert("PYTHONIOENCODING", "utf-8")
+        self.proc.setProcessEnvironment(env)
+        self.proc.readyReadStandardOutput.connect(self._on_output)
+        self.proc.finished.connect(self._on_finished)
+        self._set_busy(True)
+        self._status("Trabajando...")
+        self.proc.start(self._python(), ["-m", "rea.worker", *args])
+        if not self.proc.waitForStarted(5000):
+            self._set_busy(False)
+            self._status(f"No se pudo iniciar Python ('{self._python()}'). Revisa 'python_exe' en ~/.rea/settings.json.")
+
+    def _on_output(self):
+        while self.proc and self.proc.canReadLine():
+            line = bytes(self.proc.readLine()).decode("utf-8", "replace").strip()
+            if not line:
+                continue
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            self._handle_event(ev)
+
+    def _handle_event(self, ev: dict):
+        kind = ev.get("event")
+        if kind == "status":
+            self._status(ev.get("msg", ""))
+        elif kind == "login_url":
+            self._status("Inicia sesión en el navegador que se abrió...")
+        elif kind == "error":
+            self._status(f"Error: {ev.get('msg')}")
+        elif kind == "done":
+            if "models" in ev:
+                current = self.cmb_model.currentText()
+                self.cmb_model.clear()
+                self.cmb_model.addItems([m["id"] for m in ev["models"] if m.get("id")])
+                self.cmb_model.setCurrentText(current)
+                self._status(f"{len(ev['models'])} modelos cargados.")
+            elif "path" in ev:
+                self.last_result = ev["path"]
+                self.view.set_images(result=self.last_result)
+                self.sld_mix.setValue(100)
+                self._status(ev.get("msg", "Listo."))
+            elif "balance" in ev:
+                self._status(f"{ev.get('msg', '')} Créditos: {_short(ev['balance'])}".strip())
+            else:
+                self._status(ev.get("msg", "Listo."))
+
+    def _on_finished(self, *_):
+        err = bytes(self.proc.readAllStandardError()).decode("utf-8", "replace").strip() if self.proc else ""
+        if self.proc and self.proc.exitCode() != 0 and err and "Error" not in self.lbl_status.text():
+            self._status(f"Error: {err.splitlines()[-1]}")
+        self._set_busy(False)
+
+    # -- utilidades
+    def _set_busy(self, busy: bool):
+        for w in (self.btn_generate, self.btn_login, self.btn_balance, self.btn_models, self.btn_capture):
+            w.setEnabled(not busy)
+
+    def _status(self, msg: str):
+        self.lbl_status.setText(msg)
+
+    def _pick_out_dir(self):
+        path = QtWidgets.QFileDialog.getExistingDirectory(self, "Carpeta de salida", self.txt_out.text())
+        if path:
+            self.txt_out.setText(path)
+
+    def _open_out_dir(self):
+        Path(self.txt_out.text()).mkdir(parents=True, exist_ok=True)
+        QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(self.txt_out.text()))
+
+
+def _short(balance) -> str:
+    if isinstance(balance, dict):
+        for key in ("credits", "available_credits", "balance"):
+            if key in balance:
+                return str(balance[key])
+    return str(balance)[:120]
+
+
+def _max_main_window():
+    try:
+        import qtmax
+        return qtmax.GetQMaxMainWindow()
+    except ImportError:
+        return None
+
+
+_panel = None
+
+
+def show():
+    global _panel
+    if _panel is not None:
+        _panel.close()
+    _panel = ReaPanel(_max_main_window())
+    _panel.show()
+    return _panel
+
+
+if __name__ == "__main__":
+    if QtWidgets.QApplication.instance() is None:  # ejecución fuera de 3ds Max
+        app = QtWidgets.QApplication(sys.argv)
+        show()
+        app.exec()
+    else:
+        show()

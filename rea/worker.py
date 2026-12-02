@@ -1,0 +1,133 @@
+"""Proceso aparte que habla con Higgsfield. 3ds Max lo lanza y lee su salida.
+
+Cada línea de stdout es un JSON: {"event": "status"|"done"|"error"|..., ...}
+
+Uso:
+  python -m rea.worker login
+  python -m rea.worker logout
+  python -m rea.worker balance
+  python -m rea.worker models
+  python -m rea.worker generate --image render.png --preset "Exterior - nublado suave" [--prompt "..."]
+                                [--model nano_banana_pro] [--resolution 2k] [--out carpeta] [--name base]
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import builtins
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from . import hf_client
+from .auth import FileTokenStorage
+from .presets import PresetStore, build_prompt
+from .settings import load_settings
+
+
+def emit(event: str, **data) -> None:
+    print(json.dumps({"event": event, **data}, ensure_ascii=False), flush=True)
+
+
+def image_size(path: Path) -> tuple[int, int] | None:
+    """Lee ancho y alto de un PNG o JPEG sin depender de librerías externas."""
+    data = path.read_bytes()
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if data[:2] == b"\xff\xd8":
+        i = 2
+        while i < len(data) - 9:
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            if marker in (0xC0, 0xC1, 0xC2):
+                return int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+            i += 2 + int.from_bytes(data[i + 2:i + 4], "big")
+    return None
+
+
+def output_path(out_dir: str, base_name: str) -> Path:
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    return Path(out_dir) / f"{base_name}_{stamp}.png"
+
+
+async def run(args: argparse.Namespace) -> int:
+    cfg = load_settings()
+    url = cfg["mcp_url"]
+    status = lambda msg: emit("status", msg=msg)  # noqa: E731
+
+    if args.cmd == "logout":
+        FileTokenStorage().clear()
+        emit("done", msg="Sesión cerrada.")
+        return 0
+
+    if args.cmd == "generate" and not Path(args.image).exists():
+        raise hf_client.HiggsfieldError(f"No existe la imagen {args.image}")
+
+    interactive = args.cmd == "login"
+    async with hf_client.connect(url, interactive=interactive, status=status) as hf:
+        if args.cmd == "login":
+            emit("done", msg="Conectado a Higgsfield.", balance=await hf.balance())
+        elif args.cmd == "balance":
+            emit("done", balance=await hf.balance())
+        elif args.cmd == "models":
+            models = await hf.list_image_models()
+            emit("done", models=[
+                {"id": m.get("id"), "name": m.get("name"), "provider": m.get("provider_name"),
+                 "aspect_ratios": m.get("aspect_ratios"), "purpose": m.get("purpose")}
+                for m in models
+            ])
+        elif args.cmd == "generate":
+            image = Path(args.image)
+            preset_text = args.prompt
+            if preset_text is None and args.preset:
+                preset_text = PresetStore().get(args.preset)
+            prompt = build_prompt(cfg["base_prompt"], preset_text or "")
+            dest = output_path(args.out or cfg["output_dir"], args.name or cfg["base_name"])
+            result = await hf.render(
+                image=image,
+                model_id=args.model or cfg["model"],
+                prompt=prompt,
+                dest=dest,
+                resolution=args.resolution or cfg["resolution"],
+                size=image_size(image),
+                use_unlim=bool(cfg.get("use_unlim", False)),
+            )
+            emit("done", path=str(result), msg=f"Listo: {result.name}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="rea.worker")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    for name in ("login", "logout", "balance", "models"):
+        sub.add_parser(name)
+    gen = sub.add_parser("generate")
+    gen.add_argument("--image", required=True)
+    gen.add_argument("--preset")
+    gen.add_argument("--prompt", help="Texto libre; si se da, reemplaza al preset.")
+    gen.add_argument("--model")
+    gen.add_argument("--resolution")
+    gen.add_argument("--out")
+    gen.add_argument("--name")
+    args = parser.parse_args(argv)
+    try:
+        return asyncio.run(run(args))
+    except Exception as exc:  # cualquier fallo se reporta como evento para el panel
+        emit("error", msg=_friendly(exc))
+        return 1
+
+
+def _friendly(exc: BaseException) -> str:
+    # anyio agrupa errores en ExceptionGroup; mostramos el primero que tenga sentido.
+    group_type = getattr(builtins, "BaseExceptionGroup", None)  # no existe en Python 3.10
+    while group_type and isinstance(exc, group_type) and exc.exceptions:
+        exc = exc.exceptions[0]
+    return f"{type(exc).__name__}: {exc}" if not isinstance(exc, hf_client.HiggsfieldError) else str(exc)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
