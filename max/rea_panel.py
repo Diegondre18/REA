@@ -33,7 +33,8 @@ from rea.settings import load_settings, rea_home, save_settings
 
 SOURCES = ["Último render (Frame Buffer)", "Viewport activo", "Archivo de imagen..."]
 RESOLUTIONS = ["1k", "2k", "4k"]
-FALLBACK_MODELS = ["nano_banana_pro", "nano_banana_2", "seedream_v4_5", "seedream_5_5", "flux_2", "gpt_image_2_6"]
+WORKER_TIMEOUT_SECONDS = 20 * 60
+FALLBACK_MODELS =["nano_banana_pro", "nano_banana_2", "seedream_v4_5", "seedream_5_5", "flux_2", "gpt_image_2_6"]
 
 
 # ---------------------------------------------------------------- captura en 3ds Max
@@ -122,6 +123,12 @@ class ReaPanel(QtWidgets.QWidget):
         self.proc: QtCore.QProcess | None = None
         self.source_path: Path | None = None
         self.last_result: str | None = None
+        self.last_msg = "Listo."
+        self.stderr_tail: list[str] = []
+        self.log_path = rea_home() / "worker.log"
+        self.ticker = QtCore.QTimer(self)
+        self.ticker.setInterval(1000)
+        self.ticker.timeout.connect(self._tick)
         self._build_ui()
         self._reload_presets()
 
@@ -196,7 +203,13 @@ class ReaPanel(QtWidgets.QWidget):
         self.btn_generate = QtWidgets.QPushButton("Generar con IA")
         self.btn_generate.setMinimumHeight(36)
         self.btn_generate.setStyleSheet("font-weight:bold;")
-        g.addRow(self.btn_generate)
+        self.btn_cancel = QtWidgets.QPushButton("Cancelar")
+        self.btn_cancel.setMinimumHeight(36)
+        self.btn_cancel.setEnabled(False)
+        gen_row = QtWidgets.QHBoxLayout()
+        gen_row.addWidget(self.btn_generate, 3)
+        gen_row.addWidget(self.btn_cancel, 1)
+        g.addRow(gen_row)
         lay.addWidget(gen)
 
         self.view = CompareView()
@@ -226,6 +239,7 @@ class ReaPanel(QtWidgets.QWidget):
         self.btn_delete.clicked.connect(self._delete_preset)
         self.btn_out.clicked.connect(self._pick_out_dir)
         self.btn_generate.clicked.connect(self._generate)
+        self.btn_cancel.clicked.connect(lambda: self._cancel())
         self.sld_mix.valueChanged.connect(lambda v: self.view.set_mix(v / 100.0))
         self.btn_open.clicked.connect(self._open_out_dir)
 
@@ -318,22 +332,67 @@ class ReaPanel(QtWidgets.QWidget):
         self.proc = QtCore.QProcess(self)
         self.proc.setWorkingDirectory(str(REPO_ROOT))
         env = QtCore.QProcessEnvironment.systemEnvironment()
+        # 3ds Max define su propio Python en estas variables; el worker usa el Python del sistema.
+        for var in ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONEXECUTABLE"):
+            env.remove(var)
         env.insert("PYTHONIOENCODING", "utf-8")
+        env.insert("PYTHONUNBUFFERED", "1")
         self.proc.setProcessEnvironment(env)
         self.proc.readyReadStandardOutput.connect(self._on_output)
+        # Leer los errores mientras corre: en Windows el canal se llena y el proceso se congela.
+        self.proc.readyReadStandardError.connect(self._on_stderr)
         self.proc.finished.connect(self._on_finished)
+        self.stderr_tail: list[str] = []
+        self.log_path = rea_home() / "worker.log"
+        self._log(f"\n=== {QtCore.QDateTime.currentDateTime().toString('yyyy-MM-dd hh:mm:ss')} :: {self._python()} -m rea.worker {' '.join(args[:1])}")
         self._set_busy(True)
-        self._status("Trabajando...")
+        self.started_at = QtCore.QElapsedTimer()
+        self.started_at.start()
+        self.last_msg = "Trabajando..."
+        self._status(self.last_msg)
+        self.ticker.start()
         self.proc.start(self._python(), ["-m", "rea.worker", *args])
         if not self.proc.waitForStarted(5000):
+            self.ticker.stop()
             self._set_busy(False)
             self._status(f"No se pudo iniciar Python ('{self._python()}'). Revisa 'python_exe' en ~/.rea/settings.json.")
+
+    def _tick(self):
+        secs = self.started_at.elapsed() // 1000
+        if secs > WORKER_TIMEOUT_SECONDS:
+            self._cancel(reason=f"Se canceló: no terminó en {WORKER_TIMEOUT_SECONDS // 60} min.")
+            return
+        self.lbl_status.setText(f"{self.last_msg}  ({secs} s)")
+
+    def _cancel(self, reason: str = "Cancelado."):
+        if self.proc and self.proc.state() != QtCore.QProcess.NotRunning:
+            self.proc.kill()
+            self.proc.waitForFinished(3000)
+        self.ticker.stop()
+        self._set_busy(False)
+        self._status(reason)
+
+    def _log(self, text: str):
+        try:
+            with open(self.log_path, "a", encoding="utf-8") as fh:
+                fh.write(text.rstrip("\n") + "\n")
+        except OSError:
+            pass
+
+    def _on_stderr(self):
+        if not self.proc:
+            return
+        text = bytes(self.proc.readAllStandardError()).decode("utf-8", "replace")
+        if text.strip():
+            self._log(text)
+            self.stderr_tail = (self.stderr_tail + [l for l in text.splitlines() if l.strip()])[-20:]
 
     def _on_output(self):
         while self.proc and self.proc.canReadLine():
             line = bytes(self.proc.readLine()).decode("utf-8", "replace").strip()
             if not line:
                 continue
+            self._log(line)
             try:
                 ev = json.loads(line)
             except ValueError:
@@ -366,17 +425,22 @@ class ReaPanel(QtWidgets.QWidget):
                 self._status(ev.get("msg", "Listo."))
 
     def _on_finished(self, *_):
-        err = bytes(self.proc.readAllStandardError()).decode("utf-8", "replace").strip() if self.proc else ""
-        if self.proc and self.proc.exitCode() != 0 and err and "Error" not in self.lbl_status.text():
-            self._status(f"Error: {err.splitlines()[-1]}")
+        self.ticker.stop()
+        self._on_output()
+        self._on_stderr()
+        if self.proc and self.proc.exitCode() != 0 and not self.lbl_status.text().startswith(("Error", "Cancel", "Se canceló")):
+            detail = self.stderr_tail[-1] if self.stderr_tail else f"código {self.proc.exitCode()}"
+            self._status(f"Error: {detail}  (detalle en {self.log_path})")
         self._set_busy(False)
 
     # -- utilidades
     def _set_busy(self, busy: bool):
         for w in (self.btn_generate, self.btn_login, self.btn_balance, self.btn_models, self.btn_capture):
             w.setEnabled(not busy)
+        self.btn_cancel.setEnabled(busy)
 
     def _status(self, msg: str):
+        self.last_msg = msg
         self.lbl_status.setText(msg)
 
     def _pick_out_dir(self):

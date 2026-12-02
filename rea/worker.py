@@ -68,6 +68,7 @@ async def run(args: argparse.Namespace) -> int:
         raise hf_client.HiggsfieldError(f"No existe la imagen {args.image}")
 
     interactive = args.cmd == "login"
+    status("Conectando con Higgsfield...")
     async with hf_client.connect(url, interactive=interactive, status=status) as hf:
         if args.cmd == "login":
             emit("done", msg="Conectado a Higgsfield.", balance=await hf.balance())
