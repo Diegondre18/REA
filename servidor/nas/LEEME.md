@@ -66,7 +66,16 @@ Todo queda en la carpeta `cerebro` del NAS:
 | Carpeta | Qué es |
 |---|---|
 | `pb_data` | Los datos del Cerebro. Las copias automáticas quedan en `pb_data/backups` (las últimas 14). |
+| `respaldos` | El respaldo diario del estudio (las últimas 30 copias). Lo hace el servidor solo, una vez al día. |
 | `app` | El servidor y sus reglas. Se reemplaza solo con cada actualización. |
 | `servidor.log` | El registro del servidor, por si hay que revisar algo. |
 
 Si ya tenían un servidor en un PC y quieren pasar sus datos al NAS: detén el contenedor, copia la carpeta `pb_data` del PC (en el PC servidor está en `%APPDATA%\LAP Cerebro\servidor\pb_data`) dentro de la carpeta `cerebro`, reemplazando la que haya, y vuelve a arrancarlo. En el PC, en **Tu perfil → Dejar de ser el servidor**.
+
+## Respaldo
+
+El servidor hace un respaldo completo una vez al día (y al arrancar, si ya pasó un día) y lo deja en la carpeta `cerebro/respaldos` del NAS. Guarda las últimas 30 copias y Dirección ve en la app, en **Tu perfil → Respaldo del estudio**, cuándo fue el último. Si falla o pasan más de 2 días sin respaldo, a Dirección le llega un aviso.
+
+Para que una falla del NAS no se lleve los datos, copia esa carpeta fuera del NAS con **Hyper Backup** de Synology (a un disco USB o a la nube): *Hyper Backup → Crear → Tarea de copia de seguridad de datos → destino (USB local o nube) → carpeta `cerebro/respaldos` → horario diario*.
+
+Para guardar los respaldos directamente en otro disco, monta esa carpeta en `docker-compose.yml` (por ejemplo `- /volumeUSB1/usbshare/cerebro:/respaldo`), agrega `- RESPALDO_DIR=/respaldo` en `environment` y reconstruye el proyecto.

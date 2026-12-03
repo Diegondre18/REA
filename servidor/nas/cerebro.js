@@ -74,6 +74,60 @@ async function installLatest() {
   }
 }
 
+// Respaldo diario del estudio: el servidor hace una copia completa y queda en la carpeta
+// cerebro/respaldos del NAS (o en RESPALDO_DIR si se monta otro disco). Se guardan las últimas 30
+// y cada intento se registra, para que Dirección vea en la app cuándo fue el último.
+const RESPALDO_DIR = process.env.RESPALDO_DIR || path.join(DATA, "respaldos");
+const RESPALDO_KEEP = Number(process.env.RESPALDO_KEEP || 30);
+const RESPALDO_STATE = path.join(DATA, "respaldo.json");
+const crypto = require("crypto");
+function respaldoKey() {
+  const f = path.join(DATA, "pb_data", "lap_respaldo.key");
+  const k = read(f);
+  if (k) return k;
+  const n = crypto.randomBytes(24).toString("hex");
+  fs.writeFileSync(f, n);
+  return n;
+}
+async function respaldoCall(h, route, body) {
+  const r = await fetch(h.localUrl + route, { method: "POST", headers: { "content-type": "application/json", "X-Lap-Respaldo": respaldoKey() }, body: JSON.stringify(body || {}) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.message || "el servidor respondió " + r.status);
+  return data;
+}
+async function respaldar(h, motivo) {
+  const destino = process.env.RESPALDO_DIR ? RESPALDO_DIR : "carpeta cerebro/respaldos del NAS";
+  const result = { at: new Date().toISOString(), ok: false, motivo, archivo: "", tamano: 0, destino, error: "" };
+  try {
+    fs.mkdirSync(RESPALDO_DIR, { recursive: true });
+    const { name } = await respaldoCall(h, "/api/lap/respaldo/crear");
+    const src = path.join(DATA, "pb_data", "backups", name);
+    const dest = path.join(RESPALDO_DIR, name);
+    fs.copyFileSync(src, dest + ".parcial");
+    const a = fs.statSync(src).size, b = fs.statSync(dest + ".parcial").size;
+    if (a !== b || !b) throw new Error("La copia quedó incompleta.");
+    fs.renameSync(dest + ".parcial", dest);
+    fs.rmSync(src, { force: true }); fs.rmSync(src + ".attrs", { force: true });
+    const old = fs.readdirSync(RESPALDO_DIR).filter((n) => /^lap_\d{8}_\d{6}\.zip$/.test(n)).sort().reverse().slice(RESPALDO_KEEP);
+    for (const n of old) fs.rmSync(path.join(RESPALDO_DIR, n), { force: true });
+    Object.assign(result, { ok: true, archivo: name, tamano: b });
+    fs.writeFileSync(RESPALDO_STATE, JSON.stringify({ lastOk: result.at }));
+    log(`respaldo listo: ${name} (${Math.round(b / 1024)} KB)`);
+  } catch (e) {
+    result.error = /ENOSPC/.test(e.message) ? "No hay espacio en el NAS para el respaldo." : "No se pudo hacer el respaldo en el NAS: " + e.message.split("\n")[0].slice(0, 200);
+    log(result.error);
+  }
+  await respaldoCall(h, "/api/lap/respaldo/resultado", result).catch((e) => log("no se pudo registrar el respaldo: " + e.message));
+  return result;
+}
+// Uno al día; si el último falló o el NAS estuvo apagado, se intenta en la siguiente revisión (cada 30 min).
+async function respaldoSiToca(h) {
+  let st = {};
+  try { st = JSON.parse(read(RESPALDO_STATE) || "{}"); } catch (e) { /* primera vez */ }
+  if (st.lastOk && Date.now() - Date.parse(st.lastOk) < 22 * 3600e3) return;
+  await respaldar(h, "auto");
+}
+
 function makeHost() {
   return createHost({
     bin: path.join(APP, "bin", "pocketbase"),
@@ -119,6 +173,9 @@ async function serve() {
   };
   await revisarClave();
   setInterval(() => revisarClave().catch((e) => log("clave.txt: " + e.message)), 20000);
+  // Respaldo diario (al arrancar, si toca, y luego se revisa cada media hora).
+  setTimeout(() => respaldoSiToca(host).catch((e) => log("respaldo: " + e.message)), 60000);
+  setInterval(() => respaldoSiToca(host).catch((e) => log("respaldo: " + e.message)), 30 * 60000);
   if (process.env.MAESTRO_EMAIL && process.env.MAESTRO_PASSWORD) {
     const m = await host.maestro(process.env.MAESTRO_EMAIL, process.env.MAESTRO_PASSWORD, process.env.MAESTRO_NAME || "Soporte LAP");
     log("perfil maestro: " + m.message);

@@ -408,3 +408,7 @@ La app recuerda dos direcciones del servidor: la de la red de la oficina y la de
 ## Fase Liquidación (2.43)
 
 Los proyectos tienen una fase nueva, **Liquidación**, entre Obra y Cerrado: la obra ya se entregó y se están cerrando cuentas (cobros finales, actas, documentos). Se elige en los datos del proyecto → Fase. El agente **Cierre** empieza a revisar la lista de cierre (tareas abiertas, cobros sin pagar, entregables sin ruta, fotos finales…) desde que el proyecto entra en Liquidación, sin esperar a que se cierre. El servidor del NAS recibe la fase al actualizarse solo (máximo 30 min, o reiniciando el contenedor).
+
+## Respaldo en el NAS (2.44)
+
+Cuando el servidor está en el NAS, él mismo hace el respaldo completo una vez al día (y al arrancar, si ya pasó un día), lo deja en la carpeta `cerebro/respaldos` del NAS (últimas 30 copias) y lo registra. Dirección lo ve en **Tu perfil → Respaldo del estudio** y deja de recibir el aviso de «más de 2 días sin respaldo». Para tener copia fuera del NAS, se recomienda Hyper Backup de Synology hacia un disco USB o la nube (ver `servidor/nas/LEEME.md`).

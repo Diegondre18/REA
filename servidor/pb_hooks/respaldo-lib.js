@@ -42,7 +42,7 @@ function registrar(app, b) {
   // Se guarda el historial de los últimos 90 intentos.
   const viejos = app.findRecordsByFilter("respaldos", "id != ''", "-created", 500, 90);
   for (const v of viejos) app.delete(v);
-  if (!b.ok) avisar(app, "No se pudo hacer el respaldo del estudio", String(b.error || "") + " Revisa en el PC servidor: Tu perfil → Respaldo.");
+  if (!b.ok) avisar(app, "No se pudo hacer el respaldo del estudio", String(b.error || "") + " Revisa el registro del servidor (NAS: carpeta cerebro → servidor.log) o, en un PC servidor, Tu perfil → Respaldo.");
 }
 
 function revisar(app) {
@@ -50,12 +50,12 @@ function revisar(app) {
   const lib = require(`${__hooks}/lib.js`);
   if (!ult.length) {
     // Nunca se configuró: se recuerda los lunes.
-    if (lib.diaSemana() === 1) avisar(app, "Falta configurar el respaldo del estudio", "En el PC servidor: Tu perfil → Respaldo → elige un disco externo o el NAS. Así una falla del disco no borra el trabajo.");
+    if (lib.diaSemana() === 1) avisar(app, "Falta configurar el respaldo del estudio", "Si el servidor está en el NAS, se hace solo cada día al actualizarse. Si es un PC: Tu perfil → Respaldo → elige un disco externo o el NAS.");
     return;
   }
   const t = Date.parse(String(ult[0].getString("created")).replace(" ", "T"));
   if (Date.now() - t > 48 * 3600e3) {
-    avisar(app, "El estudio lleva más de 2 días sin respaldo", "El último fue el " + lib.fechaCorta(new Date(t).toISOString().slice(0, 10)) + ". ¿El PC servidor está apagado o el disco del respaldo desconectado?");
+    avisar(app, "El estudio lleva más de 2 días sin respaldo", "El último fue el " + lib.fechaCorta(new Date(t).toISOString().slice(0, 10)) + ". ¿El servidor (NAS o PC) está apagado o la carpeta del respaldo no está disponible?");
   }
 }
 

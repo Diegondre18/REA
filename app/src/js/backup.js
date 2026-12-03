@@ -73,7 +73,7 @@
     if (!q.isDirector()) return null;
     const { last, lastOk } = lastLog();
     return html`<div class="fld"><span class="lbl">Respaldo del estudio</span>
-      ${!last ? html`<p class="warn-note">Aún no se ha hecho ningún respaldo fuera del PC servidor. En ese PC: Tu perfil → Respaldo del estudio → elige un disco externo o el NAS.</p>`
+      ${!last ? html`<p class="warn-note">Aún no hay respaldos registrados. Si el servidor está en el NAS, se hace solo una vez al día (carpeta cerebro → respaldos). Si es un PC: Tu perfil → Respaldo del estudio.</p>`
         : html`<p class=${!last.ok || stale(lastOk && lastOk.created) ? "err" : "ok-note"}>${last.ok ? `Último respaldo ${ago(last.created)} · ${mb(last.tamano)} en ${last.destino}` : `Falló ${ago(last.created)}: ${last.error}`}${!last.ok && lastOk ? ` El último bueno fue ${ago(lastOk.created)}.` : ""}</p>`}</div>`;
   }
 
