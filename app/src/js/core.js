@@ -38,7 +38,7 @@ window.LAP = {};
 
   const PHASES = [
     { id: "anteproyecto", label: "Anteproyecto" }, { id: "basico", label: "Proyecto básico" }, { id: "ejecucion", label: "Proyecto de ejecución" },
-    { id: "licencia", label: "Licencia" }, { id: "obra", label: "Obra" }, { id: "cerrado", label: "Cerrado" },
+    { id: "licencia", label: "Licencia" }, { id: "obra", label: "Obra" }, { id: "liquidacion", label: "Liquidación" }, { id: "cerrado", label: "Cerrado" },
   ];
   const PHASE = Object.fromEntries(PHASES.map((p) => [p.id, p]));
 

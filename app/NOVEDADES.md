@@ -1,2 +1,1 @@
-- Dos direcciones del servidor: la de la oficina y la de fuera (Tailscale). La app usa la que responda y cambia sola si una se cae
-- Dirección guarda la dirección de fuera una vez en Tu perfil y todos los PC la aprenden solos
+- Nueva fase de proyecto «Liquidación», entre Obra y Cerrado. El agente Cierre ya revisa lo pendiente desde esa fase

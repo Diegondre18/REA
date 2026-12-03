@@ -324,7 +324,7 @@
     }
 
     /* Cierre: lista de cierre de proyectos cerrados o con la entrega final pasada, y su resumen */
-    for (const p of s.proyectos.filter((x) => !x.sample && (x.status === "cerrado" || x.phase === "cerrado" || (x.status === "activo" && x.end && x.end < t)))) {
+    for (const p of s.proyectos.filter((x) => !x.sample && (x.status === "cerrado" || x.phase === "cerrado" || x.phase === "liquidacion" || (x.status === "activo" && x.end && x.end < t)))) {
       const cerrado = p.status === "cerrado" || p.phase === "cerrado";
       const cuando = cerrado ? String(p.updated || "").slice(0, 10) : p.end;
       if (cuando && days(cuando, t) > 180) continue;

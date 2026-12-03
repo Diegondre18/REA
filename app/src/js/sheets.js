@@ -311,7 +311,7 @@
           <${Field} label="Entrega final" id="p-end"><input id="p-end" type="date" value=${f.end} onInput=${set("end")} disabled=${ro} /><//>
         </div>
         <${Field} label="Carpeta del proyecto" id="p-folder"><div class="pick-row"><input id="p-folder" class="mono" value=${f.folder} onInput=${set("folder")} disabled=${ro} placeholder="\\\\NAS\\Proyectos\\TA-24_TorreAlameda\\" />${L.desk && can && html`<button type="button" class="btn" onClick=${pickFolder}>Elegir…</button>`}</div><//>
-        ${(id || f.phase === "obra" || f.phase === "cerrado") && html`<${Field} label="Fotos finales del proyecto" id="p-fotos" hint="Carpeta o enlace con las fotos ya tomadas. El agente Cierre lo pide al cerrar."><div class="pick-row"><input id="p-fotos" class="mono" value=${f.fotosFinales || ""} onInput=${set("fotosFinales")} disabled=${ro} placeholder="Carpeta o enlace de las fotos" />${L.desk && can && html`<button type="button" class="btn" onClick=${pickFotos}>Elegir…</button>`}</div><//>`}
+        ${(id || f.phase === "obra" || f.phase === "liquidacion" || f.phase === "cerrado") && html`<${Field} label="Fotos finales del proyecto" id="p-fotos" hint="Carpeta o enlace con las fotos ya tomadas. El agente Cierre lo pide al cerrar."><div class="pick-row"><input id="p-fotos" class="mono" value=${f.fotosFinales || ""} onInput=${set("fotosFinales")} disabled=${ro} placeholder="Carpeta o enlace de las fotos" />${L.desk && can && html`<button type="button" class="btn" onClick=${pickFotos}>Elegir…</button>`}</div><//>`}
         <${Field} label="Notas" id="p-notes"><textarea id="p-notes" value=${f.notes} onInput=${set("notes")} disabled=${ro}></textarea><//>
       <//>`;
   }

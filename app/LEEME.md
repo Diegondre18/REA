@@ -404,3 +404,7 @@ La app recuerda dos direcciones del servidor: la de la red de la oficina y la de
 - **Dirección** la guarda una sola vez en **Tu perfil → Desde fuera de la oficina → Configurar**. Queda en los ajustes del estudio y cada PC la aprende sola la próxima vez que se conecta en la oficina.
 - En un PC nuevo (por ejemplo el de la casa), en **Conectar → Escribir la dirección a mano** hay un segundo campo opcional para la dirección de fuera.
 - Para entrar desde fuera, Tailscale tiene que estar abierto y conectado en ese PC.
+
+## Fase Liquidación (2.43)
+
+Los proyectos tienen una fase nueva, **Liquidación**, entre Obra y Cerrado: la obra ya se entregó y se están cerrando cuentas (cobros finales, actas, documentos). Se elige en los datos del proyecto → Fase. El agente **Cierre** empieza a revisar la lista de cierre (tareas abiertas, cobros sin pagar, entregables sin ruta, fotos finales…) desde que el proyecto entra en Liquidación, sin esperar a que se cierre. El servidor del NAS recibe la fase al actualizarse solo (máximo 30 min, o reiniciando el contenedor).
