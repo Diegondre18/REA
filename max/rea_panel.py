@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -39,6 +40,7 @@ from rea.settings import load_settings, rea_home, save_settings
 SOURCES = ["Último render (Frame Buffer)", "Viewport activo", "Archivo de imagen..."]
 RESOLUTIONS = ["1k", "2k", "4k"]
 WORKER_TIMEOUT_SECONDS = 20 * 60
+CREATE_NO_WINDOW = 0x08000000  # sin ventanas negras de consola en Windows
 NO_RESPONSE_SECONDS = 45  # si Python no dice nada en este tiempo, algo está mal
 FALLBACK_MODELS = ["nano_banana_pro", "nano_banana_2", "seedream_v4_5", "seedream_5_5", "flux_2", "gpt_image_2_6"]
 
@@ -126,14 +128,14 @@ class ReaPanel(QtWidgets.QWidget):
         self.resize(420, 860)
         self.cfg = load_settings()
         self.presets = PresetStore()
-        self.proc: QtCore.QProcess | None = None
+        self.popen: subprocess.Popen | None = None
         self.source_path: Path | None = None
         self.last_result: str | None = None
         self.last_msg = "Listo."
         self.stderr_tail: list[str] = []
         self.log_path = rea_home() / "worker.log"
         self.ticker = QtCore.QTimer(self)
-        self.ticker.setInterval(1000)
+        self.ticker.setInterval(250)
         self.ticker.timeout.connect(self._tick)
         self._build_ui()
         self._reload_presets()
@@ -348,8 +350,16 @@ class ReaPanel(QtWidgets.QWidget):
                 save_settings(self.cfg)
         return exe
 
+    def _busy_now(self) -> bool:
+        return self.popen is not None and self.popen.poll() is None
+
     def _run_worker(self, args: list[str]):
-        if self.proc and self.proc.state() != QtCore.QProcess.NotRunning:
+        """Lanza 'python -m rea.worker' y lee su salida con un temporizador.
+
+        No se usan señales de QProcess ni hilos: dentro de 3ds Max no siempre llegan. El
+        worker escribe en archivos y el temporizador (que sí funciona en Max) los lee.
+        """
+        if self._busy_now():
             self._status("Espera a que termine la operación actual.")
             return
         python = self._python()
@@ -359,93 +369,80 @@ class ReaPanel(QtWidgets.QWidget):
                 "python -m pip install -r requirements.txt  (dentro de la carpeta REA) y vuelve a intentar."
             )
             return
-        self.proc = QtCore.QProcess(self)
-        self.proc.setWorkingDirectory(str(REPO_ROOT))
-        env = QtCore.QProcessEnvironment.systemEnvironment()
-        # 3ds Max define su propio Python en estas variables; el worker usa el Python del sistema.
-        for var in ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONEXECUTABLE"):
-            env.remove(var)
-        env.insert("PYTHONIOENCODING", "utf-8")
-        env.insert("PYTHONUNBUFFERED", "1")
-        self.proc.setProcessEnvironment(env)
-        self.proc.readyReadStandardOutput.connect(self._on_output)
-        # Leer los errores mientras corre: en Windows el canal se llena y el proceso se congela.
-        self.proc.readyReadStandardError.connect(self._on_stderr)
-        self.proc.finished.connect(self._on_finished)
-        self.stderr_tail: list[str] = []
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONEXECUTABLE")}
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUNBUFFERED"] = "1"
+        run_dir = rea_home() / "run"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        self.out_path, self.err_path = run_dir / "stdout.txt", run_dir / "stderr.txt"
+        self.out_fh = open(self.out_path, "wb")
+        self.err_fh = open(self.err_path, "wb")
+        self.out_offset = 0
+        self.out_buffer = b""
         self.got_event = False
+        self.stderr_tail = []
         self.log_path = rea_home() / "worker.log"
-        self._log(f"\n=== {QtCore.QDateTime.currentDateTime().toString('yyyy-MM-dd hh:mm:ss')} :: {python} -m rea.worker {' '.join(args[:1])}")
+        self.run_label = f"{python} -m rea.worker {args[0]}"
+        self._log(f"\n=== {QtCore.QDateTime.currentDateTime().toString('yyyy-MM-dd hh:mm:ss')} :: {self.run_label}")
+        kwargs = {"creationflags": CREATE_NO_WINDOW} if os.name == "nt" else {}
+        try:
+            self.popen = subprocess.Popen(
+                [python, "-m", "rea.worker", *args], cwd=str(REPO_ROOT), env=env,
+                stdin=subprocess.DEVNULL, stdout=self.out_fh, stderr=self.err_fh, **kwargs,
+            )
+        except OSError as exc:
+            self._close_files()
+            self._status(f"No se pudo iniciar Python ('{python}'): {exc}")
+            return
         self._set_busy(True)
         self.started_at = QtCore.QElapsedTimer()
         self.started_at.start()
-        self.last_msg = "Trabajando..."
-        self._status(self.last_msg)
+        self._status("Trabajando...")
         self.ticker.start()
-        self.proc.start(python, ["-m", "rea.worker", *args])
-        if not self.proc.waitForStarted(5000):
-            self.ticker.stop()
-            self._set_busy(False)
-            self._status(f"No se pudo iniciar Python ('{python}'). Revisa 'python_exe' en ~/.rea/settings.json.")
 
     def _tick(self):
-        if self.proc is None:
+        """Cada 250 ms: leer lo nuevo del worker, ver si terminó y actualizar el contador."""
+        if self.popen is None:
             self.ticker.stop()
             return
-        secs = self.started_at.elapsed() // 1000
-        if not self.got_event and secs > NO_RESPONSE_SECONDS:
-            self.cfg["python_exe"] = ""
-            save_settings(self.cfg)
-            self._python_ok = None
-            self._cancel(reason=(
-                f"Python no respondió en {NO_RESPONSE_SECONDS} s. Cierra y vuelve a abrir 3ds Max y prueba otra vez. "
-                f"Si sigue igual, mándame el archivo {self.log_path}"
-            ))
-            return
-        if secs > WORKER_TIMEOUT_SECONDS:
-            self._cancel(reason=f"Se canceló: no terminó en {WORKER_TIMEOUT_SECONDS // 60} min.")
-            return
-        self.lbl_status.setText(f"{self.last_msg}  ({secs} s)")
-
-    def _cancel(self, reason: str = "Cancelado."):
-        """Mata el proceso sin esperar ni disparar más funciones del panel.
-
-        Antes se esperaba bloqueado a que muriera (waitForFinished) y eso reentraba en el
-        panel dentro de 3ds Max, lo que podía cerrar el programa.
-        """
-        self.ticker.stop()
-        proc, self.proc = self.proc, None
-        if proc is not None:
-            for signal in (proc.readyReadStandardOutput, proc.readyReadStandardError, proc.finished):
-                try:
-                    signal.disconnect()
-                except (RuntimeError, TypeError):
-                    pass
-            if proc.state() != QtCore.QProcess.NotRunning:
-                proc.kill()
-            # Se borra cuando Qt termine de procesarlo, no ahora mismo.
-            proc.finished.connect(proc.deleteLater)
-        self._set_busy(False)
-        self._status(reason)
-
-    def _log(self, text: str):
         try:
-            with open(self.log_path, "a", encoding="utf-8") as fh:
-                fh.write(text.rstrip("\n") + "\n")
+            self._read_output()
+            code = self.popen.poll()
+            if code is not None:
+                self._finish(code)
+                return
+            secs = self.started_at.elapsed() // 1000
+            if not self.got_event and secs > NO_RESPONSE_SECONDS:
+                self.cfg["python_exe"] = ""
+                save_settings(self.cfg)
+                self._python_ok = None
+                self._cancel(reason=(
+                    f"Python no respondió en {NO_RESPONSE_SECONDS} s. Mándame el archivo {self.log_path}"
+                ))
+                return
+            if secs > WORKER_TIMEOUT_SECONDS:
+                self._cancel(reason=f"Se canceló: no terminó en {WORKER_TIMEOUT_SECONDS // 60} min.")
+                return
+            self.lbl_status.setText(f"{self.last_msg}  ({secs} s)")
+        except Exception as exc:  # nunca dejar que un error del panel tumbe 3ds Max
+            self._cancel(reason=f"Error interno del panel: {exc}")
+
+    def _read_output(self, final: bool = False):
+        try:
+            with open(self.out_path, "rb") as fh:
+                fh.seek(self.out_offset)
+                chunk = fh.read()
         except OSError:
-            pass
-
-    def _on_stderr(self):
-        if not self.proc:
-            return
-        text = bytes(self.proc.readAllStandardError()).decode("utf-8", "replace")
-        if text.strip():
-            self._log(text)
-            self.stderr_tail = (self.stderr_tail + [l for l in text.splitlines() if l.strip()])[-20:]
-
-    def _on_output(self):
-        while self.proc and self.proc.canReadLine():
-            line = bytes(self.proc.readLine()).decode("utf-8", "replace").strip()
+            chunk = b""
+        self.out_offset += len(chunk)
+        self.out_buffer += chunk
+        if final:  # al terminar, la última línea puede no traer salto de línea
+            lines, self.out_buffer = self.out_buffer.split(b"\n"), b""
+        else:
+            *lines, self.out_buffer = self.out_buffer.split(b"\n")
+        for raw in lines:
+            line = raw.decode("utf-8", "replace").strip()
             if not line:
                 continue
             self._log(line)
@@ -455,6 +452,53 @@ class ReaPanel(QtWidgets.QWidget):
             except ValueError:
                 continue
             self._handle_event(ev)
+
+    def _finish(self, code: int):
+        self.ticker.stop()
+        self._close_files()
+        self._read_output(final=True)
+        self.lbl_status.setText(self.last_msg)  # quitar el contador de segundos
+        try:
+            err = self.err_path.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            err = ""
+        if err:
+            self._log(err)
+            self.stderr_tail = [l for l in err.splitlines() if l.strip()][-20:]
+        self.popen = None
+        if code != 0 and not self.lbl_status.text().startswith(("Error", "Cancel", "Se canceló")):
+            detail = self.stderr_tail[-1] if self.stderr_tail else f"código {code}"
+            self._status(f"Error: {detail}  (detalle en {self.log_path})")
+        self._set_busy(False)
+
+    def _close_files(self):
+        for fh in (getattr(self, "out_fh", None), getattr(self, "err_fh", None)):
+            try:
+                if fh:
+                    fh.close()
+            except OSError:
+                pass
+
+    def _cancel(self, reason: str = "Cancelado."):
+        """Mata el proceso sin esperar (nada que pueda bloquear 3ds Max)."""
+        self.ticker.stop()
+        popen, self.popen = self.popen, None
+        if popen is not None and popen.poll() is None:
+            try:
+                popen.kill()
+            except OSError:
+                pass
+        self._close_files()
+        self._log(f"--- {reason}")
+        self._set_busy(False)
+        self._status(reason)
+
+    def _log(self, text: str):
+        try:
+            with open(self.log_path, "a", encoding="utf-8") as fh:
+                fh.write(text.rstrip("\n") + "\n")
+        except OSError:
+            pass
 
     def _handle_event(self, ev: dict):
         kind = ev.get("event")
@@ -481,20 +525,9 @@ class ReaPanel(QtWidgets.QWidget):
             else:
                 self._status(ev.get("msg", "Listo."))
 
-    def _on_finished(self, *_):
-        self.ticker.stop()
-        if self.proc is None:
-            return
-        self._on_output()
-        self._on_stderr()
-        if self.proc and self.proc.exitCode() != 0 and not self.lbl_status.text().startswith(("Error", "Cancel", "Se canceló")):
-            detail = self.stderr_tail[-1] if self.stderr_tail else f"código {self.proc.exitCode()}"
-            self._status(f"Error: {detail}  (detalle en {self.log_path})")
-        self._set_busy(False)
-
     def closeEvent(self, event):  # noqa: N802
         # Al cerrar el panel con algo en marcha, se cancela sin bloquear 3ds Max.
-        if self.proc is not None and self.proc.state() != QtCore.QProcess.NotRunning:
+        if self._busy_now():
             self._cancel("Cancelado al cerrar el panel.")
         super().closeEvent(event)
 
@@ -525,25 +558,26 @@ class ReaPanel(QtWidgets.QWidget):
                 "Instálala una vez con 'git clone' para poder actualizar desde aquí."
             )
             return
-        if self.proc and self.proc.state() != QtCore.QProcess.NotRunning:
+        if self._busy_now():
             self._status("Espera a que termine la operación actual.")
             return
-        self.git = QtCore.QProcess(self)
-        self.git.setWorkingDirectory(str(REPO_ROOT))
-        self.git.setProcessChannelMode(QtCore.QProcess.MergedChannels)
-        self.git.finished.connect(self._on_update_finished)
-        self.btn_update_plugin.setEnabled(False)
         self._status("Buscando actualizaciones...")
-        self.git.start("git", ["pull", "--ff-only"])
-        if not self.git.waitForStarted(5000):
-            self.btn_update_plugin.setEnabled(True)
+        QtWidgets.QApplication.processEvents()
+        kwargs = {"creationflags": CREATE_NO_WINDOW} if os.name == "nt" else {}
+        try:
+            res = subprocess.run(
+                ["git", "pull", "--ff-only"], cwd=str(REPO_ROOT), capture_output=True,
+                stdin=subprocess.DEVNULL, timeout=90, **kwargs,
+            )
+        except FileNotFoundError:
             self._status("No se encontró Git. Instala 'Git for Windows' (git-scm.com) y vuelve a intentar.")
-
-    def _on_update_finished(self, *_):
-        self.btn_update_plugin.setEnabled(True)
-        out = bytes(self.git.readAll()).decode("utf-8", "replace").strip()
-        if self.git.exitCode() != 0:
-            last = out.splitlines()[-1] if out else f"código {self.git.exitCode()}"
+            return
+        except subprocess.TimeoutExpired:
+            self._status("GitHub no respondió. Prueba de nuevo o actualiza desde la consola con 'git pull'.")
+            return
+        out = (res.stdout + res.stderr).decode("utf-8", "replace").strip()
+        if res.returncode != 0:
+            last = out.splitlines()[-1] if out else f"código {res.returncode}"
             self._status(f"No se pudo actualizar: {last}")
             return
         if "Already up to date" in out or "Ya está actualizado" in out:
