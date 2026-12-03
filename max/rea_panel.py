@@ -389,6 +389,9 @@ class ReaPanel(QtWidgets.QWidget):
             self._status(f"No se pudo iniciar Python ('{python}'). Revisa 'python_exe' en ~/.rea/settings.json.")
 
     def _tick(self):
+        if self.proc is None:
+            self.ticker.stop()
+            return
         secs = self.started_at.elapsed() // 1000
         if not self.got_event and secs > NO_RESPONSE_SECONDS:
             self.cfg["python_exe"] = ""
@@ -405,10 +408,23 @@ class ReaPanel(QtWidgets.QWidget):
         self.lbl_status.setText(f"{self.last_msg}  ({secs} s)")
 
     def _cancel(self, reason: str = "Cancelado."):
-        if self.proc and self.proc.state() != QtCore.QProcess.NotRunning:
-            self.proc.kill()
-            self.proc.waitForFinished(3000)
+        """Mata el proceso sin esperar ni disparar más funciones del panel.
+
+        Antes se esperaba bloqueado a que muriera (waitForFinished) y eso reentraba en el
+        panel dentro de 3ds Max, lo que podía cerrar el programa.
+        """
         self.ticker.stop()
+        proc, self.proc = self.proc, None
+        if proc is not None:
+            for signal in (proc.readyReadStandardOutput, proc.readyReadStandardError, proc.finished):
+                try:
+                    signal.disconnect()
+                except (RuntimeError, TypeError):
+                    pass
+            if proc.state() != QtCore.QProcess.NotRunning:
+                proc.kill()
+            # Se borra cuando Qt termine de procesarlo, no ahora mismo.
+            proc.finished.connect(proc.deleteLater)
         self._set_busy(False)
         self._status(reason)
 
@@ -467,12 +483,20 @@ class ReaPanel(QtWidgets.QWidget):
 
     def _on_finished(self, *_):
         self.ticker.stop()
+        if self.proc is None:
+            return
         self._on_output()
         self._on_stderr()
         if self.proc and self.proc.exitCode() != 0 and not self.lbl_status.text().startswith(("Error", "Cancel", "Se canceló")):
             detail = self.stderr_tail[-1] if self.stderr_tail else f"código {self.proc.exitCode()}"
             self._status(f"Error: {detail}  (detalle en {self.log_path})")
         self._set_busy(False)
+
+    def closeEvent(self, event):  # noqa: N802
+        # Al cerrar el panel con algo en marcha, se cancela sin bloquear 3ds Max.
+        if self.proc is not None and self.proc.state() != QtCore.QProcess.NotRunning:
+            self._cancel("Cancelado al cerrar el panel.")
+        super().closeEvent(event)
 
     # -- utilidades
     def _set_busy(self, busy: bool):
