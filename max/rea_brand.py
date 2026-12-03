@@ -31,13 +31,25 @@ _families: dict[str, str] = {}
 
 
 def load_fonts() -> None:
-    """Registra Syne e Inter incluidas en el plugin (no hace falta instalarlas en Windows)."""
+    """Registra Syne e Inter UNA sola vez por sesión de 3ds Max.
+
+    El módulo se recarga cada vez que se abre el panel, así que el registro se guarda en
+    'builtins' (que sobrevive a la recarga). Registrar fuentes repetidas veces acumula
+    copias en la aplicación y vuelve más pesado el texto de toda la interfaz de Max.
+    """
+    import builtins
+
     if _families:
+        return
+    cached = getattr(builtins, "_scene_fonts", None)
+    if cached:
+        _families.update(cached)
         return
     for key, file in (("syne", "Syne-ExtraBold.ttf"), ("inter", "Inter.ttf")):
         fid = QtGui.QFontDatabase.addApplicationFont(str(FONTS_DIR / file))
         fams = QtGui.QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
         _families[key] = fams[0] if fams else "Segoe UI"
+    builtins._scene_fonts = dict(_families)
 
 
 def inter(size: float, weight=None, spacing: float = 0.0, caps: bool = False) -> QtGui.QFont:
