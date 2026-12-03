@@ -411,11 +411,31 @@
               </div>
               ${L.BackupBox && html`<${L.BackupBox} />`}` : html`
               <div class="fld"><span class="lbl">Servidor</span><p class="mono">${s.serverUrl.replace(/^https?:\/\//, "")}</p></div>
+              <${RemoteBox} />
               ${L.BackupSummary && html`<${L.BackupSummary} />`}`}
             <div class="inline">${!hosting && html`<button type="button" class="btn sm" onClick=${() => { L.closeSheet(); L.auth.changeServer(); }}>Cambiar de servidor</button>`}<button type="button" class="btn sm" onClick=${L.auth.logout}>Cerrar sesión</button></div>
             ${L.desk && L.desk.checkUpdates ? html`<${UpdateBox} version=${version} />` : version && html`<p class="meta-line">LAP Cerebro ${version}</p>`}
           </div>`}
       <//>`;
+  }
+
+  // Dirección de fuera de la oficina: todos la ven; Dirección la cambia para todo el estudio.
+  function RemoteBox() {
+    L.useStore();
+    const cur = L.auth.remoteAddress().replace(/^https?:\/\//, "");
+    const [v, setV] = useState(cur);
+    const [edit, setEdit] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const dir = L.q.isDirector();
+    if (!dir && !cur) return null;
+    return html`<div class="fld"><span class="lbl">Desde fuera de la oficina</span>
+      ${edit ? html`<div class="inline wrap"><input class="mono" aria-label="Dirección desde fuera de la oficina" value=${v} onInput=${(e) => setV(e.target.value)} placeholder="100.x.x.x:8090" />
+          <button type="button" class="btn sm primary" disabled=${busy} onClick=${async () => { setBusy(true); const ok = await L.auth.saveRemote(v); setBusy(false); if (ok) setEdit(false); }}>Guardar</button>
+          <button type="button" class="btn sm ghost" onClick=${() => { setV(cur); setEdit(false); }}>Cancelar</button></div>
+        <span class="hint">La dirección de Tailscale del servidor. Se guarda para todo el estudio: cada PC la aprende sola y la usa cuando la de la oficina no responde.</span>`
+        : html`<p>${cur ? html`<span class="mono">${cur}</span> <span class="muted">· la app la usa sola cuando no está en la red de la oficina</span>` : html`<span class="muted">Sin configurar.</span>`}
+          ${dir && html` <button type="button" class="btn sm ghost" onClick=${() => setEdit(true)}>${cur ? "Cambiar" : "Configurar"}</button>`}</p>`}
+    </div>`;
   }
 
   // Actualizaciones: versión instalada, botón para buscar y lo que está pasando (buscando, descargando, error).

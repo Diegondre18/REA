@@ -110,9 +110,9 @@
     if (/^http:\/\/[^/:]+$/i.test(v)) v += ":8090";
     return v;
   };
-  async function ping(url) {
+  async function ping(url, ms) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const timer = setTimeout(() => ctrl.abort(), ms || 5000);
     try { return (await fetch(url + "/api/health", { signal: ctrl.signal })).ok; } catch (e) { return false; } finally { clearTimeout(timer); }
   }
 
@@ -159,8 +159,47 @@
     TOOL_COLS.forEach((c, i) => { state[COLS[c]] = tools[i]; });
     Object.assign(state, { users, proyectos, tareas, eventos, planes, planItems, vistos, reportes, notifs, actividad: act.items, mode: "live" });
     state.me = users.find((u) => u.id === pb.authStore.record.id) || pb.authStore.record;
+    syncRemote();
     emit();
   }
+
+  /* ---------- dos direcciones: la de la oficina y la de fuera (Tailscale) ----------
+     La app recuerda la última que funcionó (url) y la otra (alt). Dirección guarda la de fuera
+     en los ajustes del estudio y cada PC la aprende solo al conectarse. */
+  const remoteSetting = () => { const r = state.ajustes.find((a) => a.clave === "red"); return r && r.valor && r.valor.remota ? normalizeUrl(r.valor.remota) : ""; };
+  function syncRemote() {
+    const remote = remoteSetting();
+    if (!remote) return;
+    const cfg = config.load();
+    if (cfg.host || cfg.url === remote || cfg.alt === remote) return;
+    config.save({ ...cfg, alt: remote });
+  }
+  // La otra dirección conocida, distinta de la que se está usando.
+  const otherAddress = (cur) => { const cfg = config.load(); return [cfg.alt, cfg.url, remoteSetting()].find((u) => u && u !== cur) || ""; };
+  // Se cambia a la otra dirección sin cerrar la sesión.
+  let switching = false;
+  async function switchTo(url) {
+    if (switching) return false;
+    switching = true;
+    try {
+      const old = pb, prev = state.serverUrl;
+      if (old) { old.realtime.onDisconnect = null; old.realtime.unsubscribe().catch(() => {}); }
+      const r = await connectTo(url);
+      if (r !== "ok") { if (old) { pb = old; state.serverUrl = prev; } return false; }
+      const cfg = config.load();
+      config.save({ ...cfg, url, alt: prev && prev !== url ? prev : cfg.alt });
+      toast(url === remoteSetting() ? "Conectado por la dirección de fuera de la oficina" : "Conectado por la red de la oficina");
+      return true;
+    } finally { switching = false; }
+  }
+  // Sin conexión: si la dirección actual no responde y la otra sí, se pasa a la otra.
+  async function failover() {
+    if (switching || !pb || !state.me || state.mode !== "offline" || (config.load().host)) return;
+    if (await ping(state.serverUrl, 3000)) { loadAll().catch(() => {}); return; }
+    const other = otherAddress(state.serverUrl);
+    if (other && (await ping(other, 3000))) await switchTo(other);
+  }
+  setInterval(failover, 20000);
 
   let beatTimer = 0;
   async function startLive() {
@@ -182,16 +221,17 @@
         } else upsert(k, ev.record);
         if (k === "users" && ev.record.id === state.me.id) state.me = ev.record;
         if (k === "mensajes" && ev.action === "create" && L.onMensaje) L.onMensaje(ev.record);
+        if (k === "ajustes") syncRemote();
         emit();
       }).catch(() => {});
     }
     let first = true;
     pb.realtime.subscribe("PB_CONNECT", () => { if (first) { first = false; return; } loadAll().catch(() => {}); });
-    pb.realtime.onDisconnect = () => { set({ mode: "offline" }); };
+    pb.realtime.onDisconnect = () => { set({ mode: "offline" }); setTimeout(failover, 4000); };
     clearInterval(beatTimer);
     const beat = () => pb.collection("users").update(state.me.id, { lastSeen: new Date().toISOString() })
       .then(() => { if (state.mode === "offline") loadAll().catch(() => {}); })
-      .catch((e) => { if (e && e.status === 0) set({ mode: "offline" }); });
+      .catch((e) => { if (e && e.status === 0) { set({ mode: "offline" }); failover(); } });
     // Al abrir la app, cada quien llega a su puesto en la oficina.
     // Si la app estuvo cerrada más de 3 horas, el estado de ayer (almuerzo, reunión, fuera) no sigue.
     const stale = !state.me.lastSeen || Date.now() - Date.parse(String(state.me.lastSeen).replace(" ", "T")) > 3 * 3600e3;
@@ -323,12 +363,17 @@
       config.save({ url, host: true });
     }
     if (!url) { set({ mode: "gate", gate: { mode: "server", auto: true } }); return; }
+    // Con dos direcciones guardadas, se prueban las dos a la vez y se usa la que responda (primero la última que sirvió).
+    if (!cfg.host && cfg.alt && cfg.alt !== url) {
+      const [a, b] = await Promise.all([ping(url, 3000), ping(cfg.alt, 3000)]);
+      if (!a && b) { config.save({ ...cfg, url: cfg.alt, alt: url }); url = cfg.alt; }
+    }
     let r = await connectTo(url);
     // Si el servidor cambió de dirección en la red, se busca solo.
     if (r === "offline" && !(hs && hs.hosting) && desk && desk.discover) {
       const found = await desk.discover().catch(() => []);
       const other = found.find((f) => f.url !== url);
-      if (other) { config.save({ url: other.url }); r = await connectTo(other.url); }
+      if (other) { config.save({ url: other.url, alt: config.load().alt || url }); r = await connectTo(other.url); }
     }
     if (r === "ok") return;
     if (r === "login") { set({ mode: "gate", gate: { mode: "login" } }); return; }
@@ -356,10 +401,19 @@
       const r = await desk.hostMaestro(email, password, name);
       return r.ok ? "" : r.message || "No se pudo crear el perfil maestro.";
     },
-    async connect(rawUrl) {
+    async connect(rawUrl, rawAlt) {
       const url = normalizeUrl(rawUrl);
-      if (!(await ping(url))) return `No encuentro el servidor en ${url}. Revisa la dirección y que el PC o NAS del servidor esté encendido.`;
-      config.save({ url });
+      const alt = rawAlt === undefined ? config.load().alt || "" : normalizeUrl(rawAlt);
+      if (!(await ping(url))) {
+        // Si la principal no responde pero la otra sí (por ejemplo, desde la casa), se entra por la otra.
+        if (!alt || alt === url || !(await ping(alt, 3000))) return `No encuentro el servidor en ${url}. Revisa la dirección y que el PC o NAS del servidor esté encendido.`;
+        config.save({ url: alt, alt: url });
+        state.serverUrl = alt;
+        pb = makeClient(alt);
+        set({ mode: "gate", gate: { mode: "login" } });
+        return "";
+      }
+      config.save({ url, alt: alt !== url ? alt : "" });
       state.serverUrl = url;
       pb = makeClient(url);
       set({ mode: "gate", gate: { mode: "login" } });
@@ -395,6 +449,21 @@
     logout() {
       if (pb) { pb.realtime.unsubscribe().catch(() => {}); pb.authStore.clear(); }
       location.reload();
+    },
+    // Dirección de fuera de la oficina (Tailscale). Dirección la guarda para todo el estudio.
+    remoteAddress: () => remoteSetting() || config.load().alt || "",
+    async saveRemote(raw) {
+      const remota = raw.trim() ? normalizeUrl(raw).replace(/^http:\/\//, "") : "";
+      if (remota && !(await ping(normalizeUrl(remota), 4000))) toast("Ojo: desde aquí esa dirección no responde. Se guarda igual.");
+      const rec = state.ajustes.find((a) => a.clave === "red");
+      try {
+        const saved = rec ? await pb.collection("ajustes").update(rec.id, { valor: { remota } }) : await pb.collection("ajustes").create({ clave: "red", valor: { remota } });
+        upsert("ajustes", saved);
+        syncRemote();
+        emit();
+        toast(remota ? "Dirección de fuera guardada para todo el estudio" : "Dirección de fuera borrada");
+        return true;
+      } catch (e) { fail(e); return false; }
     },
     changeServer() { set({ mode: "gate", gate: { mode: "server", back: !!state.me } }); },
     gate(mode, extra) { set({ mode: "gate", gate: { mode, ...(extra || {}) } }); },

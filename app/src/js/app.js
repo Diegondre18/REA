@@ -9,7 +9,7 @@
   function Gate() {
     const s = L.useStore();
     const g = s.gate || { mode: "server" };
-    const [f, setF] = useState({ url: s.serverUrl || "", name: "", email: "", password: "", team: "", mname: "Soporte LAP" });
+    const [f, setF] = useState({ url: s.serverUrl || "", alt: auth.remoteAddress().replace(/^https?:\/\//, ""), name: "", email: "", password: "", team: "", mname: "Soporte LAP" });
     const [err, setErr] = useState(g.error || "");
     const [busy, setBusy] = useState(false);
     const [found, setFound] = useState(null); // null = buscando
@@ -30,7 +30,7 @@
     const run = async (fn) => { setBusy(true); setErr(""); const r = await fn(); setBusy(false); if (r) setErr(r); };
     const submit = (e) => {
       e.preventDefault();
-      if (g.mode === "server") run(() => auth.connect(f.url));
+      if (g.mode === "server") run(() => auth.connect(f.url, f.alt));
       else if (g.mode === "login") run(() => auth.login(f.email.trim(), f.password));
       else if (g.mode === "register") run(async () => (!f.name.trim() ? "Escribe tu nombre." : !f.team ? "Elige el equipo al que perteneces." : auth.register(f.name.trim(), f.email.trim(), f.password, f.team)));
       else if (g.mode === "maestro") run(async () => {
@@ -48,7 +48,7 @@
           <h1><span class="sl">//</span>Conectar</h1>
           ${L.desk && html`
             <p>${found === null ? "Buscando el servidor del estudio en la red…" : found.length ? "Encontramos el servidor del estudio:" : "No encontramos el servidor del estudio en esta red."}</p>
-            ${found && found.length > 0 && html`<div class="found">${found.map((x) => html`<button type="button" key=${x.url} class="btn block" disabled=${busy} onClick=${() => run(() => auth.connect(x.url))}><${Icon} name="check" /> Conectar a ${x.name} <span class="mono muted">${x.url.replace(/^https?:\/\//, "")}</span></button>`)}</div>`}
+            ${found && found.length > 0 && html`<div class="found">${found.map((x) => html`<button type="button" key=${x.url} class="btn block" disabled=${busy} onClick=${() => run(() => auth.connect(x.url, f.alt))}><${Icon} name="check" /> Conectar a ${x.name} <span class="mono muted">${x.url.replace(/^https?:\/\//, "")}</span></button>`)}</div>`}
             ${found && !found.length && html`
               <div class="host-offer">
                 <p><b>¿Este es el PC del servidor?</b> Elige el PC del estudio que siempre está prendido. La app arranca el servidor sola cada vez que ese PC prende, y los demás lo encuentran sin escribir nada.</p>
@@ -58,6 +58,8 @@
               <div class="alt"><button type="button" onClick=${search}>Buscar de nuevo</button><button type="button" onClick=${() => setManual(!manual)}>${manual ? "Ocultar dirección" : "Escribir la dirección a mano"}</button></div>`}`}
           ${manual && html`
             <div class="fld"><label for="g-url">Dirección del servidor</label><input id="g-url" class="mono" value=${f.url} onInput=${set("url")} placeholder="192.168.1.20:8090" autocomplete="off" /></div>
+            <div class="fld"><label for="g-alt">Dirección desde fuera de la oficina <span class="muted">(opcional)</span></label><input id="g-alt" class="mono" value=${f.alt} onInput=${set("alt")} placeholder="100.x.x.x:8090" autocomplete="off" />
+              <span class="hint">La de Tailscale. La app usa la que responda: en la oficina la de la red, en la casa la de fuera, y cambia sola si una se cae.</span></div>
             <button class="btn primary block" type="submit" disabled=${busy || !f.url.trim()}>Conectar</button>`}
           ${g.back && html`<div class="alt"><button type="button" onClick=${auth.closeGate}>Cancelar</button></div>`}`}
         ${g.mode === "login" && html`

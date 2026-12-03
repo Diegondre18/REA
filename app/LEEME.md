@@ -396,3 +396,11 @@ Siguen siendo reglas fijas, sin inteligencia artificial ni consumo de ningún se
 ## Agentes que caminan por la oficina (2.41)
 
 El laboratorio (y la oficina de Dirección encima) es más ancho: las consolas van en cuatro columnas con pasillos entre filas. Cada robot trabaja en su consola y cada tanto sale a «revisar» algo: el puesto de alguien a quien le encontró un pendiente (lo que ves depende de lo que te toca a ti), o el lugar de su oficio: Obra y Cierre a la maqueta, Agenda, Plan y Cliente a la sala de juntas, Trámites y Archivo a la biblioteca, Calendario a la TV, Ritmo a la cafetería, Cuentas y Gestión a las filas de Administración y Gestión. Allí se queda unos segundos (tres puntos sobre la cabeza) y vuelve. Nunca sale más de un tercio a la vez. Es solo animación: no cambia ningún dato, y clic en un robot (donde esté) abre lo que encontró.
+
+## Dos direcciones: oficina y fuera (2.42)
+
+La app recuerda dos direcciones del servidor: la de la red de la oficina y la de fuera (la de Tailscale, por ejemplo `100.81.128.5:8090`). Al abrir prueba las dos a la vez y entra por la que responda, empezando por la última que sirvió. Si se pierde la conexión, a los pocos segundos revisa si la otra responde y se pasa sola, sin cerrar la sesión; un aviso dice por cuál quedó conectada.
+
+- **Dirección** la guarda una sola vez en **Tu perfil → Desde fuera de la oficina → Configurar**. Queda en los ajustes del estudio y cada PC la aprende sola la próxima vez que se conecta en la oficina.
+- En un PC nuevo (por ejemplo el de la casa), en **Conectar → Escribir la dirección a mano** hay un segundo campo opcional para la dirección de fuera.
+- Para entrar desde fuera, Tailscale tiene que estar abierto y conectado en ese PC.

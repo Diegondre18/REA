@@ -1,2 +1,2 @@
-- Laboratorio de agentes más amplio: consolas en cuatro columnas con pasillos
-- Los agentes ahora caminan por la oficina: visitan el puesto de quien tiene algo pendiente o el lugar de su oficio y vuelven a su consola
+- Dos direcciones del servidor: la de la oficina y la de fuera (Tailscale). La app usa la que responda y cambia sola si una se cae
+- Dirección guarda la dirección de fuera una vez en Tu perfil y todos los PC la aprenden solos
