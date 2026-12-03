@@ -98,7 +98,7 @@ class _CallbackServer:
                 outer.result = params
                 ok = "code" in params
                 body = (
-                    "<h2>REA conectado a Higgsfield.</h2><p>Ya puedes cerrar esta ventana y volver a 3ds Max.</p>"
+                    "<h2>REALIZE conectado a Higgsfield.</h2><p>Ya puedes cerrar esta ventana y volver a 3ds Max.</p>"
                     if ok
                     else f"<h2>No se pudo iniciar sesión</h2><p>{params.get('error', 'sin código')}</p>"
                 )
@@ -158,7 +158,7 @@ def build_auth_provider(
             cb.stop()
 
     metadata = OAuthClientMetadata(
-        client_name="REA for 3ds Max",
+        client_name="REALIZE for 3ds Max",
         redirect_uris=[REDIRECT_URI],
         grant_types=["authorization_code", "refresh_token"],
         response_types=["code"],

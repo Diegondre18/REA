@@ -1,4 +1,4 @@
-"""Panel REA dentro de 3ds Max.
+"""Panel REALIZE (scene) dentro de 3ds Max.
 
 Ejecutar en 3ds Max: Scripting > Run Script... > rea_panel.py
 (o usar install_rea.ms para crear un botón de barra de herramientas).
@@ -468,7 +468,7 @@ class ReaPanel(QtWidgets.QWidget):
             "model": self.cmb_model.currentText().strip(),
             "resolution": res,
             "output_dir": self.txt_out.text().strip(),
-            "base_name": self.txt_name.text().strip() or "rea",
+            "base_name": self.txt_name.text().strip() or "realize",
         })
         save_settings(self.cfg)
         self._run_worker([
@@ -744,7 +744,7 @@ def _reopen_panel(current=None):
     except Exception as exc:  # si falla, avisar en vez de quedarse quieto
         if current is not None:
             try:
-                current._status(f"Actualizado, pero no se pudo reabrir solo ({exc}). Ciérralo y ábrelo con el botón REA.")
+                current._status(f"Actualizado, pero no se pudo reabrir solo ({exc}). Ciérralo y ábrelo con el botón REALIZE.")
             except RuntimeError:
                 pass
 

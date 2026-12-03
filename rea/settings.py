@@ -16,8 +16,8 @@ DEFAULTS: dict[str, Any] = {
     "resolution": "2k",
     # False = pagar con créditos del plan. Nunca se usa la prueba "unlimited" sin pedirlo.
     "use_unlim": False,
-    "output_dir": str(Path.home() / "REA_renders"),
-    "base_name": "rea",
+    "output_dir": str(Path.home() / "REALIZE_renders"),
+    "base_name": "realize",
     # Instrucciones fijas que se anteponen a cada preset para no deformar la escena.
     "base_prompt": (
         "Turn this 3D render into a real architectural photograph. Keep the exact same "

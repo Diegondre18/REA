@@ -196,7 +196,7 @@ class HiggsfieldClient:
     async def submit(self, params: dict[str, Any]) -> str:
         self.status("Enviando a generar...")
         payload = await self.call("generate_image_batch", {
-            "context": "3ds Max render to photoreal image (REA plugin).",
+            "context": "3ds Max render to photoreal image (REALIZE plugin).",
             "requests": [{"index": 0, "params": params}],
         })
         if isinstance(payload, dict) and payload.get("unlim_choice"):

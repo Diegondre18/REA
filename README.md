@@ -1,4 +1,6 @@
-# REA · Render a Foto con Higgsfield
+# REALIZE · Render → Photo
+
+Plugin de **scene** para 3ds Max. Elaborado por **Diego Alejandro Herrera** · @scene.arch · scenearch.com
 
 Plugin para **3ds Max** que toma tu render (o el viewport), le aplica un **preset de prompt** y genera
 una **imagen fotorrealista** con el modelo de Higgsfield que elijas, usando los **créditos de tu plan**.

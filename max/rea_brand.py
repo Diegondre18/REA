@@ -10,8 +10,8 @@ except ImportError:  # pragma: no cover
     from PySide2 import QtGui
 
 # --- Nombre y créditos (cambiar aquí) --------------------------------------------------
-PLUGIN_NAME = "REA"
-TAGLINE = "RENDER  →  FOTOGRAFÍA"
+PLUGIN_NAME = "REALIZE"
+TAGLINE = "RENDER  →  PHOTO"
 AUTHOR = "Elaborada por Diego Alejandro Herrera"
 STUDIO_LINE = "@scene.arch  ·  scenearch.com"
 VERSION = "0.2"
