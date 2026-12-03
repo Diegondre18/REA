@@ -34,7 +34,7 @@ def load_fonts() -> None:
     """Registra Syne e Inter incluidas en el plugin (no hace falta instalarlas en Windows)."""
     if _families:
         return
-    for key, file in (("syne", "Syne.ttf"), ("inter", "Inter.ttf")):
+    for key, file in (("syne", "Syne-ExtraBold.ttf"), ("inter", "Inter.ttf")):
         fid = QtGui.QFontDatabase.addApplicationFont(str(FONTS_DIR / file))
         fams = QtGui.QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
         _families[key] = fams[0] if fams else "Segoe UI"
@@ -54,13 +54,17 @@ def inter(size: float, weight=None, spacing: float = 0.0, caps: bool = False) ->
 
 
 def wordmark(size: float) -> QtGui.QFont:
-    """'scene' en Syne ExtraBold itálica (Syne no trae itálica: Qt la inclina)."""
+    """Tipografía del logo: Syne ExtraBold (instancia fija, para que salga ancha como el logo) en itálica."""
     load_fonts()
     f = QtGui.QFont(_families["syne"])
     f.setPointSizeF(size)
-    f.setWeight(QtGui.QFont.ExtraBold)
     f.setItalic(True)
     return f
+
+
+def wordmark_html() -> str:
+    """Logo scene sobre fondo oscuro: la 's' naranja y 'cene' en blanco cálido."""
+    return f'<span style="color:{ORANGE};">s</span><span style="color:{WHITE};">cene</span>'
 
 
 def stylesheet() -> str:
