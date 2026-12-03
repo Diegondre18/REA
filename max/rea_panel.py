@@ -15,7 +15,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+PANEL_FILE = Path(__file__).resolve()  # se guarda ya: en 3ds Max '__file__' es compartido y puede cambiar
+REPO_ROOT = PANEL_FILE.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
@@ -635,14 +636,21 @@ class ReaPanel(QtWidgets.QWidget):
             self._status("Ya tienes la última versión.")
             return
         self._status("Actualizado. Reabriendo el panel...")
-        QtCore.QTimer.singleShot(300, _reopen_panel)
+        QtCore.QTimer.singleShot(300, lambda: _reopen_panel(self))
 
 
-def _reopen_panel():
+def _reopen_panel(current=None):
     """Vuelve a ejecutar este archivo: carga el código nuevo y reemplaza el panel abierto."""
     import runpy
 
-    runpy.run_path(str(Path(__file__).resolve()), run_name="__main__")
+    try:
+        runpy.run_path(str(PANEL_FILE), run_name="__main__")
+    except Exception as exc:  # si falla, avisar en vez de quedarse quieto
+        if current is not None:
+            try:
+                current._status(f"Actualizado, pero no se pudo reabrir solo ({exc}). Ciérralo y ábrelo con el botón REA.")
+            except RuntimeError:
+                pass
 
 
 def _short(balance) -> str:
