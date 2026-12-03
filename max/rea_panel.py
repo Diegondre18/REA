@@ -33,11 +33,13 @@ except ImportError:  # fuera de 3ds Max (para probar la interfaz)
     rt = None
 
 from rea.presets import PresetStore
+from rea.pyfind import find_python
 from rea.settings import load_settings, rea_home, save_settings
 
 SOURCES = ["Último render (Frame Buffer)", "Viewport activo", "Archivo de imagen..."]
 RESOLUTIONS = ["1k", "2k", "4k"]
 WORKER_TIMEOUT_SECONDS = 20 * 60
+NO_RESPONSE_SECONDS = 45  # si Python no dice nada en este tiempo, algo está mal
 FALLBACK_MODELS = ["nano_banana_pro", "nano_banana_2", "seedream_v4_5", "seedream_5_5", "flux_2", "gpt_image_2_6"]
 
 
@@ -332,12 +334,30 @@ class ReaPanel(QtWidgets.QWidget):
         ])
 
     # -- proceso worker
-    def _python(self) -> str:
-        return self.cfg.get("python_exe") or ("python" if os.name == "nt" else "python3")
+    def _python(self) -> str | None:
+        """Python del sistema con las dependencias. Se detecta una vez y se guarda en settings."""
+        if getattr(self, "_python_ok", None):
+            return self._python_ok
+        self._status("Buscando tu instalación de Python...")
+        QtWidgets.QApplication.processEvents()
+        exe = find_python(self.cfg.get("python_exe", ""))
+        if exe:
+            self._python_ok = exe
+            if self.cfg.get("python_exe") != exe:
+                self.cfg["python_exe"] = exe
+                save_settings(self.cfg)
+        return exe
 
     def _run_worker(self, args: list[str]):
         if self.proc and self.proc.state() != QtCore.QProcess.NotRunning:
             self._status("Espera a que termine la operación actual.")
+            return
+        python = self._python()
+        if not python:
+            self._status(
+                "No encontré un Python con las dependencias instaladas. En una consola corre: "
+                "python -m pip install -r requirements.txt  (dentro de la carpeta REA) y vuelve a intentar."
+            )
             return
         self.proc = QtCore.QProcess(self)
         self.proc.setWorkingDirectory(str(REPO_ROOT))
@@ -353,22 +373,32 @@ class ReaPanel(QtWidgets.QWidget):
         self.proc.readyReadStandardError.connect(self._on_stderr)
         self.proc.finished.connect(self._on_finished)
         self.stderr_tail: list[str] = []
+        self.got_event = False
         self.log_path = rea_home() / "worker.log"
-        self._log(f"\n=== {QtCore.QDateTime.currentDateTime().toString('yyyy-MM-dd hh:mm:ss')} :: {self._python()} -m rea.worker {' '.join(args[:1])}")
+        self._log(f"\n=== {QtCore.QDateTime.currentDateTime().toString('yyyy-MM-dd hh:mm:ss')} :: {python} -m rea.worker {' '.join(args[:1])}")
         self._set_busy(True)
         self.started_at = QtCore.QElapsedTimer()
         self.started_at.start()
         self.last_msg = "Trabajando..."
         self._status(self.last_msg)
         self.ticker.start()
-        self.proc.start(self._python(), ["-m", "rea.worker", *args])
+        self.proc.start(python, ["-m", "rea.worker", *args])
         if not self.proc.waitForStarted(5000):
             self.ticker.stop()
             self._set_busy(False)
-            self._status(f"No se pudo iniciar Python ('{self._python()}'). Revisa 'python_exe' en ~/.rea/settings.json.")
+            self._status(f"No se pudo iniciar Python ('{python}'). Revisa 'python_exe' en ~/.rea/settings.json.")
 
     def _tick(self):
         secs = self.started_at.elapsed() // 1000
+        if not self.got_event and secs > NO_RESPONSE_SECONDS:
+            self.cfg["python_exe"] = ""
+            save_settings(self.cfg)
+            self._python_ok = None
+            self._cancel(reason=(
+                f"Python no respondió en {NO_RESPONSE_SECONDS} s. Cierra y vuelve a abrir 3ds Max y prueba otra vez. "
+                f"Si sigue igual, mándame el archivo {self.log_path}"
+            ))
+            return
         if secs > WORKER_TIMEOUT_SECONDS:
             self._cancel(reason=f"Se canceló: no terminó en {WORKER_TIMEOUT_SECONDS // 60} min.")
             return
@@ -403,6 +433,7 @@ class ReaPanel(QtWidgets.QWidget):
             if not line:
                 continue
             self._log(line)
+            self.got_event = True
             try:
                 ev = json.loads(line)
             except ValueError:
