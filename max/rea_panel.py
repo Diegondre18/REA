@@ -78,20 +78,32 @@ def _capture_viewport_preview(dest: Path) -> Path:
         except OSError:
             pass
     frame = int(rt.currentTime.frame)
-    rt.createPreview(
-        filename=str(tmp / "rea_vp.png"), outputAVI=False, percentSize=100,
-        start=frame, end=frame, skip=1, autoPlay=False,
-        dspGeometry=True, dspShapes=False, dspLights=False, dspCameras=False, dspHelpers=False,
-        dspSpaceWarps=False, dspParticles=True, dspBones=False, dspGrid=False,
-        dspSafeFrame=False, dspFrameNums=False, dspBkg=True,
-    )
+    saved_range = rt.animationRange
+    saved_time = rt.sliderTime
+    # Create Preview siempre recorre el rango de animación de la escena: se limita al
+    # fotograma actual mientras dura la captura y luego se devuelve el rango original.
+    try:
+        try:
+            rt.animationRange = rt.interval(frame, frame)
+        except Exception:
+            rt.animationRange = rt.interval(frame, frame + 1)  # por si Max exige al menos 2 fotogramas
+        rt.createPreview(
+            filename=str(tmp / "rea_vp.png"), outputAVI=False, percentSize=100,
+            start=frame, end=frame, skip=1, autoPlay=False,
+            dspGeometry=True, dspShapes=False, dspLights=False, dspCameras=False, dspHelpers=False,
+            dspSpaceWarps=False, dspParticles=True, dspBones=False, dspGrid=False,
+            dspSafeFrame=False, dspFrameNums=False, dspBkg=True,
+        )
+    finally:
+        rt.animationRange = saved_range
+        rt.sliderTime = saved_time
     images = sorted(
         (p for p in tmp.glob("*") if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".bmp", ".tga", ".tif")),
-        key=lambda p: p.stat().st_mtime,
+        key=lambda p: p.name,
     )
     if not images:
         raise RuntimeError("Create Preview no generó imagen.")
-    bmp = rt.openBitMap(str(images[-1]))
+    bmp = rt.openBitMap(str(images[0]))  # el primero es el fotograma actual
     try:
         return _save_bitmap(bmp, dest)
     finally:
