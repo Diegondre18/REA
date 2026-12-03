@@ -20,8 +20,11 @@ REPO_ROOT = PANEL_FILE.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+if str(PANEL_FILE.parent) not in sys.path:
+    sys.path.insert(0, str(PANEL_FILE.parent))
+
 # Al reabrir el panel se vuelve a cargar el código de 'rea' (por si se actualizó) sin reiniciar 3ds Max.
-for _name in [m for m in sys.modules if m == "rea" or m.startswith("rea.")]:
+for _name in [m for m in sys.modules if m in ("rea", "rea_brand") or m.startswith("rea.")]:
     del sys.modules[_name]
 
 try:  # 3ds Max 2025+ usa PySide6; 2023-2024 usan PySide2
@@ -35,6 +38,7 @@ except ImportError:  # fuera de 3ds Max (para probar la interfaz)
     rt = None
 
 from rea.presets import PresetStore
+import rea_brand as brand
 from rea.framing import live_area
 from rea.pyfind import find_python
 from rea.settings import load_settings, rea_home, save_settings
@@ -123,7 +127,7 @@ class CompareView(QtWidgets.QLabel):
         super().__init__(parent)
         self.setMinimumSize(320, 240)
         self.setAlignment(QtCore.Qt.AlignCenter)
-        self.setStyleSheet("background:#1e1e1e; color:#888;")
+        self.setStyleSheet("background:#141414; color:rgba(250,249,246,0.35); border-radius:8px;")
         self.setText("Sin imagen todavía")
         self.source: QtGui.QPixmap | None = None
         self.result: QtGui.QPixmap | None = None
@@ -166,8 +170,8 @@ class CompareView(QtWidgets.QLabel):
 class ReaPanel(QtWidgets.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent, QtCore.Qt.Window)
-        self.setWindowTitle("REA · Render a Foto (Higgsfield)")
-        self.resize(420, 860)
+        self.setWindowTitle(f"{brand.PLUGIN_NAME} · scene")
+        self.resize(430, 940)
         self.cfg = load_settings()
         self.presets = PresetStore()
         self.popen: subprocess.Popen | None = None
@@ -183,52 +187,112 @@ class ReaPanel(QtWidgets.QWidget):
         self._reload_presets()
 
     # -- interfaz
-    def _build_ui(self):
-        lay = QtWidgets.QVBoxLayout(self)
+    def _section(self, parent_layout, title: str):
+        """Título de sección (Inter SemiBold, mayúsculas espaciadas) + tarjeta."""
+        lbl = QtWidgets.QLabel(title)
+        lbl.setFont(brand.inter(7.5, QtGui.QFont.DemiBold, spacing=2.2, caps=True))
+        lbl.setObjectName("Muted")
+        card = QtWidgets.QFrame()
+        card.setObjectName("Card")
+        lay = QtWidgets.QVBoxLayout(card)
+        lay.setContentsMargins(12, 12, 12, 12)
+        lay.setSpacing(8)
+        parent_layout.addWidget(lbl)
+        parent_layout.addWidget(card)
+        return lay
 
-        acc = QtWidgets.QGroupBox("Cuenta Higgsfield")
-        a = QtWidgets.QHBoxLayout(acc)
-        self.btn_login = QtWidgets.QPushButton("Conectar Higgsfield")
+    def _field(self, layout, label: str, widget_or_layout):
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(8)
+        lbl = QtWidgets.QLabel(label)
+        lbl.setObjectName("FieldLabel")
+        lbl.setFont(brand.inter(8.5, QtGui.QFont.Light, spacing=0.6))
+        lbl.setFixedWidth(78)
+        row.addWidget(lbl)
+        if isinstance(widget_or_layout, QtWidgets.QLayout):
+            row.addLayout(widget_or_layout, 1)
+        else:
+            row.addWidget(widget_or_layout, 1)
+        layout.addLayout(row)
+
+    def _build_ui(self):
+        self.setObjectName("Panel")
+        self.setFont(brand.inter(9))  # fuente base que heredan todos los controles
+        self.setStyleSheet(brand.stylesheet())
+        outer = QtWidgets.QVBoxLayout(self)
+        outer.setContentsMargins(16, 14, 16, 10)
+        outer.setSpacing(6)
+
+        # Encabezado: nombre del plugin + wordmark scene
+        head = QtWidgets.QHBoxLayout()
+        titles = QtWidgets.QVBoxLayout()
+        titles.setSpacing(0)
+        name = QtWidgets.QLabel(brand.PLUGIN_NAME)
+        name.setFont(brand.inter(24, QtGui.QFont.Black, spacing=-0.6))
+        tag = QtWidgets.QLabel(brand.TAGLINE)
+        tag.setObjectName("Muted")
+        tag.setFont(brand.inter(7, QtGui.QFont.Light, spacing=2.6))
+        titles.addWidget(name)
+        titles.addWidget(tag)
+        head.addLayout(titles, 1)
+        mark = QtWidgets.QLabel("scene")
+        mark.setFont(brand.wordmark(20))
+        mark.setStyleSheet(f"color: {brand.ORANGE};")
+        mark.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        head.addWidget(mark)
+        outer.addLayout(head)
+        divider = QtWidgets.QFrame()
+        divider.setObjectName("Divider")
+        outer.addWidget(divider)
+        outer.addSpacing(4)
+
+        # Cuenta
+        acc = self._section(outer, "Cuenta Higgsfield")
+        a = QtWidgets.QHBoxLayout()
+        self.btn_login = QtWidgets.QPushButton("Conectar")
         self.btn_balance = QtWidgets.QPushButton("Ver créditos")
         a.addWidget(self.btn_login)
         a.addWidget(self.btn_balance)
-        lay.addWidget(acc)
+        acc.addLayout(a)
 
-        src = QtWidgets.QGroupBox("Fuente")
-        s = QtWidgets.QFormLayout(src)
+        # Fuente
+        src = self._section(outer, "Fuente")
         self.cmb_source = QtWidgets.QComboBox()
         self.cmb_source.addItems(SOURCES)
+        self._field(src, "Tomar de", self.cmb_source)
         self.btn_capture = QtWidgets.QPushButton("Capturar")
-        s.addRow("Tomar de:", self.cmb_source)
-        s.addRow(self.btn_capture)
-        lay.addWidget(src)
+        src.addWidget(self.btn_capture)
 
-        gen = QtWidgets.QGroupBox("Generar")
-        g = QtWidgets.QFormLayout(gen)
+        # Generar
+        g = self._section(outer, "Generar")
         model_row = QtWidgets.QHBoxLayout()
         self.cmb_model = QtWidgets.QComboBox()
         self.cmb_model.setEditable(True)
         self.cmb_model.addItems(FALLBACK_MODELS)
         self.cmb_model.setCurrentText(self.cfg["model"])
         self.btn_models = QtWidgets.QPushButton("↻")
+        self.btn_models.setObjectName("Ghost")
         self.btn_models.setToolTip("Cargar la lista de modelos de Higgsfield")
-        self.btn_models.setFixedWidth(32)
+        self.btn_models.setFixedWidth(34)
         model_row.addWidget(self.cmb_model, 1)
         model_row.addWidget(self.btn_models)
-        g.addRow("Modelo:", model_row)
+        self._field(g, "Modelo", model_row)
 
         self.cmb_preset = QtWidgets.QComboBox()
-        g.addRow("Preset:", self.cmb_preset)
+        self._field(g, "Preset", self.cmb_preset)
         prow = QtWidgets.QHBoxLayout()
         self.btn_new = QtWidgets.QPushButton("Nuevo")
-        self.btn_update = QtWidgets.QPushButton("Actualizar")
+        self.btn_update = QtWidgets.QPushButton("Guardar")
+        self.btn_update.setToolTip("Guardar el texto en el preset elegido")
         self.btn_delete = QtWidgets.QPushButton("Borrar")
         for b in (self.btn_new, self.btn_update, self.btn_delete):
+            b.setObjectName("Ghost")
             prow.addWidget(b)
-        g.addRow(prow)
+        g.addLayout(prow)
         self.txt_prompt = QtWidgets.QPlainTextEdit()
-        self.txt_prompt.setFixedHeight(110)
-        g.addRow("Prompt:", self.txt_prompt)
+        self.txt_prompt.setFixedHeight(96)
+        self.txt_prompt.setPlaceholderText("Describe la luz, la atmósfera y los materiales (en inglés funciona mejor).")
+        g.addWidget(self.txt_prompt)
 
         res_row = QtWidgets.QHBoxLayout()
         self.res_group = QtWidgets.QButtonGroup(self)
@@ -238,51 +302,88 @@ class ReaPanel(QtWidgets.QWidget):
             rb.setChecked(r == self.cfg["resolution"])
             self.res_group.addButton(rb)
             res_row.addWidget(rb)
-        g.addRow("Resolución:", res_row)
+        res_row.addStretch(1)
+        self._field(g, "Resolución", res_row)
 
         out_row = QtWidgets.QHBoxLayout()
         self.txt_out = QtWidgets.QLineEdit(self.cfg["output_dir"])
-        self.btn_out = QtWidgets.QPushButton("...")
-        self.btn_out.setFixedWidth(32)
+        self.btn_out = QtWidgets.QPushButton("…")
+        self.btn_out.setObjectName("Ghost")
+        self.btn_out.setFixedWidth(34)
         out_row.addWidget(self.txt_out, 1)
         out_row.addWidget(self.btn_out)
-        g.addRow("Guardar en:", out_row)
+        self._field(g, "Guardar en", out_row)
         self.txt_name = QtWidgets.QLineEdit(self.cfg["base_name"])
-        g.addRow("Nombre base:", self.txt_name)
+        self._field(g, "Nombre", self.txt_name)
 
-        self.btn_generate = QtWidgets.QPushButton("Generar con IA")
-        self.btn_generate.setMinimumHeight(36)
-        self.btn_generate.setStyleSheet("font-weight:bold;")
+        self.btn_generate = QtWidgets.QPushButton("GENERAR")
+        self.btn_generate.setObjectName("Primary")
+        self.btn_generate.setFont(brand.inter(9.5, QtGui.QFont.Bold, spacing=2.4))
+        self.btn_generate.setCursor(QtCore.Qt.PointingHandCursor)
         self.btn_cancel = QtWidgets.QPushButton("Cancelar")
-        self.btn_cancel.setMinimumHeight(36)
+        self.btn_cancel.setObjectName("Ghost")
         self.btn_cancel.setEnabled(False)
         gen_row = QtWidgets.QHBoxLayout()
         gen_row.addWidget(self.btn_generate, 3)
         gen_row.addWidget(self.btn_cancel, 1)
-        g.addRow(gen_row)
-        lay.addWidget(gen)
+        g.addSpacing(2)
+        g.addLayout(gen_row)
 
+        # Resultado
+        res_lbl = QtWidgets.QLabel("Resultado")
+        res_lbl.setObjectName("Muted")
+        res_lbl.setFont(brand.inter(7.5, QtGui.QFont.DemiBold, spacing=2.2, caps=True))
+        outer.addWidget(res_lbl)
         self.view = CompareView()
-        lay.addWidget(self.view, 1)
+        outer.addWidget(self.view, 1)
         mix_row = QtWidgets.QHBoxLayout()
-        mix_row.addWidget(QtWidgets.QLabel("Render"))
-        self.sld_mix = QtWidgets.QSlider(QtCore.Qt.Horizontal)
-        self.sld_mix.setRange(0, 100)
-        self.sld_mix.setValue(100)
-        mix_row.addWidget(self.sld_mix, 1)
-        mix_row.addWidget(QtWidgets.QLabel("IA"))
-        lay.addLayout(mix_row)
+        for text in ("RENDER", None, "IA"):
+            if text is None:
+                self.sld_mix = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+                self.sld_mix.setRange(0, 100)
+                self.sld_mix.setValue(100)
+                mix_row.addWidget(self.sld_mix, 1)
+            else:
+                lbl = QtWidgets.QLabel(text)
+                lbl.setObjectName("Muted")
+                lbl.setFont(brand.inter(7, QtGui.QFont.DemiBold, spacing=1.8))
+                mix_row.addWidget(lbl)
+        outer.addLayout(mix_row)
         bottom = QtWidgets.QHBoxLayout()
-        self.btn_open = QtWidgets.QPushButton("Abrir carpeta de resultados")
+        self.btn_open = QtWidgets.QPushButton("Abrir carpeta")
         self.btn_update_plugin = QtWidgets.QPushButton("Actualizar plugin")
-        self.btn_update_plugin.setToolTip("Descarga la última versión desde GitHub y reabre el panel")
-        bottom.addWidget(self.btn_open, 1)
-        bottom.addWidget(self.btn_update_plugin)
-        lay.addLayout(bottom)
+        self.btn_update_plugin.setToolTip("Descarga la última versión y reabre el panel")
+        for b in (self.btn_open, self.btn_update_plugin):
+            b.setObjectName("Ghost")
+            bottom.addWidget(b, 1)
+        outer.addLayout(bottom)
 
         self.lbl_status = QtWidgets.QLabel("Listo.")
+        self.lbl_status.setObjectName("Status")
         self.lbl_status.setWordWrap(True)
-        lay.addWidget(self.lbl_status)
+        self.lbl_status.setFont(brand.inter(8.5))
+        outer.addWidget(self.lbl_status)
+
+        # Pie: firma del autor y marca
+        divider2 = QtWidgets.QFrame()
+        divider2.setObjectName("Divider")
+        outer.addWidget(divider2)
+        foot = QtWidgets.QHBoxLayout()
+        credits = QtWidgets.QVBoxLayout()
+        credits.setSpacing(0)
+        author = QtWidgets.QLabel(brand.AUTHOR)
+        author.setFont(brand.inter(7.5, QtGui.QFont.Medium, spacing=0.4))
+        studio = QtWidgets.QLabel(f"{brand.STUDIO_LINE}  ·  v{brand.VERSION}")
+        studio.setObjectName("Muted")
+        studio.setFont(brand.inter(7, QtGui.QFont.Light, spacing=1.2))
+        credits.addWidget(author)
+        credits.addWidget(studio)
+        foot.addLayout(credits, 1)
+        small_mark = QtWidgets.QLabel("scene")
+        small_mark.setFont(brand.wordmark(11))
+        small_mark.setStyleSheet(f"color: {brand.ORANGE};")
+        foot.addWidget(small_mark)
+        outer.addLayout(foot)
 
         self.btn_login.clicked.connect(lambda: self._run_worker(["login"]))
         self.btn_balance.clicked.connect(lambda: self._run_worker(["balance"]))
@@ -584,6 +685,11 @@ class ReaPanel(QtWidgets.QWidget):
     def _status(self, msg: str):
         self.last_msg = msg
         self.lbl_status.setText(msg)
+        state = "error" if msg.startswith(("Error", "No se", "Python no")) else ("ok" if msg.startswith("Listo") else "")
+        if self.lbl_status.property("state") != state:
+            self.lbl_status.setProperty("state", state)
+            self.lbl_status.style().unpolish(self.lbl_status)
+            self.lbl_status.style().polish(self.lbl_status)
 
     def _pick_out_dir(self):
         path = QtWidgets.QFileDialog.getExistingDirectory(self, "Carpeta de salida", self.txt_out.text())
