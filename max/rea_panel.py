@@ -34,6 +34,7 @@ except ImportError:  # fuera de 3ds Max (para probar la interfaz)
     rt = None
 
 from rea.presets import PresetStore
+from rea.framing import live_area
 from rea.pyfind import find_python
 from rea.settings import load_settings, rea_home, save_settings
 
@@ -55,12 +56,59 @@ def capture_last_render(dest: Path) -> Path:
     return _save_bitmap(bmp, dest)
 
 
-def capture_viewport(dest: Path) -> Path:
-    """Guarda lo que se ve en el viewport activo."""
+def capture_viewport(dest: Path) -> tuple[Path, str]:
+    """Captura el viewport activo sin barras, guías, textos ni íconos.
+
+    Devuelve (ruta, método). Primero intenta 'Create Preview' de 3ds Max (imagen limpia al
+    tamaño del render); si no funciona, recorta el área de render del viewport.
+    """
+    try:
+        return _capture_viewport_preview(dest), "limpia"
+    except Exception:
+        return _capture_viewport_cropped(dest), "recortada"
+
+
+def _capture_viewport_preview(dest: Path) -> Path:
+    tmp = dest.parent / "preview"
+    tmp.mkdir(parents=True, exist_ok=True)
+    for old in tmp.glob("*"):
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    frame = int(rt.currentTime.frame)
+    rt.createPreview(
+        filename=str(tmp / "rea_vp.png"), outputAVI=False, percentSize=100,
+        start=frame, end=frame, skip=1, autoPlay=False,
+        dspGeometry=True, dspShapes=False, dspLights=False, dspCameras=False, dspHelpers=False,
+        dspSpaceWarps=False, dspParticles=True, dspBones=False, dspGrid=False,
+        dspSafeFrame=False, dspFrameNums=False, dspBkg=True,
+    )
+    images = sorted(
+        (p for p in tmp.glob("*") if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".bmp", ".tga", ".tif")),
+        key=lambda p: p.stat().st_mtime,
+    )
+    if not images:
+        raise RuntimeError("Create Preview no generó imagen.")
+    bmp = rt.openBitMap(str(images[-1]))
+    try:
+        return _save_bitmap(bmp, dest)
+    finally:
+        rt.close(bmp)
+
+
+def _capture_viewport_cropped(dest: Path) -> Path:
+    """Plan B: toma el viewport y recorta solo el área que se renderiza (dentro del Safe Frame)."""
     bmp = rt.gw.getViewportDib()
     if bmp is None:
         raise RuntimeError("No se pudo leer el viewport activo.")
-    return _save_bitmap(bmp, dest)
+    aspect = float(rt.renderWidth) / float(rt.renderHeight) * float(rt.renderPixelAspect or 1.0)
+    x, y, w, h = live_area(int(bmp.width), int(bmp.height), aspect)
+    if (w, h) == (bmp.width, bmp.height):
+        return _save_bitmap(bmp, dest)
+    cropped = rt.bitmap(w, h)
+    rt.pasteBitmap(bmp, cropped, rt.Box2(x, y, w, h), rt.Point2(0, 0))
+    return _save_bitmap(cropped, dest)
 
 
 def _save_bitmap(bmp, dest: Path) -> Path:
@@ -295,6 +343,7 @@ class ReaPanel(QtWidgets.QWidget):
     # -- captura
     def _capture(self) -> bool:
         choice = self.cmb_source.currentIndex()
+        note = ""
         dest = rea_home() / "capture" / "source.png"
         try:
             if choice == 2:
@@ -307,13 +356,15 @@ class ReaPanel(QtWidgets.QWidget):
             elif choice == 0:
                 self.source_path = capture_last_render(dest)
             else:
-                self.source_path = capture_viewport(dest)
+                self.source_path, method = capture_viewport(dest)
+                note = "" if method == "limpia" else " (recortada al Safe Frame; las guías de tercios pueden aparecer)"
         except Exception as exc:
             self._status(f"Error al capturar: {exc}")
             return False
         self.view.source = None
+        self.view.result = None  # el resultado anterior era de otra captura
         self.view.set_images(source=str(self.source_path))
-        self._status(f"Imagen lista: {self.source_path.name}")
+        self._status(f"Imagen lista: {self.source_path.name}{note}")
         return True
 
     # -- generar

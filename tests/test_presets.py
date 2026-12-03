@@ -38,3 +38,14 @@ def test_image_size_png_and_jpeg(tmp_path):
     sof = b"\xff\xc0\x00\x11\x08" + (1080).to_bytes(2, "big") + (1920).to_bytes(2, "big") + b"\x03" + b"\x00" * 9
     jpg.write_bytes(b"\xff\xd8" + b"\xff\xe0\x00\x04\x00\x00" + sof)
     assert image_size(jpg) == (1920, 1080)
+
+
+def test_live_area():
+    from rea.framing import live_area
+
+    # viewport ancho con render 16:9 -> barras a los lados
+    assert live_area(1920, 800, 16 / 9) == (249, 0, 1422, 800)
+    # viewport con barras arriba y abajo (como la captura del usuario)
+    assert live_area(1000, 1000, 2.0) == (0, 250, 1000, 500)
+    # misma proporción -> sin recorte
+    assert live_area(1600, 900, 16 / 9) == (0, 0, 1600, 900)
