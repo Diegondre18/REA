@@ -57,67 +57,48 @@ def capture_last_render(dest: Path) -> Path:
     return _save_bitmap(bmp, dest)
 
 
-def capture_viewport(dest: Path) -> tuple[Path, str]:
-    """Captura el viewport activo sin barras, guías, textos ni íconos.
+def capture_viewport(dest: Path) -> Path:
+    """Captura el viewport activo tal como se renderizaría, sin textos ni cuadrícula.
 
-    Devuelve (ruta, método). Primero intenta 'Create Preview' de 3ds Max (imagen limpia al
-    tamaño del render); si no funciona, recorta el área de render del viewport.
+    Esconde un instante los textos del viewport y la cuadrícula, activa Safe Frames (para que
+    el encuadre sea el del render), toma la imagen, deja todo como estaba y recorta solo el
+    área de render. No toca la línea de tiempo ni el modo de visualización.
     """
-    try:
-        return _capture_viewport_preview(dest), "limpia"
-    except Exception:
-        return _capture_viewport_cropped(dest), "recortada"
+    restore = []
 
-
-def _capture_viewport_preview(dest: Path) -> Path:
-    tmp = dest.parent / "preview"
-    tmp.mkdir(parents=True, exist_ok=True)
-    for old in tmp.glob("*"):
+    def hide(getter, setter, value):
         try:
-            old.unlink()
-        except OSError:
-            pass
-    frame = int(rt.currentTime.frame)
-    saved_range = rt.animationRange
-    saved_time = rt.sliderTime
-    # Create Preview siempre recorre el rango de animación de la escena: se limita al
-    # fotograma actual mientras dura la captura y luego se devuelve el rango original.
-    try:
-        try:
-            rt.animationRange = rt.interval(frame, frame)
+            old = getter()
+            setter(value)
+            restore.append(lambda: setter(old))
         except Exception:
-            rt.animationRange = rt.interval(frame, frame + 1)  # por si Max exige al menos 2 fotogramas
-        rt.createPreview(
-            filename=str(tmp / "rea_vp.png"), outputAVI=False, percentSize=100,
-            start=frame, end=frame, skip=1, autoPlay=False,
-            dspGeometry=True, dspShapes=False, dspLights=False, dspCameras=False, dspHelpers=False,
-            dspSpaceWarps=False, dspParticles=True, dspBones=False, dspGrid=False,
-            dspSafeFrame=False, dspFrameNums=False, dspBkg=True,
-        )
-    finally:
-        rt.animationRange = saved_range
-        rt.sliderTime = saved_time
-    images = sorted(
-        (p for p in tmp.glob("*") if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".bmp", ".tga", ".tif")),
-        key=lambda p: p.name,
-    )
-    if not images:
-        raise RuntimeError("Create Preview no generó imagen.")
-    bmp = rt.openBitMap(str(images[0]))  # el primero es el fotograma actual
+            pass  # si esta versión de Max no tiene la opción, se sigue sin ella
+
+    idx = rt.viewport.activeViewport
     try:
-        return _save_bitmap(bmp, dest)
+        hide(lambda: rt.ViewportButtonMgr.EnableButtons,
+             lambda v: setattr(rt.ViewportButtonMgr, "EnableButtons", v), False)
+        hide(lambda: rt.viewport.getGridVisibility(idx),
+             lambda v: rt.viewport.setGridVisibility(idx, v), False)
+        hide(lambda: rt.displaySafeFrames,
+             lambda v: setattr(rt, "displaySafeFrames", v), True)
+        rt.completeRedraw()
+        bmp = rt.gw.getViewportDib()
     finally:
-        rt.close(bmp)
-
-
-def _capture_viewport_cropped(dest: Path) -> Path:
-    """Plan B: toma el viewport y recorta solo el área que se renderiza (dentro del Safe Frame)."""
-    bmp = rt.gw.getViewportDib()
+        for undo in reversed(restore):
+            try:
+                undo()
+            except Exception:
+                pass
+        try:
+            rt.completeRedraw()
+        except Exception:
+            pass
     if bmp is None:
         raise RuntimeError("No se pudo leer el viewport activo.")
     aspect = float(rt.renderWidth) / float(rt.renderHeight) * float(rt.renderPixelAspect or 1.0)
     x, y, w, h = live_area(int(bmp.width), int(bmp.height), aspect)
-    if (w, h) == (bmp.width, bmp.height):
+    if (w, h) == (int(bmp.width), int(bmp.height)):
         return _save_bitmap(bmp, dest)
     cropped = rt.bitmap(w, h)
     rt.pasteBitmap(bmp, cropped, rt.Box2(x, y, w, h), rt.Point2(0, 0))
@@ -369,8 +350,7 @@ class ReaPanel(QtWidgets.QWidget):
             elif choice == 0:
                 self.source_path = capture_last_render(dest)
             else:
-                self.source_path, method = capture_viewport(dest)
-                note = "" if method == "limpia" else " (recortada al Safe Frame; las guías de tercios pueden aparecer)"
+                self.source_path = capture_viewport(dest)
         except Exception as exc:
             self._status(f"Error al capturar: {exc}")
             return False
