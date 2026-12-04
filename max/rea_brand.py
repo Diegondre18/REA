@@ -84,6 +84,16 @@ def stylesheet() -> str:
     return f"""
     QWidget#Panel {{ background: {BLACK}; }}
     QWidget {{ color: {WHITE}; }}  /* la fuente se pone con setFont: el estilo no debe pisar tamaños */
+    QFrame#Viewer {{ background: #141414; }}
+    QFrame#Side {{ background: {BLACK}; border-left: 1px solid {GRAY2}; }}
+    QFrame#Canvas {{ background: #0E0E0E; border: 1px solid {GRAY}; border-radius: 6px; }}
+    QPushButton#SegL, QPushButton#SegR {{
+        background: transparent; color: {MUTED}; border: 1px solid {LINE}; padding: 3px 12px;
+    }}
+    QPushButton#SegL {{ border-top-left-radius: 5px; border-bottom-left-radius: 5px; border-right: none; }}
+    QPushButton#SegR {{ border-top-right-radius: 5px; border-bottom-right-radius: 5px; }}
+    QPushButton#SegL:checked, QPushButton#SegR:checked {{ color: {BLACK}; background: {ORANGE}; border-color: {ORANGE}; }}
+    QPushButton#SegL:hover:!checked, QPushButton#SegR:hover:!checked {{ color: {WHITE}; }}
     QFrame#Card {{ background: {GRAY}; border: 1px solid {GRAY2}; border-radius: 8px; }}
     QFrame#Divider {{ background: {GRAY2}; max-height: 1px; min-height: 1px; border: none; }}
     QLabel {{ background: transparent; }}

@@ -120,49 +120,158 @@ def _save_bitmap(bmp, dest: Path) -> Path:
 
 # ---------------------------------------------------------------- vista comparativa
 
-class CompareView(QtWidgets.QLabel):
-    """Muestra la imagen fuente y el resultado IA mezclados con un deslizador de opacidad."""
+class CompareView(QtWidgets.QFrame):
+    """Visor tipo frame buffer: compara render e IA por mezcla (opacidad) o por cortina.
 
-    def __init__(self, parent=None):
+    En modo cortina se arrastra la línea sobre la imagen: a la izquierda el render, a la
+    derecha la IA. Las imágenes escaladas se guardan en caché para no reescalar la imagen
+    completa en cada movimiento (importante con imágenes 4K dentro de 3ds Max).
+    """
+
+    MIX, WIPE = "mix", "wipe"
+
+    def __init__(self, parent=None, on_split=None):
         super().__init__(parent)
+        self.setObjectName("Canvas")
         self.setMinimumSize(320, 240)
-        self.setAlignment(QtCore.Qt.AlignCenter)
-        self.setStyleSheet("background:#141414; color:rgba(250,249,246,0.35); border-radius:8px;")
-        self.setText("Sin imagen todavía")
+        self.setMouseTracking(True)
         self.source: QtGui.QPixmap | None = None
         self.result: QtGui.QPixmap | None = None
+        self.mode = self.MIX
         self.mix = 1.0
+        self.split = 0.5
+        self.on_split = on_split  # se avisa al panel para mover el deslizador
+        self._cache_key = None
+        self._scaled: tuple = (None, None)
+        self._dragging = False
 
+    # -- datos
     def set_images(self, source: str | None = None, result: str | None = None):
         if source:
             self.source = QtGui.QPixmap(source)
         if result:
             self.result = QtGui.QPixmap(result)
-        self._redraw()
+        self._cache_key = None
+        self.update()
 
     def set_mix(self, value: float):
-        self.mix = value
-        self._redraw()
+        self.mix = max(0.0, min(1.0, value))
+        self.update()
 
-    def resizeEvent(self, event):  # noqa: N802
-        super().resizeEvent(event)
-        self._redraw()
+    def set_split(self, value: float):
+        self.split = max(0.0, min(1.0, value))
+        self.update()
 
-    def _redraw(self):
-        base = self.source or self.result
-        if base is None or base.isNull():
+    def set_mode(self, mode: str):
+        self.mode = mode
+        self.setCursor(QtCore.Qt.SplitHCursor if mode == self.WIPE else QtCore.Qt.ArrowCursor)
+        self.update()
+
+    # -- geometría
+    def _base(self):
+        for pix in (self.source, self.result):
+            if pix is not None and not pix.isNull():
+                return pix
+        return None
+
+    def _target_rect(self) -> QtCore.QRect:
+        base = self._base()
+        area = self.contentsRect().adjusted(8, 8, -8, -8)
+        if base is None or area.width() <= 0 or area.height() <= 0:
+            return area
+        size = base.size().scaled(area.size(), QtCore.Qt.KeepAspectRatio)
+        x = area.x() + (area.width() - size.width()) // 2
+        y = area.y() + (area.height() - size.height()) // 2
+        return QtCore.QRect(x, y, size.width(), size.height())
+
+    def _scaled_pixmaps(self, rect: QtCore.QRect):
+        key = (rect.size().width(), rect.size().height(), id(self.source), id(self.result))
+        if key != self._cache_key:
+            def fit(pix):
+                if pix is None or pix.isNull():
+                    return None
+                return pix.scaled(rect.size(), QtCore.Qt.IgnoreAspectRatio, QtCore.Qt.SmoothTransformation)
+            self._scaled = (fit(self.source), fit(self.result))
+            self._cache_key = key
+        return self._scaled
+
+    # -- dibujo
+    def paintEvent(self, event):  # noqa: N802
+        super().paintEvent(event)
+        painter = QtGui.QPainter(self)
+        painter.setRenderHint(QtGui.QPainter.Antialiasing)
+        rect = self._target_rect()
+        src, res = self._scaled_pixmaps(rect) if self._base() else (None, None)
+        if src is None and res is None:
+            painter.setPen(QtGui.QColor(250, 249, 246, 90))
+            painter.setFont(brand.inter(9, QtGui.QFont.Light, spacing=1.2))
+            painter.drawText(self.contentsRect(), QtCore.Qt.AlignCenter, "Sin imagen todavía")
+            painter.end()
             return
-        size = self.size()
-        canvas = QtGui.QPixmap(base.size())
-        canvas.fill(QtCore.Qt.black)
-        painter = QtGui.QPainter(canvas)
-        if self.source:
-            painter.drawPixmap(canvas.rect(), self.source)
-        if self.result and not self.result.isNull():
-            painter.setOpacity(self.mix if self.source else 1.0)
-            painter.drawPixmap(canvas.rect(), self.result)
+        if self.mode == self.WIPE and src is not None and res is not None:
+            cut = rect.x() + round(rect.width() * self.split)
+            painter.drawPixmap(rect.topLeft(), src)
+            painter.save()
+            painter.setClipRect(QtCore.QRect(cut, rect.y(), rect.right() - cut + 1, rect.height()))
+            painter.drawPixmap(rect.topLeft(), res)
+            painter.restore()
+            self._draw_wipe_line(painter, rect, cut)
+        else:
+            if src is not None:
+                painter.drawPixmap(rect.topLeft(), src)
+            if res is not None:
+                painter.setOpacity(self.mix if src is not None else 1.0)
+                painter.drawPixmap(rect.topLeft(), res)
+                painter.setOpacity(1.0)
         painter.end()
-        self.setPixmap(canvas.scaled(size, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation))
+
+    def _draw_wipe_line(self, painter, rect, cut):
+        orange = QtGui.QColor(brand.ORANGE)
+        painter.setPen(QtGui.QPen(orange, 2))
+        painter.drawLine(cut, rect.top(), cut, rect.bottom())
+        # tirador central
+        center = QtCore.QPoint(cut, rect.center().y())
+        painter.setBrush(orange)
+        painter.setPen(QtCore.Qt.NoPen)
+        painter.drawEllipse(center, 11, 11)
+        painter.setPen(QtGui.QPen(QtGui.QColor(brand.BLACK), 2))
+        for dx in (-4, 4):
+            sign = -1 if dx < 0 else 1
+            painter.drawLine(center.x() + dx, center.y() - 4, center.x() + dx + 3 * sign, center.y())
+            painter.drawLine(center.x() + dx + 3 * sign, center.y(), center.x() + dx, center.y() + 4)
+        # etiquetas a cada lado
+        painter.setFont(brand.inter(7, QtGui.QFont.DemiBold, spacing=1.6))
+        for text, right_side in (("RENDER", False), ("IA", True)):
+            w = painter.fontMetrics().horizontalAdvance(text) + 16
+            x = cut + 10 if right_side else cut - 10 - w
+            pill = QtCore.QRect(x, rect.top() + 10, w, 20)
+            if not rect.contains(pill):
+                continue
+            painter.setPen(QtCore.Qt.NoPen)
+            painter.setBrush(QtGui.QColor(26, 26, 26, 190))
+            painter.drawRoundedRect(pill, 4, 4)
+            painter.setPen(QtGui.QColor(brand.WHITE))
+            painter.drawText(pill, QtCore.Qt.AlignCenter, text)
+
+    # -- arrastrar la cortina
+    def _split_from(self, x: int):
+        rect = self._target_rect()
+        if rect.width() > 0:
+            self.set_split((x - rect.x()) / rect.width())
+            if self.on_split:
+                self.on_split(self.split)
+
+    def mousePressEvent(self, event):  # noqa: N802
+        if self.mode == self.WIPE and event.button() == QtCore.Qt.LeftButton:
+            self._dragging = True
+            self._split_from(int(event.position().x() if hasattr(event, "position") else event.x()))
+
+    def mouseMoveEvent(self, event):  # noqa: N802
+        if self._dragging:
+            self._split_from(int(event.position().x() if hasattr(event, "position") else event.x()))
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        self._dragging = False
 
 
 # ---------------------------------------------------------------- panel principal
@@ -171,7 +280,7 @@ class ReaPanel(QtWidgets.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent, QtCore.Qt.Window)
         self.setWindowTitle(f"{brand.PLUGIN_NAME} · scene")
-        self.resize(430, 940)
+        self.resize(1280, 820)
         self.cfg = load_settings()
         self.presets = PresetStore()
         self.popen: subprocess.Popen | None = None
@@ -219,9 +328,26 @@ class ReaPanel(QtWidgets.QWidget):
         self.setObjectName("Panel")
         self.setFont(brand.inter(9))  # fuente base que heredan todos los controles
         self.setStyleSheet(brand.stylesheet())
-        outer = QtWidgets.QVBoxLayout(self)
+        root = QtWidgets.QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        # Visor (izquierda), estilo frame buffer
+        viewer = QtWidgets.QFrame()
+        viewer.setObjectName("Viewer")
+        left = QtWidgets.QVBoxLayout(viewer)
+        left.setContentsMargins(14, 12, 14, 12)
+        left.setSpacing(8)
+        root.addWidget(viewer, 1)
+
+        # Columna de controles (derecha)
+        side = QtWidgets.QFrame()
+        side.setObjectName("Side")
+        side.setFixedWidth(372)
+        outer = QtWidgets.QVBoxLayout(side)
         outer.setContentsMargins(16, 14, 16, 10)
         outer.setSpacing(6)
+        root.addWidget(side)
 
         # Encabezado: nombre del plugin + wordmark scene
         head = QtWidgets.QHBoxLayout()
@@ -332,9 +458,29 @@ class ReaPanel(QtWidgets.QWidget):
         res_lbl = QtWidgets.QLabel("Resultado")
         res_lbl.setObjectName("Muted")
         res_lbl.setFont(brand.inter(7.5, QtGui.QFont.DemiBold, spacing=2.2, caps=True))
-        outer.addWidget(res_lbl)
-        self.view = CompareView()
-        outer.addWidget(self.view, 1)
+        top_bar = QtWidgets.QHBoxLayout()
+        top_bar.addWidget(res_lbl)
+        top_bar.addSpacing(12)
+        self.mode_group = QtWidgets.QButtonGroup(self)
+        self.mode_group.setExclusive(True)
+        for text, mode, obj in (("Mezcla", CompareView.MIX, "SegL"), ("Cortina", CompareView.WIPE, "SegR")):
+            b = QtWidgets.QPushButton(text)
+            b.setObjectName(obj)
+            b.setCheckable(True)
+            b.setFont(brand.inter(8, QtGui.QFont.Medium, spacing=0.6))
+            b.setProperty("mode", mode)
+            b.setToolTip("Mezclar con opacidad" if mode == CompareView.MIX else "Arrastra la línea sobre la imagen: izquierda render, derecha IA")
+            self.mode_group.addButton(b)
+            top_bar.addWidget(b)
+        top_bar.addStretch(1)
+        self.lbl_file = QtWidgets.QLabel("")
+        self.lbl_file.setObjectName("Muted")
+        self.lbl_file.setFont(brand.inter(8, QtGui.QFont.Light, spacing=0.6))
+        top_bar.addWidget(self.lbl_file)
+        left.addLayout(top_bar)
+        self.view = CompareView(on_split=self._on_split_dragged)
+        self.view.setMinimumSize(560, 380)
+        left.addWidget(self.view, 1)
         mix_row = QtWidgets.QHBoxLayout()
         for text in ("RENDER", None, "IA"):
             if text is None:
@@ -347,7 +493,7 @@ class ReaPanel(QtWidgets.QWidget):
                 lbl.setObjectName("Muted")
                 lbl.setFont(brand.inter(7, QtGui.QFont.DemiBold, spacing=1.8))
                 mix_row.addWidget(lbl)
-        outer.addLayout(mix_row)
+        left.addLayout(mix_row)
         bottom = QtWidgets.QHBoxLayout()
         self.btn_open = QtWidgets.QPushButton("Abrir carpeta")
         self.btn_update_plugin = QtWidgets.QPushButton("Actualizar plugin")
@@ -355,7 +501,7 @@ class ReaPanel(QtWidgets.QWidget):
         for b in (self.btn_open, self.btn_update_plugin):
             b.setObjectName("Ghost")
             bottom.addWidget(b, 1)
-        outer.addLayout(bottom)
+        left.addLayout(bottom)
 
         self.lbl_status = QtWidgets.QLabel("Listo.")
         self.lbl_status.setObjectName("Status")
@@ -394,7 +540,9 @@ class ReaPanel(QtWidgets.QWidget):
         self.btn_out.clicked.connect(self._pick_out_dir)
         self.btn_generate.clicked.connect(self._generate)
         self.btn_cancel.clicked.connect(lambda: self._cancel())
-        self.sld_mix.valueChanged.connect(lambda v: self.view.set_mix(v / 100.0))
+        self.sld_mix.valueChanged.connect(self._on_slider)
+        self.mode_group.buttonClicked.connect(lambda b: self._set_compare_mode(b.property("mode")))
+        self._set_compare_mode(self.cfg.get("compare_mode", CompareView.MIX))
         self.btn_open.clicked.connect(self._open_out_dir)
         self.btn_update_plugin.clicked.connect(self._update_plugin)
 
@@ -456,6 +604,7 @@ class ReaPanel(QtWidgets.QWidget):
         self.view.source = None
         self.view.result = None  # el resultado anterior era de otra captura
         self.view.set_images(source=str(self.source_path))
+        self._show_file_info(str(self.source_path))
         self._status(f"Imagen lista: {self.source_path.name}{note}")
         return True
 
@@ -661,7 +810,9 @@ class ReaPanel(QtWidgets.QWidget):
             elif "path" in ev:
                 self.last_result = ev["path"]
                 self.view.set_images(result=self.last_result)
-                self.sld_mix.setValue(100)
+                self._show_file_info(self.last_result)
+                if self.view.mode == CompareView.MIX:  # en cortina se respeta la posición de la línea
+                    self.sld_mix.setValue(100)
                 self._status(ev.get("msg", "Listo."))
             elif "balance" in ev:
                 self._status(f"{ev.get('msg', '')} Créditos: {_short(ev['balance'])}".strip())
@@ -673,6 +824,35 @@ class ReaPanel(QtWidgets.QWidget):
         if self._busy_now():
             self._cancel("Cancelado al cerrar el panel.")
         super().closeEvent(event)
+
+    def _show_file_info(self, path: str):
+        pix = QtGui.QPixmap(path)
+        size = f"  ·  {pix.width()} × {pix.height()} px" if not pix.isNull() else ""
+        self.lbl_file.setText(f"{Path(path).name}{size}")
+
+    # -- comparación render / IA
+    def _set_compare_mode(self, mode: str):
+        for b in self.mode_group.buttons():
+            b.setChecked(b.property("mode") == mode)
+        self.view.set_mode(mode)
+        value = self.view.split if mode == CompareView.WIPE else self.view.mix
+        self.sld_mix.blockSignals(True)
+        self.sld_mix.setValue(round(value * 100))
+        self.sld_mix.blockSignals(False)
+        if self.cfg.get("compare_mode") != mode:
+            self.cfg["compare_mode"] = mode
+            save_settings(self.cfg)
+
+    def _on_slider(self, v: int):
+        if self.view.mode == CompareView.WIPE:
+            self.view.set_split(v / 100.0)
+        else:
+            self.view.set_mix(v / 100.0)
+
+    def _on_split_dragged(self, split: float):
+        self.sld_mix.blockSignals(True)
+        self.sld_mix.setValue(round(split * 100))
+        self.sld_mix.blockSignals(False)
 
     # -- utilidades
     def _set_busy(self, busy: bool):
