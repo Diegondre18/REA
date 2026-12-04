@@ -67,7 +67,9 @@ async def run(args: argparse.Namespace) -> int:
     if args.cmd == "generate" and not Path(args.image).exists():
         raise hf_client.HiggsfieldError(f"No existe la imagen {args.image}")
 
-    interactive = args.cmd == "login"
+    # Si la sesión de Higgsfield venció y no se pudo renovar sola, se abre el navegador para
+    # volver a entrar en cualquier comando (antes solo en 'login', y generar fallaba).
+    interactive = True
     status("Conectando con Higgsfield...")
     async with hf_client.connect(url, interactive=interactive, status=status) as hf:
         if args.cmd == "login":

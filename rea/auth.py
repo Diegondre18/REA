@@ -138,7 +138,7 @@ def build_auth_provider(
         cb = _CallbackServer()
         cb.start()
         server["cb"] = cb
-        print(json.dumps({"event": "status", "msg": "Abriendo el navegador para iniciar sesión en Higgsfield..."}), flush=True)
+        print(json.dumps({"event": "status", "msg": "Tu sesión de Higgsfield venció o no existe: inicia sesión en el navegador que se abrió y el proceso continúa solo."}), flush=True)
         print(json.dumps({"event": "login_url", "url": authorization_url}), flush=True)
         webbrowser.open(authorization_url)
 

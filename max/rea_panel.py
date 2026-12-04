@@ -797,7 +797,7 @@ class ReaPanel(QtWidgets.QWidget):
         if kind == "status":
             self._status(ev.get("msg", ""))
         elif kind == "login_url":
-            self._status("Inicia sesión en el navegador que se abrió...")
+            self._status("Tu sesión de Higgsfield venció: inicia sesión en el navegador que se abrió. Luego el proceso sigue solo.")
         elif kind == "error":
             self._status(f"Error: {ev.get('msg')}")
         elif kind == "done":
