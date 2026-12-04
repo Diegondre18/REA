@@ -49,3 +49,19 @@ def test_live_area():
     assert live_area(1000, 1000, 2.0) == (0, 250, 1000, 500)
     # misma proporción -> sin recorte
     assert live_area(1600, 900, 16 / 9) == (0, 0, 1600, 900)
+
+
+def test_root_cause_unwraps_groups_without_builtin_type():
+    """En Python 3.10 el grupo de errores no es BaseExceptionGroup: igual hay que desenvolverlo."""
+    from rea.hf_client import HiggsfieldError
+    from rea.worker import _friendly
+
+    class FakeGroup(Exception):  # imita exceptiongroup.ExceptionGroup del backport
+        def __init__(self, msg, excs):
+            super().__init__(msg)
+            self.exceptions = excs
+
+    inner = HiggsfieldError("La generación falló (nsfw): bloqueado")
+    nested = FakeGroup("unhandled errors in a TaskGroup", [FakeGroup("x", [inner])])
+    assert _friendly(nested) == "La generación falló (nsfw): bloqueado"
+    assert _friendly(FakeGroup("g", [ValueError("malo")])) == "ValueError: malo"

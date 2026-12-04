@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import builtins
+import traceback
 import json
 import sys
 from datetime import datetime
@@ -118,16 +118,32 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return asyncio.run(run(args))
     except Exception as exc:  # cualquier fallo se reporta como evento para el panel
+        traceback.print_exc()  # detalle completo al registro (stderr -> ~/.rea/worker.log)
         emit("error", msg=_friendly(exc))
         return 1
 
 
+def root_cause(exc: BaseException) -> BaseException:
+    """Saca el error real de los grupos de errores de anyio.
+
+    En Python 3.11+ son BaseExceptionGroup; en 3.10 vienen del paquete 'exceptiongroup',
+    que no es la misma clase. Por eso se reconocen por su atributo 'exceptions'.
+    """
+    seen = 0
+    while seen < 20:
+        inner = getattr(exc, "exceptions", None)
+        if not inner:
+            break
+        exc = inner[0]
+        seen += 1
+    return exc
+
+
 def _friendly(exc: BaseException) -> str:
-    # anyio agrupa errores en ExceptionGroup; mostramos el primero que tenga sentido.
-    group_type = getattr(builtins, "BaseExceptionGroup", None)  # no existe en Python 3.10
-    while group_type and isinstance(exc, group_type) and exc.exceptions:
-        exc = exc.exceptions[0]
-    return f"{type(exc).__name__}: {exc}" if not isinstance(exc, hf_client.HiggsfieldError) else str(exc)
+    exc = root_cause(exc)
+    if isinstance(exc, hf_client.HiggsfieldError):
+        return str(exc)
+    return f"{type(exc).__name__}: {exc}"
 
 
 if __name__ == "__main__":
