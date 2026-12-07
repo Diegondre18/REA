@@ -162,6 +162,27 @@ class HiggsfieldClient:
     async def balance(self) -> Any:
         return await self.call("balance", {})
 
+    async def estimate(self, model_id: str, resolution: str | None = None, info: dict | None = None) -> float | None:
+        """Créditos que cuesta una imagen con ese modelo y resolución. No genera nada."""
+        info = info or await self.get_model(model_id)
+        params = {"model": model_id, "use_unlim": False, **model_params(info, resolution)}
+        payload = await self.call("estimate_image_cost", {
+            "params": params, "context": "Show per-generation cost in the REALIZE 3ds Max plugin.",
+        })
+        cost = payload.get("cost") if isinstance(payload, dict) else None
+        value = (cost or {}).get("credits_exact", (cost or {}).get("credits"))
+        return float(value) if value is not None else None
+
+    async def quote_all(self, model_id: str) -> dict[str, float | None]:
+        """Costo por resolución del modelo (o 'base' si el modelo no tiene resolución)."""
+        info = await self.get_model(model_id)
+        options = next((p.get("options") for p in info.get("parameters") or []
+                        if p.get("name") in ("resolution", "quality")), None) or []
+        wanted = [r for r in ("1k", "2k", "4k") if r in options]
+        if not wanted:
+            return {"base": await self.estimate(model_id, None, info)}
+        return {r: await self.estimate(model_id, r, info) for r in wanted}
+
     async def list_image_models(self) -> list[dict]:
         models: list[dict] = []
         after: str | None = None

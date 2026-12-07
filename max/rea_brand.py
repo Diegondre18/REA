@@ -14,7 +14,7 @@ PLUGIN_NAME = "REALIZE"
 TAGLINE = "RENDER  →  PHOTO"
 AUTHOR = "Elaborada por Diego Alejandro Herrera"
 STUDIO_LINE = "@scene.arch  ·  scenearch.com"
-VERSION = "0.3"
+VERSION = "0.4"
 
 # --- Paleta de marca (CLAUDE.md §2) -----------------------------------------------------
 ORANGE = "#FF551E"
@@ -95,7 +95,7 @@ def stylesheet() -> str:
     QPushButton#SegL:checked, QPushButton#SegR:checked {{ color: {BLACK}; background: {ORANGE}; border-color: {ORANGE}; }}
     QPushButton#SegL:hover:!checked, QPushButton#SegR:hover:!checked {{ color: {WHITE}; }}
     QScrollArea#SideScroll, QWidget#SideBody {{ background: {BLACK}; border: none; }}
-    QFrame#SideFoot {{ background: {BLACK}; }}
+    QFrame#SideFoot {{ background: {BLACK}; border-top: 1px solid {GRAY2}; }}
     QListWidget#History {{
         background: #111111; border: 1px solid {GRAY}; border-radius: 6px; padding: 6px; outline: none;
         color: {MUTED};
@@ -106,6 +106,9 @@ def stylesheet() -> str:
     QScrollBar:horizontal {{ background: transparent; height: 8px; }}
     QScrollBar::handle:horizontal {{ background: {LINE}; border-radius: 4px; min-width: 24px; }}
     QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+    QLabel#Pill {{
+        color: {ORANGE}; border: 1px solid {ORANGE}; border-radius: 9px; padding: 2px 9px;
+    }}
     QFrame#Card {{ background: {GRAY}; border: 1px solid {GRAY2}; border-radius: 8px; }}
     QFrame#Divider {{ background: {GRAY2}; max-height: 1px; min-height: 1px; border: none; }}
     QLabel {{ background: transparent; }}

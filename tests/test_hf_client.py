@@ -71,6 +71,12 @@ def make_fake_server(calls: list, fail_job: bool = False, polls_before_done: int
         return json.dumps({"all_terminal": True, "jobs": [{"index": 0, "job_id": JOB_ID, "status": "completed", "results": [{"url": RESULT_URL}]}]})
 
     @server.tool()
+    def estimate_image_cost(params: dict, context: str = "") -> str:
+        calls.append(("estimate_image_cost", params))
+        price = {"1k": 1.0, "2k": 2.0, "4k": 3.5}.get(params.get("resolution"), 1.5)
+        return json.dumps({"cost": {"credits": price, "credits_exact": price}, "quote_ref": "quote:x"})
+
+    @server.tool()
     def balance() -> str:
         return json.dumps({"credits": 1234, "plan": "ultra"})
 
@@ -161,3 +167,17 @@ def test_error_result_is_raised():
 
     with pytest.raises(HiggsfieldError, match="Out of credits"):
         hf_client.tool_payload(Fake())
+
+
+def test_quote_all_per_resolution():
+    calls: list = []
+
+    async def go():
+        async with Client(make_fake_server(calls)) as mcp_client:
+            hf = HiggsfieldClient(mcp_client, http=fake_http([]))
+            return await hf.quote_all("nano_banana_pro")
+
+    costs = asyncio.run(go())
+    assert costs == {"1k": 1.0, "2k": 2.0, "4k": 3.5}
+    sent = [c[1] for c in calls if c[0] == "estimate_image_cost"]
+    assert all(p["use_unlim"] is False and p["model"] == "nano_banana_pro" for p in sent)

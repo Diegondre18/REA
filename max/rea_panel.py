@@ -53,6 +53,7 @@ CREATE_NO_WINDOW = 0x08000000  # sin ventanas negras de consola en Windows
 NO_RESPONSE_SECONDS = 45  # si Python no dice nada en este tiempo, algo está mal
 THUMB_W, THUMB_H = 132, 76   # miniaturas del historial
 HISTORY_SHOWN = 80            # cuántas se muestran en la franja
+QUOTE_MAX_AGE = 3 * 86400     # los precios se vuelven a consultar cada 3 días
 
 
 # ---------------------------------------------------------------- captura en 3ds Max
@@ -284,7 +285,7 @@ class ReaPanel(QtWidgets.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent, QtCore.Qt.Window)
         self.setWindowTitle(f"{brand.PLUGIN_NAME} · scene")
-        self.resize(1280, 820)
+        self.resize(1320, 900)
         self.cfg = load_settings()
         self.presets = PresetStore()
         self.popen: subprocess.Popen | None = None
@@ -302,8 +303,17 @@ class ReaPanel(QtWidgets.QWidget):
         self._pending_job: dict | None = None
         self._build_ui()
         self._reload_presets()
+        self._quiet_job = False
+        self._quotes = self._load_quotes()
+        self._quote_timer = QtCore.QTimer(self)
+        self._quote_timer.setSingleShot(True)
+        self._quote_timer.setInterval(600)
+        self._quote_timer.timeout.connect(self._fetch_quote)
         self._load_models()
         self._refresh_history()
+        if self.cfg.get("last_balance"):
+            self._show_balance(self.cfg["last_balance"], saved_at=self.cfg.get("last_balance_at"))
+        self._update_cost()
 
     # -- interfaz
     # -- interfaz: medidas comunes para que todo quede alineado
@@ -510,10 +520,28 @@ class ReaPanel(QtWidgets.QWidget):
 
         # Cuenta
         acc = self._section(outer, "Cuenta Higgsfield")
+        bal_row = QtWidgets.QHBoxLayout()
+        bal_row.setSpacing(self.GAP)
+        bal_text = QtWidgets.QVBoxLayout()
+        bal_text.setSpacing(0)
+        self.lbl_credits = QtWidgets.QLabel("—")
+        self.lbl_credits.setFont(brand.inter(18, QtGui.QFont.Bold, spacing=-0.3))
+        self.lbl_credits_caption = QtWidgets.QLabel("créditos disponibles")
+        self.lbl_credits_caption.setObjectName("Muted")
+        self.lbl_credits_caption.setFont(brand.inter(7.5, QtGui.QFont.Light, spacing=0.6))
+        bal_text.addWidget(self.lbl_credits)
+        bal_text.addWidget(self.lbl_credits_caption)
+        bal_row.addLayout(bal_text, 1)
+        self.lbl_plan = QtWidgets.QLabel("")
+        self.lbl_plan.setObjectName("Pill")
+        self.lbl_plan.setFont(brand.inter(7, QtGui.QFont.DemiBold, spacing=1.6, caps=True))
+        self.lbl_plan.setVisible(False)
+        bal_row.addWidget(self.lbl_plan, 0, QtCore.Qt.AlignVCenter)
+        acc.addLayout(bal_row)
         a = QtWidgets.QHBoxLayout()
         a.setSpacing(self.GAP)
         self.btn_login = self._sized(QtWidgets.QPushButton("Conectar"))
-        self.btn_balance = self._sized(QtWidgets.QPushButton("Ver créditos"))
+        self.btn_balance = self._sized(QtWidgets.QPushButton("Actualizar saldo"))
         a.addWidget(self.btn_login)
         a.addWidget(self.btn_balance)
         acc.addLayout(a)
@@ -559,7 +587,7 @@ class ReaPanel(QtWidgets.QWidget):
             prow.addWidget(b, 1)
         g.addLayout(prow)
         self.txt_prompt = QtWidgets.QPlainTextEdit()
-        self.txt_prompt.setFixedHeight(104)
+        self.txt_prompt.setFixedHeight(88)
         self.txt_prompt.setPlaceholderText("Describe la luz, la atmósfera y los materiales (en inglés funciona mejor).")
         g.addWidget(self.txt_prompt)
 
@@ -587,7 +615,20 @@ class ReaPanel(QtWidgets.QWidget):
         self.txt_name = self._sized(QtWidgets.QLineEdit(self.cfg["base_name"]))
         self._field(g, "Nombre", self.txt_name)
 
-        g.addSpacing(4)
+        cost_row = QtWidgets.QHBoxLayout()
+        cost_row.setSpacing(self.GAP)
+        cost_lbl = QtWidgets.QLabel("Costo")
+        cost_lbl.setObjectName("FieldLabel")
+        cost_lbl.setFont(brand.inter(8.5, QtGui.QFont.Light, spacing=0.4))
+        cost_lbl.setFixedWidth(self.LABEL_W)
+        cost_row.addWidget(cost_lbl)
+        self.lbl_cost = QtWidgets.QLabel("—")
+        self.lbl_cost.setFont(brand.inter(9, QtGui.QFont.DemiBold))
+        cost_row.addWidget(self.lbl_cost, 1)
+        self.lbl_reach = QtWidgets.QLabel("")
+        self.lbl_reach.setObjectName("Muted")
+        self.lbl_reach.setFont(brand.inter(8, QtGui.QFont.Light))
+        cost_row.addWidget(self.lbl_reach, 0, QtCore.Qt.AlignRight)
         gen_row = QtWidgets.QHBoxLayout()
         gen_row.setSpacing(self.GAP)
         self.btn_generate = self._sized(QtWidgets.QPushButton("GENERAR"), 40)
@@ -598,15 +639,17 @@ class ReaPanel(QtWidgets.QWidget):
         self.btn_cancel.setEnabled(False)
         gen_row.addWidget(self.btn_generate, 1)
         gen_row.addWidget(self.btn_cancel)
-        g.addLayout(gen_row)
         outer.addStretch(1)
 
         # Barra inferior fija (fuera del scroll): estado + firma
         foot_box = QtWidgets.QFrame()
         foot_box.setObjectName("SideFoot")
         fl = QtWidgets.QVBoxLayout(foot_box)
-        fl.setContentsMargins(18, 10, 18, 12)
+        fl.setContentsMargins(18, 12, 18, 12)
         fl.setSpacing(10)
+        # Acción principal siempre visible (no se esconde con el scroll)
+        fl.addLayout(cost_row)
+        fl.addLayout(gen_row)
         self.lbl_status = QtWidgets.QLabel("Listo.")
         self.lbl_status.setObjectName("Status")
         self.lbl_status.setWordWrap(True)
@@ -662,6 +705,8 @@ class ReaPanel(QtWidgets.QWidget):
         self.btn_reuse.clicked.connect(self._history_reuse_settings)
         self.btn_open_item.clicked.connect(self._history_open)
         self.btn_remove_item.clicked.connect(self._history_remove)
+        self.cmb_model.currentIndexChanged.connect(lambda *_: self._update_cost())
+        self.res_group.buttonClicked.connect(lambda *_: self._update_cost())
 
     # -- modelos: menú agrupado, con caché local y actualización automática
     def _models_cache_path(self) -> Path:
@@ -948,8 +993,11 @@ class ReaPanel(QtWidgets.QWidget):
         worker escribe en archivos y el temporizador (que sí funciona en Max) los lee.
         """
         if self._busy_now():
-            self._status("Espera a que termine la operación actual.")
-            return
+            if self._quiet_job:
+                self._cancel(silent=True)
+            else:
+                self._status("Espera a que termine la operación actual.")
+                return
         python = self._python()
         if not python:
             self._status(
@@ -974,6 +1022,8 @@ class ReaPanel(QtWidgets.QWidget):
         self.run_label = f"{python} -m rea.worker {args[0]}"
         self._log(f"\n=== {QtCore.QDateTime.currentDateTime().toString('yyyy-MM-dd hh:mm:ss')} :: {self.run_label}")
         self._current_cmd = args[0]
+        self._quiet_job = args[0] == "quote" or getattr(self, "_quiet_models", False)
+        self._quiet_models = False
         kwargs = {"creationflags": CREATE_NO_WINDOW} if os.name == "nt" else {}
         try:
             self.popen = subprocess.Popen(
@@ -984,10 +1034,11 @@ class ReaPanel(QtWidgets.QWidget):
             self._close_files()
             self._status(f"No se pudo iniciar Python ('{python}'): {exc}")
             return
-        self._set_busy(True)
         self.started_at = QtCore.QElapsedTimer()
         self.started_at.start()
-        self._status("Trabajando...")
+        if not self._quiet_job:  # lo que corre en segundo plano no bloquea botones ni pisa mensajes
+            self._set_busy(True)
+            self._status("Trabajando...")
         self.ticker.start()
 
     def _tick(self):
@@ -1002,6 +1053,10 @@ class ReaPanel(QtWidgets.QWidget):
                 self._finish(code)
                 return
             secs = self.started_at.elapsed() // 1000
+            if self._quiet_job:
+                if secs > NO_RESPONSE_SECONDS:
+                    self._cancel(silent=True)
+                return
             if not self.got_event and secs > NO_RESPONSE_SECONDS:
                 self.cfg["python_exe"] = ""
                 save_settings(self.cfg)
@@ -1055,6 +1110,10 @@ class ReaPanel(QtWidgets.QWidget):
             self._log(err)
             self.stderr_tail = [l for l in err.splitlines() if l.strip()][-20:]
         self.popen = None
+        quiet, self._quiet_job = self._quiet_job, False
+        if quiet:
+            QtCore.QTimer.singleShot(100, self._update_cost)  # por si cambiaron modelo/resolución mientras cotizaba
+            return
         if code != 0 and not self.lbl_status.text().startswith(("Error", "Cancel", "Se canceló")):
             detail = self.stderr_tail[-1] if self.stderr_tail else f"código {code}"
             self._status(f"Error: {detail}  (detalle en {self.log_path})")
@@ -1079,9 +1138,10 @@ class ReaPanel(QtWidgets.QWidget):
             except OSError:
                 pass
 
-    def _cancel(self, reason: str = "Cancelado."):
+    def _cancel(self, reason: str = "Cancelado.", silent: bool = False):
         """Mata el proceso sin esperar (nada que pueda bloquear 3ds Max)."""
         self.ticker.stop()
+        was_quiet, self._quiet_job = self._quiet_job, False
         popen, self.popen = self.popen, None
         if popen is not None and popen.poll() is None:
             try:
@@ -1091,7 +1151,8 @@ class ReaPanel(QtWidgets.QWidget):
         self._close_files()
         self._log(f"--- {reason}")
         self._set_busy(False)
-        self._status(reason)
+        if not (silent or was_quiet):
+            self._status(reason)
 
     def _log(self, text: str):
         try:
@@ -1102,6 +1163,11 @@ class ReaPanel(QtWidgets.QWidget):
 
     def _handle_event(self, ev: dict):
         kind = ev.get("event")
+        if self._quiet_job and kind in ("status", "login_url", "error"):
+            if kind == "error" and self._current_cmd == "quote":
+                self.lbl_cost.setText("—")
+                self.lbl_reach.setText("")
+            return  # en segundo plano: no se muestra nada al usuario
         if kind == "status":
             self._status(ev.get("msg", ""))
         elif kind == "login_url":
@@ -1117,11 +1183,11 @@ class ReaPanel(QtWidgets.QWidget):
                     pass
                 self._models_age_days = 0
                 self._fill_models(ev["models"])
-                if getattr(self, "_quiet_models", False):
-                    self._quiet_models = False
-                else:
+                if not self._quiet_job:
                     self._status(f"Lista de modelos actualizada: {self._models_count} modelos disponibles.")
             elif "path" in ev:
+                if ev.get("balance"):
+                    self._show_balance(ev["balance"])
                 self.last_result = ev["path"]
                 self.view.set_images(result=self.last_result)
                 self._show_file_info(self.last_result)
@@ -1139,8 +1205,14 @@ class ReaPanel(QtWidgets.QWidget):
                 if self.view.mode == CompareView.MIX:  # en cortina se respeta la posición de la línea
                     self.sld_mix.setValue(100)
                 self._status(ev.get("msg", "Listo."))
+            elif "quote" in ev:
+                q = ev["quote"]
+                self._quotes[q["model"]] = {"t": time.time(), "costs": q.get("costs") or {}}
+                self._save_quotes()
+                self._update_cost()
             elif "balance" in ev:
-                self._status(f"{ev.get('msg', '')} Créditos: {_short(ev['balance'])}".strip())
+                self._show_balance(ev["balance"])
+                self._status(ev.get("msg") or "Saldo actualizado.")
             else:
                 self._status(ev.get("msg", "Listo."))
 
@@ -1154,6 +1226,78 @@ class ReaPanel(QtWidgets.QWidget):
         pix = QtGui.QPixmap(path)
         size = f"  ·  {pix.width()} × {pix.height()} px" if not pix.isNull() else ""
         self.lbl_file.setText(f"{Path(path).name}{size}")
+
+    # -- saldo y costo por generación
+    def _show_balance(self, bal, saved_at=None):
+        credits = bal.get("credits") if isinstance(bal, dict) else None
+        if credits is None:
+            return
+        self._credits = float(credits)
+        self.lbl_credits.setText(_num(self._credits))
+        if saved_at is None:
+            self.cfg["last_balance"] = bal
+            self.cfg["last_balance_at"] = time.time()
+            save_settings(self.cfg)
+            self.lbl_credits_caption.setText("créditos disponibles")
+        else:
+            self.lbl_credits_caption.setText("créditos (último saldo conocido)")
+        plan = bal.get("subscription_plan_type") if isinstance(bal, dict) else None
+        self.lbl_plan.setText(f"Plan {plan}" if plan else "")
+        self.lbl_plan.setVisible(bool(plan))
+        self._update_cost()
+
+    def _quotes_path(self) -> Path:
+        return rea_home() / "quotes.json"
+
+    def _load_quotes(self) -> dict:
+        try:
+            return json.loads(self._quotes_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _save_quotes(self):
+        try:
+            self._quotes_path().write_text(json.dumps(self._quotes), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _current_cost(self) -> float | None:
+        model = self._model_id()
+        entry = self._quotes.get(model or "")
+        if not entry:
+            return None
+        costs = entry.get("costs") or {}
+        res = self.res_group.checkedButton().property("res") if self.res_group.checkedButton() else None
+        value = costs.get(res, costs.get("base"))
+        if value is None and costs:  # el modelo no usa esa resolución: su único precio
+            value = next(iter(costs.values()))
+        return value
+
+    def _update_cost(self):
+        if not hasattr(self, "lbl_cost"):
+            return
+        model = self._model_id()
+        entry = self._quotes.get(model or "")
+        fresh = entry and (time.time() - entry.get("t", 0)) < QUOTE_MAX_AGE
+        cost = self._current_cost()
+        if cost is None:
+            self.lbl_cost.setText("calculando…" if model else "—")
+            self.lbl_reach.setText("")
+        else:
+            self.lbl_cost.setText(f"{_num(cost)} {'crédito' if cost == 1 else 'créditos'} por imagen")
+            credits = getattr(self, "_credits", None)
+            self.lbl_reach.setText(f"te alcanza para ~{_num(credits // cost)}" if credits and cost else "")
+        if model and not fresh:
+            self._quote_timer.start()  # cotizar en segundo plano (con una pequeña espera)
+
+    def _fetch_quote(self):
+        model = self._model_id()
+        if not model:
+            return
+        if self._busy_now() and not self._quiet_job:
+            self._quote_timer.start(1500)  # reintentar cuando termine lo que pidió el usuario
+            return
+        self._run_worker(["quote", "--model", model])  # si había otra cotización, la reemplaza
 
     # -- comparación render / IA
     def _set_compare_mode(self, mode: str):
@@ -1253,6 +1397,12 @@ def _reopen_panel(current=None):
                 current._status(f"Actualizado, pero no se pudo reabrir solo ({exc}). Ciérralo y ábrelo con el botón REALIZE.")
             except RuntimeError:
                 pass
+
+
+def _num(value: float) -> str:
+    """Número a la colombiana: 2.620,3 (sin ',0' al final)."""
+    text = f"{float(value):,.1f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return text[:-2] if text.endswith(",0") else text
 
 
 def _short(balance) -> str:

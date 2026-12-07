@@ -69,13 +69,15 @@ async def run(args: argparse.Namespace) -> int:
 
     # Si la sesión de Higgsfield venció y no se pudo renovar sola, se abre el navegador para
     # volver a entrar en cualquier comando (antes solo en 'login', y generar fallaba).
-    interactive = True
+    interactive = args.cmd != "quote"  # cotizar va en segundo plano: nunca abre el navegador
     status("Conectando con Higgsfield...")
     async with hf_client.connect(url, interactive=interactive, status=status) as hf:
         if args.cmd == "login":
             emit("done", msg="Conectado a Higgsfield.", balance=await hf.balance())
         elif args.cmd == "balance":
             emit("done", balance=await hf.balance())
+        elif args.cmd == "quote":
+            emit("done", quote={"model": args.model, "costs": await hf.quote_all(args.model)})
         elif args.cmd == "models":
             models = await hf.list_image_models()
             emit("done", models=[
@@ -102,7 +104,11 @@ async def run(args: argparse.Namespace) -> int:
                 size=image_size(image),
                 use_unlim=bool(cfg.get("use_unlim", False)),
             )
-            emit("done", path=str(result), msg=f"Listo: {result.name}")
+            try:
+                bal = await hf.balance()  # saldo actualizado tras descontar la generación
+            except Exception:
+                bal = None
+            emit("done", path=str(result), msg=f"Listo: {result.name}", balance=bal)
     return 0
 
 
@@ -111,6 +117,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("login", "logout", "balance", "models"):
         sub.add_parser(name)
+    quote = sub.add_parser("quote")
+    quote.add_argument("--model", required=True)
     gen = sub.add_parser("generate")
     gen.add_argument("--image", required=True)
     gen.add_argument("--preset")
