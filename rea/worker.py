@@ -80,7 +80,10 @@ async def run(args: argparse.Namespace) -> int:
             models = await hf.list_image_models()
             emit("done", models=[
                 {"id": m.get("id"), "name": m.get("name"), "provider": m.get("provider_name"),
-                 "aspect_ratios": m.get("aspect_ratios"), "purpose": m.get("purpose")}
+                 "aspect_ratios": m.get("aspect_ratios"), "purpose": m.get("purpose"),
+                 "required": [p.get("name") for p in m.get("parameters") or [] if p.get("required") == "required"],
+                 "resolutions": next((p.get("options") for p in m.get("parameters") or []
+                                      if p.get("name") in ("resolution", "quality")), None)}
                 for m in models
             ])
         elif args.cmd == "generate":

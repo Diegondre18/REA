@@ -61,6 +61,22 @@ Si 3ds Max no encuentra Python, pon la ruta completa en `~/.rea/settings.json`:
 5. **Generar con IA**. El resultado se guarda como `nombre_AAAAMMDD_HHMMSS.png`.
 6. Mueve el deslizador **Render ↔ IA** para comparar.
 
+### Visor e historial
+
+- **Mezcla / Cortina:** compara render e IA con opacidad o arrastrando una línea sobre la imagen.
+- **Historial:** cada generación queda como miniatura bajo el visor (se guarda una copia del render
+  de origen en `~/.rea/history`). Al seleccionar una:
+  - **Usar render:** vuelve a generar desde ese render original.
+  - **Iterar sobre IA:** usa el resultado como nueva fuente para seguir ajustándolo.
+  - **Reusar ajustes:** carga su modelo, preset, prompt y resolución.
+  - **Quitar:** la saca del historial sin borrar tu imagen.
+
+### Modelos
+
+El menú muestra los modelos de imagen de Higgsfield que transforman una imagen de entrada,
+agrupados en *Recomendados para arquitectura*, *Fotografía inmobiliaria* y *Otros*. La lista se
+actualiza sola cada pocos días (o con el botón ↻).
+
 ### Actualizar
 
 Botón **"Actualizar plugin"** del panel: descarga la última versión (`git pull`) y reabre el panel con

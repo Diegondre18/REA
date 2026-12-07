@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 PANEL_FILE = Path(__file__).resolve()  # se guarda ya: en 3ds Max '__file__' es compartido y puede cambiar
@@ -39,7 +40,9 @@ except ImportError:  # fuera de 3ds Max (para probar la interfaz)
 
 from rea.presets import PresetStore
 import rea_brand as brand
+from rea import models_catalog
 from rea.framing import live_area
+from rea.history import HistoryStore
 from rea.pyfind import find_python
 from rea.settings import load_settings, rea_home, save_settings
 
@@ -48,7 +51,8 @@ RESOLUTIONS = ["1k", "2k", "4k"]
 WORKER_TIMEOUT_SECONDS = 20 * 60
 CREATE_NO_WINDOW = 0x08000000  # sin ventanas negras de consola en Windows
 NO_RESPONSE_SECONDS = 45  # si Python no dice nada en este tiempo, algo está mal
-FALLBACK_MODELS = ["nano_banana_pro", "nano_banana_2", "seedream_v4_5", "seedream_5_5", "flux_2", "gpt_image_2_6"]
+THUMB_W, THUMB_H = 132, 76   # miniaturas del historial
+HISTORY_SHOWN = 80            # cuántas se muestran en la franja
 
 
 # ---------------------------------------------------------------- captura en 3ds Max
@@ -292,37 +296,68 @@ class ReaPanel(QtWidgets.QWidget):
         self.ticker = QtCore.QTimer(self)
         self.ticker.setInterval(250)
         self.ticker.timeout.connect(self._tick)
+        self.history = HistoryStore()
+        self._models_age_days = None
+        self._models_count = 0
+        self._pending_job: dict | None = None
         self._build_ui()
         self._reload_presets()
+        self._load_models()
+        self._refresh_history()
 
     # -- interfaz
+    # -- interfaz: medidas comunes para que todo quede alineado
+    H = 30            # alto de controles
+    LABEL_W = 84      # ancho de etiquetas de campo
+    GAP = 8           # separación base
+
+    def _sized(self, w, height=None, width=None):
+        w.setFixedHeight(height or self.H)
+        if width:
+            w.setFixedWidth(width)
+        return w
+
+    def _title(self, text: str) -> QtWidgets.QLabel:
+        lbl = QtWidgets.QLabel(text)
+        lbl.setObjectName("Muted")
+        lbl.setFont(brand.inter(7.5, QtGui.QFont.DemiBold, spacing=2.2, caps=True))
+        return lbl
+
     def _section(self, parent_layout, title: str):
         """Título de sección (Inter SemiBold, mayúsculas espaciadas) + tarjeta."""
-        lbl = QtWidgets.QLabel(title)
-        lbl.setFont(brand.inter(7.5, QtGui.QFont.DemiBold, spacing=2.2, caps=True))
-        lbl.setObjectName("Muted")
+        parent_layout.addSpacing(10)
+        parent_layout.addWidget(self._title(title))
+        parent_layout.addSpacing(4)
         card = QtWidgets.QFrame()
         card.setObjectName("Card")
         lay = QtWidgets.QVBoxLayout(card)
         lay.setContentsMargins(12, 12, 12, 12)
-        lay.setSpacing(8)
-        parent_layout.addWidget(lbl)
+        lay.setSpacing(self.GAP)
         parent_layout.addWidget(card)
         return lay
 
     def _field(self, layout, label: str, widget_or_layout):
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(8)
+        row.setSpacing(self.GAP)
         lbl = QtWidgets.QLabel(label)
         lbl.setObjectName("FieldLabel")
-        lbl.setFont(brand.inter(8.5, QtGui.QFont.Light, spacing=0.6))
-        lbl.setFixedWidth(78)
-        row.addWidget(lbl)
+        lbl.setFont(brand.inter(8.5, QtGui.QFont.Light, spacing=0.4))
+        lbl.setFixedWidth(self.LABEL_W)
+        lbl.setFixedHeight(self.H)
+        lbl.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter)
+        row.addWidget(lbl, 0, QtCore.Qt.AlignTop)
         if isinstance(widget_or_layout, QtWidgets.QLayout):
             row.addLayout(widget_or_layout, 1)
         else:
             row.addWidget(widget_or_layout, 1)
         layout.addLayout(row)
+
+    def _ghost(self, text: str, tip: str = "", width=None, height=None) -> QtWidgets.QPushButton:
+        b = QtWidgets.QPushButton(text)
+        b.setObjectName("Ghost")
+        if tip:
+            b.setToolTip(tip)
+        return self._sized(b, height, width)
 
     def _build_ui(self):
         self.setObjectName("Panel")
@@ -331,23 +366,125 @@ class ReaPanel(QtWidgets.QWidget):
         root = QtWidgets.QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
+        root.addWidget(self._build_viewer(), 1)
+        root.addWidget(self._build_side())
+        self._connect()
 
-        # Visor (izquierda), estilo frame buffer
+    # ---- visor (izquierda): imagen, comparación e historial
+    def _build_viewer(self) -> QtWidgets.QWidget:
         viewer = QtWidgets.QFrame()
         viewer.setObjectName("Viewer")
         left = QtWidgets.QVBoxLayout(viewer)
-        left.setContentsMargins(14, 12, 14, 12)
-        left.setSpacing(8)
-        root.addWidget(viewer, 1)
+        left.setContentsMargins(16, 14, 16, 14)
+        left.setSpacing(self.GAP)
 
-        # Columna de controles (derecha)
+        top = QtWidgets.QHBoxLayout()
+        top.setSpacing(self.GAP)
+        top.addWidget(self._title("Visor"))
+        top.addSpacing(6)
+        self.mode_group = QtWidgets.QButtonGroup(self)
+        self.mode_group.setExclusive(True)
+        seg = QtWidgets.QHBoxLayout()
+        seg.setSpacing(0)
+        for text, mode, obj in (("Mezcla", CompareView.MIX, "SegL"), ("Cortina", CompareView.WIPE, "SegR")):
+            b = QtWidgets.QPushButton(text)
+            b.setObjectName(obj)
+            b.setCheckable(True)
+            b.setFont(brand.inter(8, QtGui.QFont.Medium, spacing=0.6))
+            b.setProperty("mode", mode)
+            b.setToolTip("Mezclar con opacidad" if mode == CompareView.MIX
+                         else "Arrastra la línea sobre la imagen: izquierda render, derecha IA")
+            self._sized(b, 26, 76)
+            self.mode_group.addButton(b)
+            seg.addWidget(b)
+        top.addLayout(seg)
+        top.addStretch(1)
+        self.lbl_file = QtWidgets.QLabel("")
+        self.lbl_file.setObjectName("Muted")
+        self.lbl_file.setFont(brand.inter(8, QtGui.QFont.Light, spacing=0.4))
+        top.addWidget(self.lbl_file)
+        left.addLayout(top)
+
+        self.view = CompareView(on_split=self._on_split_dragged)
+        self.view.setMinimumSize(560, 340)
+        left.addWidget(self.view, 1)
+
+        mix_row = QtWidgets.QHBoxLayout()
+        mix_row.setSpacing(10)
+        for text in ("RENDER", None, "IA"):
+            if text is None:
+                self.sld_mix = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+                self.sld_mix.setRange(0, 100)
+                self.sld_mix.setValue(100)
+                mix_row.addWidget(self.sld_mix, 1)
+            else:
+                lbl = QtWidgets.QLabel(text)
+                lbl.setObjectName("Muted")
+                lbl.setFont(brand.inter(7, QtGui.QFont.DemiBold, spacing=1.8))
+                lbl.setFixedWidth(46)
+                lbl.setAlignment(QtCore.Qt.AlignVCenter | (QtCore.Qt.AlignLeft if text == "RENDER" else QtCore.Qt.AlignRight))
+                mix_row.addWidget(lbl)
+        left.addLayout(mix_row)
+
+        # Historial
+        left.addSpacing(6)
+        hist_head = QtWidgets.QHBoxLayout()
+        hist_head.setSpacing(6)
+        hist_head.addWidget(self._title("Historial"))
+        self.lbl_hist_count = QtWidgets.QLabel("")
+        self.lbl_hist_count.setObjectName("Muted")
+        self.lbl_hist_count.setFont(brand.inter(8, QtGui.QFont.Light))
+        hist_head.addWidget(self.lbl_hist_count)
+        hist_head.addStretch(1)
+        self.btn_use_source = self._ghost("Usar render", "Volver a generar desde el render original de esta imagen", height=26)
+        self.btn_use_result = self._ghost("Iterar sobre IA", "Usar el resultado de la IA como nueva fuente", height=26)
+        self.btn_reuse = self._ghost("Reusar ajustes", "Cargar el modelo, el prompt y la resolución de esta imagen", height=26)
+        self.btn_open_item = self._ghost("Abrir", "Abrir la imagen generada", height=26)
+        self.btn_remove_item = self._ghost("Quitar", "Quitar del historial (no borra tu imagen)", height=26)
+        self.btn_open = self._ghost("Carpeta", "Abrir la carpeta de resultados", height=26)
+        self.history_actions = (self.btn_use_source, self.btn_use_result, self.btn_reuse, self.btn_open_item, self.btn_remove_item)
+        for b in (*self.history_actions, self.btn_open):
+            b.setFont(brand.inter(8))
+            hist_head.addWidget(b)
+        left.addLayout(hist_head)
+
+        self.history_list = QtWidgets.QListWidget()
+        self.history_list.setObjectName("History")
+        self.history_list.setViewMode(QtWidgets.QListView.IconMode)
+        self.history_list.setFlow(QtWidgets.QListView.LeftToRight)
+        self.history_list.setWrapping(False)
+        self.history_list.setMovement(QtWidgets.QListView.Static)
+        self.history_list.setHorizontalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
+        self.history_list.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.history_list.setIconSize(QtCore.QSize(THUMB_W, THUMB_H))
+        self.history_list.setGridSize(QtCore.QSize(THUMB_W + 14, THUMB_H + 36))
+        self.history_list.setSpacing(0)
+        self.history_list.setFixedHeight(THUMB_H + 56)
+        self.history_list.setFont(brand.inter(7.5, QtGui.QFont.Light))
+        left.addWidget(self.history_list)
+        return viewer
+
+    # ---- columna de controles (derecha), con scroll si la pantalla es baja
+    def _build_side(self) -> QtWidgets.QWidget:
         side = QtWidgets.QFrame()
         side.setObjectName("Side")
-        side.setFixedWidth(372)
-        outer = QtWidgets.QVBoxLayout(side)
-        outer.setContentsMargins(16, 14, 16, 10)
-        outer.setSpacing(6)
-        root.addWidget(side)
+        side.setFixedWidth(392)
+        side_lay = QtWidgets.QVBoxLayout(side)
+        side_lay.setContentsMargins(0, 0, 0, 0)
+        side_lay.setSpacing(0)
+
+        scroll = QtWidgets.QScrollArea()
+        scroll.setObjectName("SideScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        body = QtWidgets.QWidget()
+        body.setObjectName("SideBody")
+        outer = QtWidgets.QVBoxLayout(body)
+        outer.setContentsMargins(18, 16, 18, 8)
+        outer.setSpacing(0)
+        scroll.setWidget(body)
+        side_lay.addWidget(scroll, 1)
 
         # Encabezado: nombre del plugin + wordmark scene
         head = QtWidgets.QHBoxLayout()
@@ -366,169 +503,143 @@ class ReaPanel(QtWidgets.QWidget):
         mark.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
         head.addWidget(mark)
         outer.addLayout(head)
+        outer.addSpacing(10)
         divider = QtWidgets.QFrame()
         divider.setObjectName("Divider")
         outer.addWidget(divider)
-        outer.addSpacing(4)
 
         # Cuenta
         acc = self._section(outer, "Cuenta Higgsfield")
         a = QtWidgets.QHBoxLayout()
-        self.btn_login = QtWidgets.QPushButton("Conectar")
-        self.btn_balance = QtWidgets.QPushButton("Ver créditos")
+        a.setSpacing(self.GAP)
+        self.btn_login = self._sized(QtWidgets.QPushButton("Conectar"))
+        self.btn_balance = self._sized(QtWidgets.QPushButton("Ver créditos"))
         a.addWidget(self.btn_login)
         a.addWidget(self.btn_balance)
         acc.addLayout(a)
 
         # Fuente
         src = self._section(outer, "Fuente")
-        self.cmb_source = QtWidgets.QComboBox()
+        self.cmb_source = self._sized(QtWidgets.QComboBox())
         self.cmb_source.addItems(SOURCES)
         self._field(src, "Tomar de", self.cmb_source)
-        self.btn_capture = QtWidgets.QPushButton("Capturar")
+        self.btn_capture = self._sized(QtWidgets.QPushButton("Capturar"))
         src.addWidget(self.btn_capture)
+        self.lbl_source = QtWidgets.QLabel("Sin imagen de fuente todavía.")
+        self.lbl_source.setObjectName("Muted")
+        self.lbl_source.setFont(brand.inter(8, QtGui.QFont.Light))
+        self.lbl_source.setWordWrap(True)
+        src.addWidget(self.lbl_source)
 
         # Generar
         g = self._section(outer, "Generar")
         model_row = QtWidgets.QHBoxLayout()
-        self.cmb_model = QtWidgets.QComboBox()
-        self.cmb_model.setEditable(True)
-        self.cmb_model.addItems(FALLBACK_MODELS)
-        self.cmb_model.setCurrentText(self.cfg["model"])
-        self.btn_models = QtWidgets.QPushButton("↻")
-        self.btn_models.setObjectName("Ghost")
-        self.btn_models.setToolTip("Cargar la lista de modelos de Higgsfield")
-        self.btn_models.setFixedWidth(34)
+        model_row.setSpacing(self.GAP)
+        self.cmb_model = self._sized(QtWidgets.QComboBox())
+        self.cmb_model.setMaxVisibleItems(24)
+        self.cmb_model.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.cmb_model.setMinimumContentsLength(10)
+        self.btn_models = self._ghost("↻", "Actualizar la lista de modelos de Higgsfield", width=self.H)
         model_row.addWidget(self.cmb_model, 1)
         model_row.addWidget(self.btn_models)
         self._field(g, "Modelo", model_row)
 
-        self.cmb_preset = QtWidgets.QComboBox()
-        self._field(g, "Preset", self.cmb_preset)
+        preset_row = QtWidgets.QHBoxLayout()
+        preset_row.setSpacing(self.GAP)
+        self.cmb_preset = self._sized(QtWidgets.QComboBox())
+        preset_row.addWidget(self.cmb_preset, 1)
+        self._field(g, "Preset", preset_row)
         prow = QtWidgets.QHBoxLayout()
-        self.btn_new = QtWidgets.QPushButton("Nuevo")
-        self.btn_update = QtWidgets.QPushButton("Guardar")
-        self.btn_update.setToolTip("Guardar el texto en el preset elegido")
-        self.btn_delete = QtWidgets.QPushButton("Borrar")
+        prow.setSpacing(self.GAP)
+        prow.addSpacing(self.LABEL_W)
+        self.btn_new = self._ghost("Nuevo", "Crear un preset con el texto actual")
+        self.btn_update = self._ghost("Guardar", "Guardar el texto en el preset elegido")
+        self.btn_delete = self._ghost("Borrar", "Borrar el preset elegido")
         for b in (self.btn_new, self.btn_update, self.btn_delete):
-            b.setObjectName("Ghost")
-            prow.addWidget(b)
+            prow.addWidget(b, 1)
         g.addLayout(prow)
         self.txt_prompt = QtWidgets.QPlainTextEdit()
-        self.txt_prompt.setFixedHeight(96)
+        self.txt_prompt.setFixedHeight(104)
         self.txt_prompt.setPlaceholderText("Describe la luz, la atmósfera y los materiales (en inglés funciona mejor).")
         g.addWidget(self.txt_prompt)
 
         res_row = QtWidgets.QHBoxLayout()
+        res_row.setSpacing(14)
         self.res_group = QtWidgets.QButtonGroup(self)
         for r in RESOLUTIONS:
             rb = QtWidgets.QRadioButton(r.upper())
             rb.setProperty("res", r)
             rb.setChecked(r == self.cfg["resolution"])
+            rb.setFixedHeight(self.H)
             self.res_group.addButton(rb)
             res_row.addWidget(rb)
         res_row.addStretch(1)
         self._field(g, "Resolución", res_row)
 
         out_row = QtWidgets.QHBoxLayout()
-        self.txt_out = QtWidgets.QLineEdit(self.cfg["output_dir"])
-        self.btn_out = QtWidgets.QPushButton("…")
-        self.btn_out.setObjectName("Ghost")
-        self.btn_out.setFixedWidth(34)
+        out_row.setSpacing(self.GAP)
+        self.txt_out = self._sized(QtWidgets.QLineEdit(self.cfg["output_dir"]))
+        self.txt_out.setToolTip(self.cfg["output_dir"])
+        self.btn_out = self._ghost("…", "Elegir carpeta de salida", width=self.H)
         out_row.addWidget(self.txt_out, 1)
         out_row.addWidget(self.btn_out)
         self._field(g, "Guardar en", out_row)
-        self.txt_name = QtWidgets.QLineEdit(self.cfg["base_name"])
+        self.txt_name = self._sized(QtWidgets.QLineEdit(self.cfg["base_name"]))
         self._field(g, "Nombre", self.txt_name)
 
-        self.btn_generate = QtWidgets.QPushButton("GENERAR")
+        g.addSpacing(4)
+        gen_row = QtWidgets.QHBoxLayout()
+        gen_row.setSpacing(self.GAP)
+        self.btn_generate = self._sized(QtWidgets.QPushButton("GENERAR"), 40)
         self.btn_generate.setObjectName("Primary")
         self.btn_generate.setFont(brand.inter(9.5, QtGui.QFont.Bold, spacing=2.4))
         self.btn_generate.setCursor(QtCore.Qt.PointingHandCursor)
-        self.btn_cancel = QtWidgets.QPushButton("Cancelar")
-        self.btn_cancel.setObjectName("Ghost")
+        self.btn_cancel = self._ghost("Cancelar", height=40, width=96)
         self.btn_cancel.setEnabled(False)
-        gen_row = QtWidgets.QHBoxLayout()
-        gen_row.addWidget(self.btn_generate, 3)
-        gen_row.addWidget(self.btn_cancel, 1)
-        g.addSpacing(2)
+        gen_row.addWidget(self.btn_generate, 1)
+        gen_row.addWidget(self.btn_cancel)
         g.addLayout(gen_row)
+        outer.addStretch(1)
 
-        # Resultado
-        res_lbl = QtWidgets.QLabel("Resultado")
-        res_lbl.setObjectName("Muted")
-        res_lbl.setFont(brand.inter(7.5, QtGui.QFont.DemiBold, spacing=2.2, caps=True))
-        top_bar = QtWidgets.QHBoxLayout()
-        top_bar.addWidget(res_lbl)
-        top_bar.addSpacing(12)
-        self.mode_group = QtWidgets.QButtonGroup(self)
-        self.mode_group.setExclusive(True)
-        for text, mode, obj in (("Mezcla", CompareView.MIX, "SegL"), ("Cortina", CompareView.WIPE, "SegR")):
-            b = QtWidgets.QPushButton(text)
-            b.setObjectName(obj)
-            b.setCheckable(True)
-            b.setFont(brand.inter(8, QtGui.QFont.Medium, spacing=0.6))
-            b.setProperty("mode", mode)
-            b.setToolTip("Mezclar con opacidad" if mode == CompareView.MIX else "Arrastra la línea sobre la imagen: izquierda render, derecha IA")
-            self.mode_group.addButton(b)
-            top_bar.addWidget(b)
-        top_bar.addStretch(1)
-        self.lbl_file = QtWidgets.QLabel("")
-        self.lbl_file.setObjectName("Muted")
-        self.lbl_file.setFont(brand.inter(8, QtGui.QFont.Light, spacing=0.6))
-        top_bar.addWidget(self.lbl_file)
-        left.addLayout(top_bar)
-        self.view = CompareView(on_split=self._on_split_dragged)
-        self.view.setMinimumSize(560, 380)
-        left.addWidget(self.view, 1)
-        mix_row = QtWidgets.QHBoxLayout()
-        for text in ("RENDER", None, "IA"):
-            if text is None:
-                self.sld_mix = QtWidgets.QSlider(QtCore.Qt.Horizontal)
-                self.sld_mix.setRange(0, 100)
-                self.sld_mix.setValue(100)
-                mix_row.addWidget(self.sld_mix, 1)
-            else:
-                lbl = QtWidgets.QLabel(text)
-                lbl.setObjectName("Muted")
-                lbl.setFont(brand.inter(7, QtGui.QFont.DemiBold, spacing=1.8))
-                mix_row.addWidget(lbl)
-        left.addLayout(mix_row)
-        bottom = QtWidgets.QHBoxLayout()
-        self.btn_open = QtWidgets.QPushButton("Abrir carpeta")
-        self.btn_update_plugin = QtWidgets.QPushButton("Actualizar plugin")
-        self.btn_update_plugin.setToolTip("Descarga la última versión y reabre el panel")
-        for b in (self.btn_open, self.btn_update_plugin):
-            b.setObjectName("Ghost")
-            bottom.addWidget(b, 1)
-        left.addLayout(bottom)
-
+        # Barra inferior fija (fuera del scroll): estado + firma
+        foot_box = QtWidgets.QFrame()
+        foot_box.setObjectName("SideFoot")
+        fl = QtWidgets.QVBoxLayout(foot_box)
+        fl.setContentsMargins(18, 10, 18, 12)
+        fl.setSpacing(10)
         self.lbl_status = QtWidgets.QLabel("Listo.")
         self.lbl_status.setObjectName("Status")
         self.lbl_status.setWordWrap(True)
         self.lbl_status.setFont(brand.inter(8.5))
-        outer.addWidget(self.lbl_status)
-
-        # Pie: firma del autor y marca
+        self.lbl_status.setMinimumHeight(18)
+        fl.addWidget(self.lbl_status)
         divider2 = QtWidgets.QFrame()
         divider2.setObjectName("Divider")
-        outer.addWidget(divider2)
-        foot = QtWidgets.QHBoxLayout()
-        credits = QtWidgets.QVBoxLayout()
-        credits.setSpacing(0)
+        fl.addWidget(divider2)
+        line1 = QtWidgets.QHBoxLayout()
         author = QtWidgets.QLabel(brand.AUTHOR)
         author.setFont(brand.inter(7.5, QtGui.QFont.Medium, spacing=0.4))
+        line1.addWidget(author, 1, QtCore.Qt.AlignVCenter)
+        small_mark = QtWidgets.QLabel(brand.wordmark_html())
+        small_mark.setFont(brand.wordmark(11))
+        line1.addWidget(small_mark, 0, QtCore.Qt.AlignVCenter)
+        line2 = QtWidgets.QHBoxLayout()
         studio = QtWidgets.QLabel(f"{brand.STUDIO_LINE}  ·  v{brand.VERSION}")
         studio.setObjectName("Muted")
         studio.setFont(brand.inter(7, QtGui.QFont.Light, spacing=1.2))
-        credits.addWidget(author)
-        credits.addWidget(studio)
-        foot.addLayout(credits, 1)
-        small_mark = QtWidgets.QLabel(brand.wordmark_html())
-        small_mark.setFont(brand.wordmark(11))
-        foot.addWidget(small_mark)
-        outer.addLayout(foot)
+        line2.addWidget(studio, 1, QtCore.Qt.AlignVCenter)
+        self.btn_update_plugin = self._ghost("Actualizar plugin", "Descarga la última versión del plugin y reabre el panel", height=24)
+        self.btn_update_plugin.setFont(brand.inter(7.5))
+        line2.addWidget(self.btn_update_plugin, 0, QtCore.Qt.AlignVCenter)
+        foot = QtWidgets.QVBoxLayout()
+        foot.setSpacing(4)
+        foot.addLayout(line1)
+        foot.addLayout(line2)
+        fl.addLayout(foot)
+        side_lay.addWidget(foot_box)
+        return side
 
+    def _connect(self):
         self.btn_login.clicked.connect(lambda: self._run_worker(["login"]))
         self.btn_balance.clicked.connect(lambda: self._run_worker(["balance"]))
         self.btn_models.clicked.connect(lambda: self._run_worker(["models"]))
@@ -545,6 +656,186 @@ class ReaPanel(QtWidgets.QWidget):
         self._set_compare_mode(self.cfg.get("compare_mode", CompareView.MIX))
         self.btn_open.clicked.connect(self._open_out_dir)
         self.btn_update_plugin.clicked.connect(self._update_plugin)
+        self.history_list.currentItemChanged.connect(lambda *_: self._on_history_selected())
+        self.btn_use_source.clicked.connect(lambda: self._history_as_source("source"))
+        self.btn_use_result.clicked.connect(lambda: self._history_as_source("result"))
+        self.btn_reuse.clicked.connect(self._history_reuse_settings)
+        self.btn_open_item.clicked.connect(self._history_open)
+        self.btn_remove_item.clicked.connect(self._history_remove)
+
+    # -- modelos: menú agrupado, con caché local y actualización automática
+    def _models_cache_path(self) -> Path:
+        return rea_home() / "models.json"
+
+    def _load_models(self):
+        """Llena el menú con la lista guardada (o la básica si aún no se ha descargado)."""
+        models = None
+        try:
+            data = json.loads(self._models_cache_path().read_text(encoding="utf-8"))
+            models = data.get("models")
+            self._models_age_days = (time.time() - float(data.get("saved", 0))) / 86400
+        except (OSError, ValueError, TypeError):
+            self._models_age_days = None
+        self._fill_models(models or models_catalog.FALLBACK)
+
+    def _fill_models(self, models: list[dict]):
+        current = self._model_id() or self.cfg.get("model", "nano_banana_pro")
+        groups = models_catalog.organize(models)
+        cmb = self.cmb_model
+        cmb.blockSignals(True)
+        cmb.clear()
+        heading_font = brand.inter(7.5, QtGui.QFont.DemiBold, spacing=1.6, caps=True)
+        for title, items in groups:
+            cmb.addItem(title)
+            idx = cmb.count() - 1
+            item = cmb.model().item(idx)
+            item.setEnabled(False)  # encabezado de grupo, no se puede elegir
+            item.setFont(heading_font)
+            item.setForeground(QtGui.QColor(brand.ORANGE))
+            for model_id, text in items:
+                cmb.addItem(text, model_id)
+        found = cmb.findData(current)
+        if found < 0:  # el modelo guardado ya no existe: el primero recomendado
+            found = next((i for i in range(cmb.count()) if cmb.itemData(i)), -1)
+        cmb.setCurrentIndex(found)
+        cmb.blockSignals(False)
+        self._models_count = sum(len(items) for _, items in groups)
+
+    def _model_id(self) -> str | None:
+        if not hasattr(self, "cmb_model") or self.cmb_model.count() == 0:
+            return None
+        return self.cmb_model.currentData()
+
+    def _models_stale(self) -> bool:
+        return self._models_age_days is None or self._models_age_days > 3
+
+    # -- historial
+    def _refresh_history(self, select_id: str | None = None):
+        lst = self.history_list
+        lst.blockSignals(True)
+        lst.clear()
+        entries = self.history.entries()
+        for e in entries[:HISTORY_SHOWN]:
+            item = QtWidgets.QListWidgetItem()
+            item.setData(QtCore.Qt.UserRole, e["id"])
+            item.setIcon(QtGui.QIcon(self._thumb(e)))
+            when = e.get("created", "")[5:16].replace("T", "  ")  # MM-DD  HH:MM
+            item.setText(f"{self._model_short(e.get('model'))}\n{when}")
+            item.setToolTip(
+                f"{e.get('model', '')}  ·  {e.get('resolution', '').upper()}\n"
+                f"Preset: {e.get('preset') or '—'}\n{Path(e['result']).name}"
+            )
+            item.setTextAlignment(QtCore.Qt.AlignHCenter | QtCore.Qt.AlignTop)
+            lst.addItem(item)
+            if e["id"] == select_id:
+                lst.setCurrentItem(item)
+        lst.blockSignals(False)
+        total = len(entries)
+        self.lbl_hist_count.setText(f"{total} generaciones" if total != 1 else "1 generación")
+        self._update_history_actions()
+
+    def _model_short(self, model_id: str | None) -> str:
+        if not model_id:
+            return "—"
+        idx = self.cmb_model.findData(model_id)
+        text = self.cmb_model.itemText(idx).strip() if idx >= 0 else model_id
+        return text.split("  ·  ")[0][:22]
+
+    def _thumb(self, entry: dict) -> QtGui.QPixmap:
+        """Miniatura en disco: se crea una vez para no cargar imágenes grandes cada vez."""
+        path = self.history.thumb_path(entry["id"])
+        pix = QtGui.QPixmap(str(path)) if path.exists() else QtGui.QPixmap()
+        if pix.isNull():
+            src = entry["result"] if Path(entry["result"]).exists() else entry.get("source", "")
+            full = QtGui.QPixmap(src)
+            if full.isNull():
+                pix = QtGui.QPixmap(THUMB_W, THUMB_H)
+                pix.fill(QtGui.QColor(brand.GRAY2))
+                return pix
+            pix = full.scaled(THUMB_W, THUMB_H, QtCore.Qt.KeepAspectRatioByExpanding, QtCore.Qt.SmoothTransformation)
+            pix = pix.copy((pix.width() - THUMB_W) // 2, (pix.height() - THUMB_H) // 2, THUMB_W, THUMB_H)
+            pix.save(str(path), "JPG", 85)
+        return pix
+
+    def _selected_entry(self) -> dict | None:
+        item = self.history_list.currentItem()
+        return self.history.get(item.data(QtCore.Qt.UserRole)) if item else None
+
+    def _update_history_actions(self):
+        entry = self._selected_entry()
+        has = entry is not None
+        for b in self.history_actions:
+            b.setEnabled(has)
+        if has:
+            self.btn_use_result.setEnabled(Path(entry["result"]).exists())
+            self.btn_open_item.setEnabled(Path(entry["result"]).exists())
+            self.btn_use_source.setEnabled(Path(entry["source"]).exists())
+
+    def _on_history_selected(self):
+        self._update_history_actions()
+        entry = self._selected_entry()
+        if entry is None:
+            return
+        self.view.source = None
+        self.view.result = None
+        src = entry["source"] if Path(entry["source"]).exists() else None
+        res = entry["result"] if Path(entry["result"]).exists() else None
+        self.view.set_images(source=src, result=res)
+        if res:
+            self._show_file_info(res)
+            self._status(f"Historial: {Path(res).name}  ·  {self._model_short(entry.get('model'))}")
+        else:
+            self._status("Esta imagen ya no está en su carpeta (se movió o se borró).")
+
+    def _history_as_source(self, which: str):
+        entry = self._selected_entry()
+        if entry is None:
+            return
+        path = Path(entry[which])
+        if not path.exists():
+            self._status("Ese archivo ya no existe.")
+            return
+        self._set_source(path, "render original del historial" if which == "source" else "resultado IA del historial (iterar)")
+
+    def _history_reuse_settings(self):
+        entry = self._selected_entry()
+        if entry is None:
+            return
+        idx = self.cmb_model.findData(entry.get("model"))
+        if idx >= 0:
+            self.cmb_model.setCurrentIndex(idx)
+        if entry.get("preset") in self.presets.names():
+            self.cmb_preset.setCurrentText(entry["preset"])
+        if entry.get("prompt") is not None:
+            self.txt_prompt.setPlainText(entry["prompt"])
+        for b in self.res_group.buttons():
+            b.setChecked(b.property("res") == entry.get("resolution"))
+        self._status("Ajustes cargados: modelo, preset, prompt y resolución de esa generación.")
+
+    def _history_open(self):
+        entry = self._selected_entry()
+        if entry and Path(entry["result"]).exists():
+            QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(entry["result"]))
+
+    def _history_remove(self):
+        entry = self._selected_entry()
+        if entry is None:
+            return
+        self.history.remove(entry["id"])
+        self._refresh_history()
+        self._status("Quitado del historial. Tu imagen sigue en su carpeta.")
+
+    def _set_source(self, path: Path, origin: str):
+        """Define la imagen de fuente actual y la muestra en el visor."""
+        self.source_path = Path(path)
+        self.view.source = None
+        self.view.result = None
+        self.view.set_images(source=str(self.source_path))
+        self._show_file_info(str(self.source_path))
+        pix = QtGui.QPixmap(str(self.source_path))
+        size = f"  ·  {pix.width()} × {pix.height()} px" if not pix.isNull() else ""
+        self.lbl_source.setText(f"Fuente actual: {origin}{size}")
+        self._status(f"Fuente lista ({origin}). Ya puedes generar.")
 
     # -- presets
     def _reload_presets(self, select: str | None = None):
@@ -601,11 +892,8 @@ class ReaPanel(QtWidgets.QWidget):
         except Exception as exc:
             self._status(f"Error al capturar: {exc}")
             return False
-        self.view.source = None
-        self.view.result = None  # el resultado anterior era de otra captura
-        self.view.set_images(source=str(self.source_path))
-        self._show_file_info(str(self.source_path))
-        self._status(f"Imagen lista: {self.source_path.name}{note}")
+        origin = ("archivo " + self.source_path.name) if choice == 2 else ("último render" if choice == 0 else "viewport")
+        self._set_source(self.source_path, origin)
         return True
 
     # -- generar
@@ -613,13 +901,21 @@ class ReaPanel(QtWidgets.QWidget):
         if self.source_path is None and not self._capture():
             return
         res = self.res_group.checkedButton().property("res")
+        model_id = self._model_id()
+        if not model_id:
+            self._status("Elige un modelo.")
+            return
         self.cfg.update({
-            "model": self.cmb_model.currentText().strip(),
+            "model": model_id,
             "resolution": res,
             "output_dir": self.txt_out.text().strip(),
             "base_name": self.txt_name.text().strip() or "realize",
         })
         save_settings(self.cfg)
+        self._pending_job = {
+            "source": str(self.source_path), "model": model_id, "resolution": res,
+            "preset": self.cmb_preset.currentText(), "prompt": self.txt_prompt.toPlainText(),
+        }
         self._run_worker([
             "generate", "--image", str(self.source_path),
             "--prompt", self.txt_prompt.toPlainText(),
@@ -677,6 +973,7 @@ class ReaPanel(QtWidgets.QWidget):
         self.log_path = rea_home() / "worker.log"
         self.run_label = f"{python} -m rea.worker {args[0]}"
         self._log(f"\n=== {QtCore.QDateTime.currentDateTime().toString('yyyy-MM-dd hh:mm:ss')} :: {self.run_label}")
+        self._current_cmd = args[0]
         kwargs = {"creationflags": CREATE_NO_WINDOW} if os.name == "nt" else {}
         try:
             self.popen = subprocess.Popen(
@@ -762,6 +1059,17 @@ class ReaPanel(QtWidgets.QWidget):
             detail = self.stderr_tail[-1] if self.stderr_tail else f"código {code}"
             self._status(f"Error: {detail}  (detalle en {self.log_path})")
         self._set_busy(False)
+        # Con la sesión ya activa, actualizar en silencio la lista de modelos si está vieja.
+        if code == 0 and getattr(self, "_current_cmd", "") != "models" and self._models_stale():
+            QtCore.QTimer.singleShot(300, self._refresh_models_quietly)
+
+    def _refresh_models_quietly(self):
+        if self._busy_now():
+            return
+        self._quiet_models = True
+        keep = self.last_msg
+        self._run_worker(["models"])
+        self._status(keep)
 
     def _close_files(self):
         for fh in (getattr(self, "out_fh", None), getattr(self, "err_fh", None)):
@@ -802,15 +1110,32 @@ class ReaPanel(QtWidgets.QWidget):
             self._status(f"Error: {ev.get('msg')}")
         elif kind == "done":
             if "models" in ev:
-                current = self.cmb_model.currentText()
-                self.cmb_model.clear()
-                self.cmb_model.addItems([m["id"] for m in ev["models"] if m.get("id")])
-                self.cmb_model.setCurrentText(current)
-                self._status(f"{len(ev['models'])} modelos cargados.")
+                try:
+                    self._models_cache_path().write_text(
+                        json.dumps({"saved": time.time(), "models": ev["models"]}, ensure_ascii=False), encoding="utf-8")
+                except OSError:
+                    pass
+                self._models_age_days = 0
+                self._fill_models(ev["models"])
+                if getattr(self, "_quiet_models", False):
+                    self._quiet_models = False
+                else:
+                    self._status(f"Lista de modelos actualizada: {self._models_count} modelos disponibles.")
             elif "path" in ev:
                 self.last_result = ev["path"]
                 self.view.set_images(result=self.last_result)
                 self._show_file_info(self.last_result)
+                job, self._pending_job = self._pending_job or {}, None
+                try:
+                    entry = self.history.add(job.get("source", str(self.source_path)), self.last_result,
+                                             **{k: v for k, v in job.items() if k != "source"})
+                    self._refresh_history(select_id=None)
+                    self.history_list.blockSignals(True)
+                    self.history_list.setCurrentRow(0)
+                    self.history_list.blockSignals(False)
+                    self._update_history_actions()
+                except OSError as exc:
+                    self._log(f"No se pudo guardar en el historial: {exc}")
                 if self.view.mode == CompareView.MIX:  # en cortina se respeta la posición de la línea
                     self.sld_mix.setValue(100)
                 self._status(ev.get("msg", "Listo."))
@@ -856,7 +1181,8 @@ class ReaPanel(QtWidgets.QWidget):
 
     # -- utilidades
     def _set_busy(self, busy: bool):
-        for w in (self.btn_generate, self.btn_login, self.btn_balance, self.btn_models, self.btn_capture):
+        for w in (self.btn_generate, self.btn_login, self.btn_balance, self.btn_models, self.btn_capture,
+                  self.btn_update_plugin):
             w.setEnabled(not busy)
         self.btn_cancel.setEnabled(busy)
 

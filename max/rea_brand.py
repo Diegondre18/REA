@@ -14,7 +14,7 @@ PLUGIN_NAME = "REALIZE"
 TAGLINE = "RENDER  →  PHOTO"
 AUTHOR = "Elaborada por Diego Alejandro Herrera"
 STUDIO_LINE = "@scene.arch  ·  scenearch.com"
-VERSION = "0.2"
+VERSION = "0.3"
 
 # --- Paleta de marca (CLAUDE.md §2) -----------------------------------------------------
 ORANGE = "#FF551E"
@@ -94,12 +94,24 @@ def stylesheet() -> str:
     QPushButton#SegR {{ border-top-right-radius: 5px; border-bottom-right-radius: 5px; }}
     QPushButton#SegL:checked, QPushButton#SegR:checked {{ color: {BLACK}; background: {ORANGE}; border-color: {ORANGE}; }}
     QPushButton#SegL:hover:!checked, QPushButton#SegR:hover:!checked {{ color: {WHITE}; }}
+    QScrollArea#SideScroll, QWidget#SideBody {{ background: {BLACK}; border: none; }}
+    QFrame#SideFoot {{ background: {BLACK}; }}
+    QListWidget#History {{
+        background: #111111; border: 1px solid {GRAY}; border-radius: 6px; padding: 6px; outline: none;
+        color: {MUTED};
+    }}
+    QListWidget#History::item {{ border: 1px solid transparent; border-radius: 4px; padding: 4px 2px 2px 2px; }}
+    QListWidget#History::item:hover {{ border-color: {LINE}; color: {WHITE}; }}
+    QListWidget#History::item:selected {{ border-color: {ORANGE}; background: {GRAY}; color: {WHITE}; }}
+    QScrollBar:horizontal {{ background: transparent; height: 8px; }}
+    QScrollBar::handle:horizontal {{ background: {LINE}; border-radius: 4px; min-width: 24px; }}
+    QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
     QFrame#Card {{ background: {GRAY}; border: 1px solid {GRAY2}; border-radius: 8px; }}
     QFrame#Divider {{ background: {GRAY2}; max-height: 1px; min-height: 1px; border: none; }}
     QLabel {{ background: transparent; }}
     QLabel#FieldLabel {{ color: {MUTED}; font-weight: 300; }}
     QLabel#Muted {{ color: {FAINT}; }}
-    QLabel#Status {{ color: {MUTED}; padding: 2px 2px; }}
+    QLabel#Status {{ color: {MUTED}; padding: 0; }}
     QLabel#Status[state="error"] {{ color: {ORANGE}; }}
     QLabel#Status[state="ok"] {{ color: {WHITE}; }}
 
