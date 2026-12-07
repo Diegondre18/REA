@@ -71,6 +71,19 @@ Si 3ds Max no encuentra Python, pon la ruta completa en `~/.rea/settings.json`:
   - **Reusar ajustes:** carga su modelo, preset, prompt y resolución.
   - **Quitar:** la saca del historial sin borrar tu imagen.
 
+### Región (como el Region render de Corona)
+
+1. Con un resultado de la IA en el visor, activa **Región** y arrastra un rectángulo sobre la imagen
+   (se mueve arrastrando desde adentro y se ajusta desde las esquinas).
+2. Escribe qué cambiar en esa zona (opcional) y presiona **GENERAR REGIÓN**.
+3. Solo esa zona cambia: el plugin pega la región con borde difuminado y fuera del rectángulo la
+   imagen queda idéntica. Se guarda como `nombre_region_AAAAMMDD_HHMMSS.png` y en el historial,
+   para comparar **ANTES / DESPUÉS** con la cortina.
+
+El método lo elige el plugin: si el modelo acepta máscara (Nano Banana 2 / 2.1, FLUX 3.1,
+Ideogram 4.5 / 4.6) manda la imagen completa con máscara; si no, manda solo la región con un margen
+de contexto y la pega de vuelta. Una región cuesta lo mismo que una imagen completa.
+
 ### Modelos
 
 El menú muestra los modelos de imagen de Higgsfield que transforman una imagen de entrada,

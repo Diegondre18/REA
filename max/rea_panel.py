@@ -25,7 +25,7 @@ if str(PANEL_FILE.parent) not in sys.path:
     sys.path.insert(0, str(PANEL_FILE.parent))
 
 # Al reabrir el panel se vuelve a cargar el código de 'rea' (por si se actualizó) sin reiniciar 3ds Max.
-for _name in [m for m in sys.modules if m in ("rea", "rea_brand") or m.startswith("rea.")]:
+for _name in [m for m in sys.modules if m in ("rea", "rea_brand", "rea_region") or m.startswith("rea.")]:
     del sys.modules[_name]
 
 try:  # 3ds Max 2025+ usa PySide6; 2023-2024 usan PySide2
@@ -40,6 +40,7 @@ except ImportError:  # fuera de 3ds Max (para probar la interfaz)
 
 from rea.presets import PresetStore
 import rea_brand as brand
+import rea_region
 from rea import models_catalog
 from rea.framing import live_area
 from rea.history import HistoryStore
@@ -54,6 +55,7 @@ NO_RESPONSE_SECONDS = 45  # si Python no dice nada en este tiempo, algo está ma
 THUMB_W, THUMB_H = 132, 76   # miniaturas del historial
 HISTORY_SHOWN = 80            # cuántas se muestran en la franja
 QUOTE_MAX_AGE = 3 * 86400     # los precios se vuelven a consultar cada 3 días
+PROVIDER_ROLE = QtCore.Qt.UserRole + 1
 
 
 # ---------------------------------------------------------------- captura en 3ds Max
@@ -135,9 +137,16 @@ class CompareView(QtWidgets.QFrame):
 
     MIX, WIPE = "mix", "wipe"
 
-    def __init__(self, parent=None, on_split=None):
+    def __init__(self, parent=None, on_split=None, on_region=None):
         super().__init__(parent)
         self.setObjectName("Canvas")
+        self.source_file: str | None = None
+        self.result_file: str | None = None
+        self.labels = ("RENDER", "IA")
+        self.region_tool = False
+        self.region: QtCore.QRectF | None = None  # en coordenadas normalizadas de la imagen (0..1)
+        self.on_region = on_region
+        self._region_drag = None  # ("new"|"move"|"tl"|"tr"|"bl"|"br", punto inicial, región inicial)
         self.setMinimumSize(320, 240)
         self.setMouseTracking(True)
         self.source: QtGui.QPixmap | None = None
@@ -154,9 +163,110 @@ class CompareView(QtWidgets.QFrame):
     def set_images(self, source: str | None = None, result: str | None = None):
         if source:
             self.source = QtGui.QPixmap(source)
+            self.source_file = source
         if result:
             self.result = QtGui.QPixmap(result)
+            self.result_file = result
         self._cache_key = None
+        self.update()
+
+    def clear(self):
+        self.labels = ("RENDER", "IA")
+        self.source = self.result = None
+        self.source_file = self.result_file = None
+        self._cache_key = None
+        self.update()
+
+    # -- herramienta región (sobre el resultado de la IA)
+    def set_region_tool(self, on: bool):
+        self.region_tool = on
+        self._region_drag = None
+        self.setCursor(QtCore.Qt.CrossCursor if on else
+                       (QtCore.Qt.SplitHCursor if self.mode == self.WIPE else QtCore.Qt.ArrowCursor))
+        self.update()
+
+    def set_region(self, rect: QtCore.QRectF | None):
+        self.region = rect
+        if self.on_region:
+            self.on_region(self.region_pixels())
+        self.update()
+
+    def region_pixels(self) -> QtCore.QRect | None:
+        """La región en píxeles de la imagen del resultado."""
+        if self.region is None or self.result is None or self.result.isNull():
+            return None
+        w, h = self.result.width(), self.result.height()
+        r = self.region.normalized()
+        rect = QtCore.QRect(round(r.x() * w), round(r.y() * h), round(r.width() * w), round(r.height() * h))
+        return rect.intersected(QtCore.QRect(0, 0, w, h))
+
+    def _to_norm(self, pos: QtCore.QPointF) -> QtCore.QPointF:
+        rect = self._target_rect()
+        x = (pos.x() - rect.x()) / max(1, rect.width())
+        y = (pos.y() - rect.y()) / max(1, rect.height())
+        return QtCore.QPointF(min(1.0, max(0.0, x)), min(1.0, max(0.0, y)))
+
+    def _region_widget_rect(self) -> QtCore.QRectF | None:
+        if self.region is None:
+            return None
+        rect = self._target_rect()
+        r = self.region.normalized()
+        return QtCore.QRectF(rect.x() + r.x() * rect.width(), rect.y() + r.y() * rect.height(),
+                             r.width() * rect.width(), r.height() * rect.height())
+
+    def _region_hit(self, pos: QtCore.QPointF) -> str | None:
+        wr = self._region_widget_rect()
+        if wr is None:
+            return None
+        corners = {"tl": wr.topLeft(), "tr": wr.topRight(), "bl": wr.bottomLeft(), "br": wr.bottomRight()}
+        for name, c in corners.items():
+            if abs(pos.x() - c.x()) <= 9 and abs(pos.y() - c.y()) <= 9:
+                return name
+        return "move" if wr.contains(pos) else None
+
+    def _region_press(self, pos: QtCore.QPointF):
+        hit = self._region_hit(pos)
+        start = self._to_norm(pos)
+        if hit is None:
+            self.region = QtCore.QRectF(start, start)
+            hit = "br"
+        self._region_drag = (hit, start, QtCore.QRectF(self.region.normalized()))
+
+    def _region_move(self, pos: QtCore.QPointF):
+        if not self._region_drag:
+            cursor = {"tl": QtCore.Qt.SizeFDiagCursor, "br": QtCore.Qt.SizeFDiagCursor,
+                      "tr": QtCore.Qt.SizeBDiagCursor, "bl": QtCore.Qt.SizeBDiagCursor,
+                      "move": QtCore.Qt.SizeAllCursor}.get(self._region_hit(pos), QtCore.Qt.CrossCursor)
+            self.setCursor(cursor)
+            return
+        kind, start, orig = self._region_drag
+        now = self._to_norm(pos)
+        r = QtCore.QRectF(orig)
+        if kind == "move":
+            dx = min(max(now.x() - start.x(), -orig.left()), 1 - orig.right())
+            dy = min(max(now.y() - start.y(), -orig.top()), 1 - orig.bottom())
+            r.translate(dx, dy)
+        else:
+            if "l" in kind:
+                r.setLeft(now.x())
+            if "r" in kind:
+                r.setRight(now.x())
+            if "t" in kind:
+                r.setTop(now.y())
+            if "b" in kind:
+                r.setBottom(now.y())
+        self.region = r
+        self.update()
+
+    def _region_release(self):
+        self._region_drag = None
+        px = self.region_pixels()
+        if px is None or px.width() < 8 or px.height() < 8:
+            self.region = None
+        else:
+            self.region = self.region.normalized()
+        if self.on_region:
+            self.on_region(self.region_pixels())
         self.update()
 
     def set_mix(self, value: float):
@@ -213,7 +323,10 @@ class CompareView(QtWidgets.QFrame):
             painter.drawText(self.contentsRect(), QtCore.Qt.AlignCenter, "Sin imagen todavía")
             painter.end()
             return
-        if self.mode == self.WIPE and src is not None and res is not None:
+        if self.region_tool and res is not None:
+            painter.drawPixmap(rect.topLeft(), res)
+            self._draw_region(painter, rect)
+        elif self.mode == self.WIPE and src is not None and res is not None:
             cut = rect.x() + round(rect.width() * self.split)
             painter.drawPixmap(rect.topLeft(), src)
             painter.save()
@@ -229,6 +342,40 @@ class CompareView(QtWidgets.QFrame):
                 painter.drawPixmap(rect.topLeft(), res)
                 painter.setOpacity(1.0)
         painter.end()
+
+    def _draw_region(self, painter, rect):
+        wr = self._region_widget_rect()
+        if wr is None or wr.width() < 1 or wr.height() < 1:
+            painter.setPen(QtGui.QColor(250, 249, 246, 170))
+            painter.setFont(brand.inter(9, QtGui.QFont.Light, spacing=0.8))
+            painter.fillRect(QtCore.QRect(rect.center().x() - 170, rect.top() + 14, 340, 28), QtGui.QColor(26, 26, 26, 200))
+            painter.drawText(QtCore.QRect(rect.center().x() - 170, rect.top() + 14, 340, 28), QtCore.Qt.AlignCenter,
+                             "Arrastra sobre la imagen para marcar la región")
+            return
+        # oscurecer lo que queda afuera
+        outside = QtGui.QPainterPath()
+        outside.addRect(QtCore.QRectF(rect))
+        inside = QtGui.QPainterPath()
+        inside.addRect(wr)
+        painter.fillPath(outside.subtracted(inside), QtGui.QColor(0, 0, 0, 120))
+        pen = QtGui.QPen(QtGui.QColor(brand.ORANGE), 1.5, QtCore.Qt.DashLine)
+        painter.setPen(pen)
+        painter.setBrush(QtCore.Qt.NoBrush)
+        painter.drawRect(wr)
+        painter.setPen(QtCore.Qt.NoPen)
+        painter.setBrush(QtGui.QColor(brand.ORANGE))
+        for c in (wr.topLeft(), wr.topRight(), wr.bottomLeft(), wr.bottomRight()):
+            painter.drawRect(QtCore.QRectF(c.x() - 4, c.y() - 4, 8, 8))
+        px = self.region_pixels()
+        if px is not None:
+            text = f"{px.width()} × {px.height()} px"
+            painter.setFont(brand.inter(7.5, QtGui.QFont.DemiBold, spacing=0.8))
+            w = painter.fontMetrics().horizontalAdvance(text) + 14
+            tag = QtCore.QRectF(wr.left(), wr.top() - 22 if wr.top() - 22 > rect.top() else wr.top() + 4, w, 18)
+            painter.setBrush(QtGui.QColor(brand.ORANGE))
+            painter.drawRoundedRect(tag, 3, 3)
+            painter.setPen(QtGui.QColor(brand.BLACK))
+            painter.drawText(tag, QtCore.Qt.AlignCenter, text)
 
     def _draw_wipe_line(self, painter, rect, cut):
         orange = QtGui.QColor(brand.ORANGE)
@@ -246,7 +393,7 @@ class CompareView(QtWidgets.QFrame):
             painter.drawLine(center.x() + dx + 3 * sign, center.y(), center.x() + dx, center.y() + 4)
         # etiquetas a cada lado
         painter.setFont(brand.inter(7, QtGui.QFont.DemiBold, spacing=1.6))
-        for text, right_side in (("RENDER", False), ("IA", True)):
+        for text, right_side in ((self.labels[0], False), (self.labels[1], True)):
             w = painter.fontMetrics().horizontalAdvance(text) + 16
             x = cut + 10 if right_side else cut - 10 - w
             pill = QtCore.QRect(x, rect.top() + 10, w, 20)
@@ -266,17 +413,63 @@ class CompareView(QtWidgets.QFrame):
             if self.on_split:
                 self.on_split(self.split)
 
+    @staticmethod
+    def _pos(event) -> QtCore.QPointF:
+        return QtCore.QPointF(event.position()) if hasattr(event, "position") else QtCore.QPointF(event.pos())
+
     def mousePressEvent(self, event):  # noqa: N802
+        if self.region_tool and event.button() == QtCore.Qt.LeftButton and self.result is not None:
+            self._region_press(self._pos(event))
+            return
         if self.mode == self.WIPE and event.button() == QtCore.Qt.LeftButton:
             self._dragging = True
             self._split_from(int(event.position().x() if hasattr(event, "position") else event.x()))
 
     def mouseMoveEvent(self, event):  # noqa: N802
+        if self.region_tool:
+            self._region_move(self._pos(event))
+            return
         if self._dragging:
             self._split_from(int(event.position().x() if hasattr(event, "position") else event.x()))
 
     def mouseReleaseEvent(self, event):  # noqa: N802
+        if self.region_tool and self._region_drag:
+            self._region_release()
+            return
         self._dragging = False
+
+
+class ModelItemDelegate(QtWidgets.QStyledItemDelegate):
+    """Ítem del menú de modelos: nombre a la izquierda y proveedor en gris a la derecha."""
+
+    def paint(self, painter, option, index):
+        provider = index.data(PROVIDER_ROLE)
+        enabled = bool(index.flags() & QtCore.Qt.ItemIsEnabled)
+        painter.save()
+        selected = bool(option.state & QtWidgets.QStyle.State_Selected) and enabled
+        if selected:
+            painter.fillRect(option.rect, QtGui.QColor(brand.ORANGE))
+        rect = option.rect.adjusted(12, 0, -12, 0)
+        if not enabled:  # encabezado de grupo
+            painter.setFont(brand.inter(7.5, QtGui.QFont.DemiBold, spacing=1.6, caps=True))
+            painter.setPen(QtGui.QColor(brand.ORANGE))
+            painter.drawText(rect.adjusted(-4, 4, 0, 0), QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, index.data())
+            painter.restore()
+            return
+        painter.setFont(brand.inter(9))
+        painter.setPen(QtGui.QColor(brand.BLACK if selected else brand.WHITE))
+        painter.drawText(rect, QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, index.data())
+        if provider:
+            painter.setFont(brand.inter(8, QtGui.QFont.Light))
+            painter.setPen(QtGui.QColor(26, 26, 26, 170) if selected else QtGui.QColor(250, 249, 246, 110))
+            painter.drawText(rect, QtCore.Qt.AlignVCenter | QtCore.Qt.AlignRight, provider)
+        painter.restore()
+
+    def sizeHint(self, option, index):
+        size = super().sizeHint(option, index)
+        size.setHeight(26)
+        size.setWidth(max(size.width(), 300))
+        return size
 
 
 # ---------------------------------------------------------------- panel principal
@@ -301,6 +494,7 @@ class ReaPanel(QtWidgets.QWidget):
         self._models_age_days = None
         self._models_count = 0
         self._pending_job: dict | None = None
+        self._pending_region: dict | None = None
         self._build_ui()
         self._reload_presets()
         self._quiet_job = False
@@ -408,6 +602,14 @@ class ReaPanel(QtWidgets.QWidget):
             self.mode_group.addButton(b)
             seg.addWidget(b)
         top.addLayout(seg)
+        self.btn_region = QtWidgets.QPushButton("Región")
+        self.btn_region.setObjectName("Tool")
+        self.btn_region.setCheckable(True)
+        self.btn_region.setFont(brand.inter(8, QtGui.QFont.Medium, spacing=0.6))
+        self.btn_region.setToolTip("Marca un rectángulo sobre el resultado de la IA y genera solo esa zona")
+        self._sized(self.btn_region, 26, 82)
+        top.addSpacing(6)
+        top.addWidget(self.btn_region)
         top.addStretch(1)
         self.lbl_file = QtWidgets.QLabel("")
         self.lbl_file.setObjectName("Muted")
@@ -415,7 +617,7 @@ class ReaPanel(QtWidgets.QWidget):
         top.addWidget(self.lbl_file)
         left.addLayout(top)
 
-        self.view = CompareView(on_split=self._on_split_dragged)
+        self.view = CompareView(on_split=self._on_split_dragged, on_region=self._on_region_changed)
         self.view.setMinimumSize(560, 340)
         left.addWidget(self.view, 1)
 
@@ -435,6 +637,28 @@ class ReaPanel(QtWidgets.QWidget):
                 lbl.setAlignment(QtCore.Qt.AlignVCenter | (QtCore.Qt.AlignLeft if text == "RENDER" else QtCore.Qt.AlignRight))
                 mix_row.addWidget(lbl)
         left.addLayout(mix_row)
+
+        self.region_bar = QtWidgets.QFrame()
+        self.region_bar.setObjectName("RegionBar")
+        rb = QtWidgets.QHBoxLayout(self.region_bar)
+        rb.setContentsMargins(10, 8, 10, 8)
+        rb.setSpacing(self.GAP)
+        self.lbl_region = QtWidgets.QLabel("Marca una región")
+        self.lbl_region.setFont(brand.inter(8.5, QtGui.QFont.DemiBold))
+        self.lbl_region.setFixedWidth(150)
+        rb.addWidget(self.lbl_region)
+        self.txt_region = self._sized(QtWidgets.QLineEdit())
+        self.txt_region.setPlaceholderText("Qué cambiar en esta zona (opcional, en inglés funciona mejor)")
+        rb.addWidget(self.txt_region, 1)
+        self.btn_region_go = self._sized(QtWidgets.QPushButton("GENERAR REGIÓN"), width=150)
+        self.btn_region_go.setObjectName("Primary")
+        self.btn_region_go.setFont(brand.inter(8, QtGui.QFont.Bold, spacing=1.6))
+        self.btn_region_go.setEnabled(False)
+        rb.addWidget(self.btn_region_go)
+        self.btn_region_clear = self._ghost("Quitar", "Borrar el rectángulo")
+        rb.addWidget(self.btn_region_clear)
+        self.region_bar.setVisible(False)
+        left.addWidget(self.region_bar)
 
         # Historial
         left.addSpacing(6)
@@ -705,6 +929,10 @@ class ReaPanel(QtWidgets.QWidget):
         self.btn_reuse.clicked.connect(self._history_reuse_settings)
         self.btn_open_item.clicked.connect(self._history_open)
         self.btn_remove_item.clicked.connect(self._history_remove)
+        self.btn_region.toggled.connect(self._toggle_region_tool)
+        self.btn_region_go.clicked.connect(self._generate_region)
+        self.btn_region_clear.clicked.connect(lambda: self.view.set_region(None))
+        self.txt_region.returnPressed.connect(self._generate_region)
         self.cmb_model.currentIndexChanged.connect(lambda *_: self._update_cost())
         self.res_group.buttonClicked.connect(lambda *_: self._update_cost())
 
@@ -721,12 +949,18 @@ class ReaPanel(QtWidgets.QWidget):
             self._models_age_days = (time.time() - float(data.get("saved", 0))) / 86400
         except (OSError, ValueError, TypeError):
             self._models_age_days = None
+        if models and any("roles" not in m for m in models):
+            self._models_age_days = None  # lista de una versión anterior: se actualiza en segundo plano
         self._fill_models(models or models_catalog.FALLBACK)
 
     def _fill_models(self, models: list[dict]):
+        self._models_list = models
         current = self._model_id() or self.cfg.get("model", "nano_banana_pro")
         groups = models_catalog.organize(models)
         cmb = self.cmb_model
+        if not isinstance(cmb.itemDelegate(), ModelItemDelegate):
+            cmb.setItemDelegate(ModelItemDelegate(cmb))
+            cmb.view().setMinimumWidth(360)  # nombre y proveedor sin montarse
         cmb.blockSignals(True)
         cmb.clear()
         heading_font = brand.inter(7.5, QtGui.QFont.DemiBold, spacing=1.6, caps=True)
@@ -738,7 +972,10 @@ class ReaPanel(QtWidgets.QWidget):
             item.setFont(heading_font)
             item.setForeground(QtGui.QColor(brand.ORANGE))
             for model_id, text in items:
-                cmb.addItem(text, model_id)
+                name, _, provider = text.partition("  ·  ")
+                cmb.addItem(name, model_id)
+                cmb.setItemData(cmb.count() - 1, provider, PROVIDER_ROLE)
+                cmb.setItemData(cmb.count() - 1, text, QtCore.Qt.ToolTipRole)
         found = cmb.findData(current)
         if found < 0:  # el modelo guardado ya no existe: el primero recomendado
             found = next((i for i in range(cmb.count()) if cmb.itemData(i)), -1)
@@ -784,7 +1021,7 @@ class ReaPanel(QtWidgets.QWidget):
             return "—"
         idx = self.cmb_model.findData(model_id)
         text = self.cmb_model.itemText(idx).strip() if idx >= 0 else model_id
-        return text.split("  ·  ")[0][:22]
+        return text[:22]
 
     def _thumb(self, entry: dict) -> QtGui.QPixmap:
         """Miniatura en disco: se crea una vez para no cargar imágenes grandes cada vez."""
@@ -821,10 +1058,11 @@ class ReaPanel(QtWidgets.QWidget):
         entry = self._selected_entry()
         if entry is None:
             return
-        self.view.source = None
-        self.view.result = None
+        self.view.clear()
         src = entry["source"] if Path(entry["source"]).exists() else None
         res = entry["result"] if Path(entry["result"]).exists() else None
+        if entry.get("kind") == "region":
+            self.view.labels = ("ANTES", "DESPUÉS")
         self.view.set_images(source=src, result=res)
         if res:
             self._show_file_info(res)
@@ -873,8 +1111,7 @@ class ReaPanel(QtWidgets.QWidget):
     def _set_source(self, path: Path, origin: str):
         """Define la imagen de fuente actual y la muestra en el visor."""
         self.source_path = Path(path)
-        self.view.source = None
-        self.view.result = None
+        self.view.clear()
         self.view.set_images(source=str(self.source_path))
         self._show_file_info(str(self.source_path))
         pix = QtGui.QPixmap(str(self.source_path))
@@ -1110,6 +1347,9 @@ class ReaPanel(QtWidgets.QWidget):
             self._log(err)
             self.stderr_tail = [l for l in err.splitlines() if l.strip()][-20:]
         self.popen = None
+        if code != 0:
+            self._pending_region = None  # una región fallida no debe afectar la siguiente generación
+            self._pending_job = None
         quiet, self._quiet_job = self._quiet_job, False
         if quiet:
             QtCore.QTimer.singleShot(100, self._update_cost)  # por si cambiaron modelo/resolución mientras cotizaba
@@ -1142,6 +1382,9 @@ class ReaPanel(QtWidgets.QWidget):
         """Mata el proceso sin esperar (nada que pueda bloquear 3ds Max)."""
         self.ticker.stop()
         was_quiet, self._quiet_job = self._quiet_job, False
+        if not was_quiet:
+            self._pending_region = None
+            self._pending_job = None
         popen, self.popen = self.popen, None
         if popen is not None and popen.poll() is None:
             try:
@@ -1185,9 +1428,12 @@ class ReaPanel(QtWidgets.QWidget):
                 self._fill_models(ev["models"])
                 if not self._quiet_job:
                     self._status(f"Lista de modelos actualizada: {self._models_count} modelos disponibles.")
-            elif "path" in ev:
+            elif "path" in ev and getattr(self, "_current_cmd", "") == "generate":
                 if ev.get("balance"):
                     self._show_balance(ev["balance"])
+                if self._pending_region:
+                    self._finish_region(ev["path"])
+                    return
                 self.last_result = ev["path"]
                 self.view.set_images(result=self.last_result)
                 self._show_file_info(self.last_result)
@@ -1226,6 +1472,124 @@ class ReaPanel(QtWidgets.QWidget):
         pix = QtGui.QPixmap(path)
         size = f"  ·  {pix.width()} × {pix.height()} px" if not pix.isNull() else ""
         self.lbl_file.setText(f"{Path(path).name}{size}")
+
+    # -- generación por región
+    def _toggle_region_tool(self, on: bool):
+        if on and not (self.view.result_file and Path(self.view.result_file).exists()):
+            self.btn_region.blockSignals(True)
+            self.btn_region.setChecked(False)
+            self.btn_region.blockSignals(False)
+            self._status("La región se marca sobre un resultado de la IA: genera una imagen o elige una del historial.")
+            return
+        self.view.set_region_tool(on)
+        self.region_bar.setVisible(on)
+        self.sld_mix.setEnabled(not on)
+        for b in self.mode_group.buttons():
+            b.setEnabled(not on)
+        if on:
+            self._on_region_changed(self.view.region_pixels())
+            self._status(f"Región sobre {Path(self.view.result_file).name}: arrastra para marcarla; mueve o ajusta desde las esquinas.")
+        else:
+            self.view.set_region(None)
+
+    def _on_region_changed(self, px: QtCore.QRect | None):
+        if not hasattr(self, "lbl_region"):
+            return
+        if px is None:
+            self.lbl_region.setText("Marca una región")
+            self.btn_region_go.setEnabled(False)
+            return
+        method = "con máscara" if self._model_supports_mask(self._model_id()) else "recorte + contexto"
+        self.lbl_region.setText(f"{px.width()} × {px.height()} px")
+        self.lbl_region.setToolTip(f"Método: {method}")
+        self.btn_region_go.setEnabled(not (self._busy_now() and not self._quiet_job))
+
+    def _model_supports_mask(self, model_id: str | None) -> bool:
+        for m in getattr(self, "_models_list", None) or []:
+            if m.get("id") == model_id:
+                return "mask" in (m.get("roles") or [])
+        return False  # sin datos: el recorte funciona con cualquier modelo
+
+    def _generate_region(self):
+        region = self.view.region_pixels()
+        base_path = self.view.result_file
+        model_id = self._model_id()
+        if region is None or not base_path or not Path(base_path).exists():
+            self._status("Marca primero una región sobre el resultado de la IA.")
+            return
+        if region.width() < rea_region.MIN_REGION_PX or region.height() < rea_region.MIN_REGION_PX:
+            self._status("La región es muy pequeña: hazla un poco más grande.")
+            return
+        if not model_id:
+            self._status("Elige un modelo.")
+            return
+        base = QtGui.QImage(base_path)
+        if base.isNull():
+            self._status("No se pudo leer la imagen base.")
+            return
+        work = rea_home() / "region" / time.strftime("%Y%m%d_%H%M%S")
+        work.mkdir(parents=True, exist_ok=True)
+        text = self.txt_region.text().strip() or self.txt_prompt.toPlainText().strip() or "improve realism and fine detail"
+        mode = "mask" if self._model_supports_mask(model_id) else "crop"
+        args = ["generate", "--no-base", "--model", model_id,
+                "--resolution", self.res_group.checkedButton().property("res"),
+                "--out", str(work), "--name", "raw"]
+        if mode == "mask":
+            sent_rect = QtCore.QRect(0, 0, base.width(), base.height())
+            image_path = Path(base_path)
+            mask_path = work / "mask.png"
+            rea_region.make_mask(base.width(), base.height(), region).save(str(mask_path))
+            args += ["--mask", str(mask_path)]
+            prompt = (f"Only change the masked area: {text}. Keep everything outside the mask identical. "
+                      "Match the photo's perspective, lighting, color grading and grain.")
+        else:
+            sent_rect = rea_region.context_rect(region, base.width(), base.height())
+            image_path = work / "crop.png"
+            base.copy(sent_rect).save(str(image_path))
+            prompt = (f"This is a crop of an architectural photograph. {text}. Keep the exact perspective, "
+                      "framing, lighting, color grading and grain so it blends seamlessly with the rest of the photo.")
+        self._pending_region = {
+            "base": base_path, "region": [region.x(), region.y(), region.width(), region.height()],
+            "sent": [sent_rect.x(), sent_rect.y(), sent_rect.width(), sent_rect.height()],
+            "mode": mode, "model": model_id, "prompt": text,
+            "resolution": self.res_group.checkedButton().property("res"),
+        }
+        self._run_worker(args[:1] + ["--image", str(image_path), "--prompt", prompt] + args[1:])
+        if not self._busy_now():
+            self._pending_region = None
+
+    def _finish_region(self, raw_path: str):
+        job, self._pending_region = self._pending_region, None
+        base = QtGui.QImage(job["base"])
+        result = QtGui.QImage(raw_path)
+        if base.isNull() or result.isNull():
+            self._status("No se pudo armar la región (imagen ilegible).")
+            return
+        region = QtCore.QRect(*job["region"])
+        sent = QtCore.QRect(*job["sent"])
+        patch = rea_region.patch_from_result(result, sent, region)
+        final = rea_region.composite(base, patch, region)
+        out_dir = Path(self.txt_out.text().strip() or self.cfg["output_dir"])
+        out_dir.mkdir(parents=True, exist_ok=True)
+        name = (self.txt_name.text().strip() or "realize") + "_region_" + time.strftime("%Y%m%d_%H%M%S") + ".png"
+        out_path = out_dir / name
+        if not final.save(str(out_path)):
+            self._status(f"No se pudo guardar {out_path}")
+            return
+        self.history.add(job["base"], out_path, model=job["model"], resolution=job["resolution"],
+                         prompt=job["prompt"], preset="Región", kind="region", region=job["region"], method=job["mode"])
+        self.btn_region.setChecked(False)  # sale de la herramienta y muestra antes / después
+        self.last_result = str(out_path)
+        self.view.clear()
+        self.view.labels = ("ANTES", "DESPUÉS")
+        self.view.set_images(source=job["base"], result=str(out_path))
+        self._show_file_info(str(out_path))
+        self._refresh_history()
+        self.history_list.blockSignals(True)
+        self.history_list.setCurrentRow(0)
+        self.history_list.blockSignals(False)
+        self._update_history_actions()
+        self._status(f"Región lista: {name}. Compara con Cortina; fuera del rectángulo la imagen no cambió.")
 
     # -- saldo y costo por generación
     def _show_balance(self, bal, saved_at=None):
@@ -1326,8 +1690,9 @@ class ReaPanel(QtWidgets.QWidget):
     # -- utilidades
     def _set_busy(self, busy: bool):
         for w in (self.btn_generate, self.btn_login, self.btn_balance, self.btn_models, self.btn_capture,
-                  self.btn_update_plugin):
+                  self.btn_update_plugin, self.btn_region):
             w.setEnabled(not busy)
+        self.btn_region_go.setEnabled(not busy and self.view.region_pixels() is not None)
         self.btn_cancel.setEnabled(busy)
 
     def _status(self, msg: str):

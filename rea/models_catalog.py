@@ -54,7 +54,7 @@ FALLBACK = [
 
 
 # Proveedores abreviados para que el nombre quepa en el menú.
-PROVIDER_SHORT = {"Black Forest Labs": "BFL", "Bytedance": "ByteDance", "Higgsfield": "Higgsfield"}
+PROVIDER_SHORT = {"Black Forest Labs": "Black Forest Labs"}
 
 
 def usable(model: dict) -> bool:

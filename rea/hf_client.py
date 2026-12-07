@@ -138,6 +138,10 @@ def nearest_aspect_ratio(width: int, height: int, options: list[str]) -> str | N
     return best
 
 
+def supports_mask(model_info: dict) -> bool:
+    return any("mask" in (m.get("roles") or []) for m in model_info.get("medias") or [])
+
+
 def model_params(model_info: dict, resolution: str | None) -> dict[str, Any]:
     """Aplica la resolución elegida solo si el modelo la admite (cada modelo usa su nombre)."""
     out: dict[str, Any] = {}
@@ -261,8 +265,13 @@ class HiggsfieldClient:
         resolution: str | None = None,
         size: tuple[int, int] | None = None,
         use_unlim: bool = False,
+        mask: Path | None = None,
     ) -> Path:
-        """Flujo completo: subir, generar, esperar y descargar."""
+        """Flujo completo: subir, generar, esperar y descargar.
+
+        Con 'mask' (región en blanco sobre negro) se pide editar solo esa zona, si el modelo
+        acepta máscara; si no la acepta, se ignora y el panel recorta la región.
+        """
         info = await self.get_model(model_id)
         media_id = await self.upload_image(image)
         params: dict[str, Any] = {
@@ -272,6 +281,12 @@ class HiggsfieldClient:
             "use_unlim": use_unlim,
             **model_params(info, resolution),
         }
+        if mask is not None and supports_mask(info):
+            self.status("Subiendo máscara de la región...")
+            mask_id = await self.upload_image(mask)
+            params["medias"].append({"role": "mask", "value": mask_id})
+            if any(p.get("name") == "is_inpaint" for p in info.get("parameters") or []):
+                params["is_inpaint"] = True
         if size:
             ratio = nearest_aspect_ratio(size[0], size[1], info.get("aspect_ratios") or [])
             if ratio:
