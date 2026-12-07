@@ -21,7 +21,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import hf_client
+from . import hf_client, looks
 from .auth import FileTokenStorage
 from .presets import PresetStore, build_prompt
 from .settings import load_settings
@@ -95,8 +95,12 @@ async def run(args: argparse.Namespace) -> int:
             preset_text = args.prompt
             if preset_text is None and args.preset:
                 preset_text = PresetStore().get(args.preset)
-            prompt = (preset_text or "").strip() if args.no_base else build_prompt(cfg["base_prompt"], preset_text or "")
-            if args.ref and not args.no_base:
+            if args.look:
+                # Look de referencia: cambia la mirada (cámara, luz, contexto), nunca la arquitectura.
+                prompt = looks.build_prompt(preset_text or "", args.look, has_refs=bool(args.ref))
+            else:
+                prompt = (preset_text or "").strip() if args.no_base else build_prompt(cfg["base_prompt"], preset_text or "")
+            if args.ref and not args.no_base and not args.look:
                 prompt += ("\n\nImage 1 is the scene to transform. The additional images are references: reproduce "
                            "the objects, materials or style they show as faithfully as possible, adapted to the "
                            "perspective, scale and lighting of image 1. Keep the camera and composition of image 1.")
@@ -137,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument("--name")
     gen.add_argument("--mask", help="Máscara de región (blanco = zona a editar).")
     gen.add_argument("--ref", action="append", help="Imagen de referencia (se puede repetir).")
+    gen.add_argument("--look", help="Nombre del look de referencia (usa su instrucción base, no la de mantener cámara).")
     gen.add_argument("--no-base", action="store_true", help="Usar el prompt tal cual, sin las instrucciones fijas.")
     args = parser.parse_args(argv)
     try:

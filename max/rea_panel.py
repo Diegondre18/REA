@@ -58,6 +58,9 @@ REF_W, REF_H = 72, 50        # miniaturas de referencias
 HISTORY_SHOWN = 80            # cuántas se muestran en la franja
 QUOTE_MAX_AGE = 3 * 86400     # los precios se vuelven a consultar cada 3 días
 PROVIDER_ROLE = QtCore.Qt.UserRole + 1
+# Instrucción para regiones sobre el render: que el cambio siga viéndose como el render, no como foto.
+STYLE_RENDER = ("Keep the same 3D render look as the rest of the image: the same shading style, material quality, "
+                "lighting, sharpness and color, so the change blends with the render. Do not make it look like a photograph.")
 
 
 # ---------------------------------------------------------------- captura en 3ds Max
@@ -146,6 +149,7 @@ class CompareView(QtWidgets.QFrame):
         self.result_file: str | None = None
         self.labels = ("RENDER", "IA")
         self.region_tool = False
+        self.region_on = "result"  # "result" (IA) o "source" (render)
         self.region: QtCore.QRectF | None = None  # en coordenadas normalizadas de la imagen (0..1)
         self.on_region = on_region
         self._region_drag = None  # ("new"|"move"|"tl"|"tr"|"bl"|"br", punto inicial, región inicial)
@@ -193,11 +197,24 @@ class CompareView(QtWidgets.QFrame):
             self.on_region(self.region_pixels())
         self.update()
 
+    def region_pixmap(self) -> QtGui.QPixmap | None:
+        pix = self.source if self.region_on == "source" else self.result
+        return pix if pix is not None and not pix.isNull() else None
+
+    def region_file(self) -> str | None:
+        return self.source_file if self.region_on == "source" else self.result_file
+
+    def set_region_on(self, target: str):
+        self.region_on = target
+        self._cache_key = None
+        self.set_region(self.region)  # avisa el nuevo tamaño en píxeles
+
     def region_pixels(self) -> QtCore.QRect | None:
-        """La región en píxeles de la imagen del resultado."""
-        if self.region is None or self.result is None or self.result.isNull():
+        """La región en píxeles de la imagen sobre la que se marca (IA o render)."""
+        pix = self.region_pixmap()
+        if self.region is None or pix is None:
             return None
-        w, h = self.result.width(), self.result.height()
+        w, h = pix.width(), pix.height()
         r = self.region.normalized()
         rect = QtCore.QRect(round(r.x() * w), round(r.y() * h), round(r.width() * w), round(r.height() * h))
         return rect.intersected(QtCore.QRect(0, 0, w, h))
@@ -325,8 +342,9 @@ class CompareView(QtWidgets.QFrame):
             painter.drawText(self.contentsRect(), QtCore.Qt.AlignCenter, "Sin imagen todavía")
             painter.end()
             return
-        if self.region_tool and res is not None:
-            painter.drawPixmap(rect.topLeft(), res)
+        target = src if self.region_on == "source" else res
+        if self.region_tool and target is not None:
+            painter.drawPixmap(rect.topLeft(), target)
             self._draw_region(painter, rect)
         elif self.mode == self.WIPE and src is not None and res is not None:
             cut = rect.x() + round(rect.width() * self.split)
@@ -420,7 +438,7 @@ class CompareView(QtWidgets.QFrame):
         return QtCore.QPointF(event.position()) if hasattr(event, "position") else QtCore.QPointF(event.pos())
 
     def mousePressEvent(self, event):  # noqa: N802
-        if self.region_tool and event.button() == QtCore.Qt.LeftButton and self.result is not None:
+        if self.region_tool and event.button() == QtCore.Qt.LeftButton and self.region_pixmap() is not None:
             self._region_press(self._pos(event))
             return
         if self.mode == self.WIPE and event.button() == QtCore.Qt.LeftButton:
@@ -686,6 +704,26 @@ class ReaPanel(QtWidgets.QWidget):
         self.lbl_region.setFont(brand.inter(8.5, QtGui.QFont.DemiBold))
         self.lbl_region.setFixedWidth(150)
         rb.addWidget(self.lbl_region)
+        self.region_target_box = QtWidgets.QWidget()
+        tb = QtWidgets.QHBoxLayout(self.region_target_box)
+        tb.setContentsMargins(0, 0, 0, 0)
+        tb.setSpacing(0)
+        on_lbl = QtWidgets.QLabel("Sobre")
+        on_lbl.setObjectName("FieldLabel")
+        on_lbl.setFont(brand.inter(8, QtGui.QFont.Light))
+        tb.addWidget(on_lbl)
+        tb.addSpacing(6)
+        self.region_target_group = QtWidgets.QButtonGroup(self)
+        for text, target, obj in (("IA", "result", "SegL"), ("Render", "source", "SegR")):
+            b = QtWidgets.QPushButton(text)
+            b.setObjectName(obj)
+            b.setCheckable(True)
+            b.setProperty("target", target)
+            b.setFont(brand.inter(8, QtGui.QFont.Medium))
+            self._sized(b, self.H, 64)
+            self.region_target_group.addButton(b)
+            tb.addWidget(b)
+        rb.addWidget(self.region_target_box)
         self.txt_region = self._sized(QtWidgets.QLineEdit())
         self.txt_region.setPlaceholderText("Qué cambiar en esta zona (opcional, en inglés funciona mejor)")
         rb.addWidget(self.txt_region, 1)
@@ -1008,6 +1046,7 @@ class ReaPanel(QtWidgets.QWidget):
         paste = shortcut_cls(QtGui.QKeySequence.Paste, self)
         paste.activated.connect(self._ref_paste)  # los campos de texto siguen pegando texto normalmente
         self.btn_region_go.clicked.connect(self._generate_region)
+        self.region_target_group.buttonClicked.connect(lambda b: self._set_region_target(b.property("target")))
         self.btn_region_clear.clicked.connect(lambda: self.view.set_region(None))
         self.txt_region.returnPressed.connect(self._generate_region)
         self.cmb_model.currentIndexChanged.connect(lambda *_: self._update_cost())
@@ -1164,7 +1203,7 @@ class ReaPanel(QtWidgets.QWidget):
         idx = self.cmb_model.findData(entry.get("model"))
         if idx >= 0:
             self.cmb_model.setCurrentIndex(idx)
-        if entry.get("preset") in self.presets.names():
+        if entry.get("preset") in self.presets.names() or self.presets.is_look(entry.get("preset") or ""):
             self.cmb_preset.setCurrentText(entry["preset"])
         if entry.get("prompt") is not None:
             self.txt_prompt.setPlainText(entry["prompt"])
@@ -1199,38 +1238,72 @@ class ReaPanel(QtWidgets.QWidget):
         self.lbl_source.setText(f"Fuente actual: {origin}{size}")
         self._status(f"Fuente lista ({origin}). Ya puedes generar.")
 
-    # -- presets
+    # -- presets (los tuyos + los 12 looks de referencia de scene)
     def _reload_presets(self, select: str | None = None):
-        self.cmb_preset.blockSignals(True)
-        self.cmb_preset.clear()
-        self.cmb_preset.addItems(self.presets.names())
-        self.cmb_preset.blockSignals(False)
-        if select:
-            self.cmb_preset.setCurrentText(select)
-        self._load_preset(self.cmb_preset.currentText())
+        cmb = self.cmb_preset
+        if not isinstance(cmb.itemDelegate(), ModelItemDelegate):
+            cmb.setItemDelegate(ModelItemDelegate(cmb))
+            cmb.view().setMinimumWidth(320)
+        current = select or cmb.currentText()
+        cmb.blockSignals(True)
+        cmb.clear()
+        for title, names in (("Mis presets", self.presets.names()), ("Looks de referencia · scene", self.presets.look_names())):
+            if not names:
+                continue
+            cmb.addItem(title)
+            item = cmb.model().item(cmb.count() - 1)
+            item.setEnabled(False)  # encabezado de grupo
+            for name in names:
+                cmb.addItem(name)
+                if self.presets.look_of(name):
+                    cmb.setItemData(cmb.count() - 1, "Look: mantiene la arquitectura pero cambia cámara, luz y contexto",
+                                    QtCore.Qt.ToolTipRole)
+        idx = cmb.findText(current) if current else -1
+        if idx < 0 or not (cmb.model().item(idx).flags() & QtCore.Qt.ItemIsEnabled):
+            idx = next((i for i in range(cmb.count()) if cmb.model().item(i).flags() & QtCore.Qt.ItemIsEnabled), -1)
+        cmb.setCurrentIndex(idx)
+        cmb.blockSignals(False)
+        self._load_preset(cmb.currentText())
 
     def _load_preset(self, name: str):
-        if name in self.presets.names():
+        if name in self.presets.names() or self.presets.is_look(name):
             self.txt_prompt.setPlainText(self.presets.get(name))
+            look = self.presets.look_of(name)
+            if look:
+                self._status("Look de referencia: la arquitectura se mantiene, pero cambian el punto de vista, la luz y el "
+                             "contexto. Tus referencias se usan solo para luz y ambiente.")
+
+    def _current_look(self) -> str | None:
+        return self.presets.look_of(self.cmb_preset.currentText())
 
     def _new_preset(self):
         name, ok = QtWidgets.QInputDialog.getText(self, "Nuevo preset", "Nombre del preset:")
         if ok and name:
             try:
-                self.presets.create(name, self.txt_prompt.toPlainText())
+                self.presets.create(name, self.txt_prompt.toPlainText(), look=self._current_look())
                 self._reload_presets(select=name.strip())
+                self._status(f"Preset '{name.strip()}' creado.")
             except ValueError as exc:
                 self._status(str(exc))
 
     def _update_preset(self):
         name = self.cmb_preset.currentText()
-        if name:
+        if not name:
+            return
+        try:
             self.presets.update(name, self.txt_prompt.toPlainText())
             self._status(f"Preset '{name}' actualizado.")
+        except (ValueError, KeyError) as exc:
+            self._status(str(exc).strip("'"))
 
     def _delete_preset(self):
         name = self.cmb_preset.currentText()
-        if name and QtWidgets.QMessageBox.question(self, "Borrar preset", f"¿Borrar '{name}'?") == QtWidgets.QMessageBox.Yes:
+        if not name:
+            return
+        if self.presets.is_look(name):
+            self._status("Los looks de fábrica no se pueden borrar.")
+            return
+        if QtWidgets.QMessageBox.question(self, "Borrar preset", f"¿Borrar '{name}'?") == QtWidgets.QMessageBox.Yes:
             self.presets.delete(name)
             self._reload_presets()
 
@@ -1285,6 +1358,7 @@ class ReaPanel(QtWidgets.QWidget):
             "--model", self.cfg["model"], "--resolution", res,
             "--out", self.cfg["output_dir"], "--name", self.cfg["base_name"],
             *self._ref_args(),
+            *(["--look", self._current_look()] if self._current_look() else []),
         ])
 
     # -- proceso worker
@@ -1675,12 +1749,17 @@ class ReaPanel(QtWidgets.QWidget):
 
     # -- generación por región
     def _toggle_region_tool(self, on: bool):
-        if on and not (self.view.result_file and Path(self.view.result_file).exists()):
+        has_result = bool(self.view.result_file and Path(self.view.result_file).exists())
+        has_source = bool(self.view.source_file and Path(self.view.source_file).exists())
+        if on and not (has_result or has_source):
             self.btn_region.blockSignals(True)
             self.btn_region.setChecked(False)
             self.btn_region.blockSignals(False)
-            self._status("La región se marca sobre un resultado de la IA: genera una imagen o elige una del historial.")
+            self._status("Primero captura un render o elige una imagen del historial.")
             return
+        if on:
+            self.region_target_box.setVisible(has_result and has_source)
+            self._set_region_target("result" if has_result else "source", quiet=True)
         self.view.set_region_tool(on)
         self.region_bar.setVisible(on)
         self.sld_mix.setEnabled(not on)
@@ -1688,9 +1767,17 @@ class ReaPanel(QtWidgets.QWidget):
             b.setEnabled(not on)
         if on:
             self._on_region_changed(self.view.region_pixels())
-            self._status(f"Región sobre {Path(self.view.result_file).name}: arrastra para marcarla; mueve o ajusta desde las esquinas.")
+            self._status("Arrastra sobre la imagen para marcar la región; muévela o ajústala desde las esquinas.")
         else:
             self.view.set_region(None)
+
+    def _set_region_target(self, target: str, quiet: bool = False):
+        for b in self.region_target_group.buttons():
+            b.setChecked(b.property("target") == target)
+        self.view.set_region_on(target)
+        if not quiet:
+            what = "el render: el cambio mantendrá el look de render" if target == "source" else "el resultado de la IA: el cambio se verá como foto"
+            self._status(f"Región sobre {what}.")
 
     def _on_region_changed(self, px: QtCore.QRect | None):
         if not hasattr(self, "lbl_region"):
@@ -1712,10 +1799,11 @@ class ReaPanel(QtWidgets.QWidget):
 
     def _generate_region(self):
         region = self.view.region_pixels()
-        base_path = self.view.result_file
+        on_render = self.view.region_on == "source"
+        base_path = self.view.region_file()
         model_id = self._model_id()
         if region is None or not base_path or not Path(base_path).exists():
-            self._status("Marca primero una región sobre el resultado de la IA.")
+            self._status("Marca primero una región sobre la imagen.")
             return
         if region.width() < rea_region.MIN_REGION_PX or region.height() < rea_region.MIN_REGION_PX:
             self._status("La región es muy pequeña: hazla un poco más grande.")
@@ -1743,18 +1831,23 @@ class ReaPanel(QtWidgets.QWidget):
             mask_path = work / "mask.png"
             rea_region.make_mask(base.width(), base.height(), region).save(str(mask_path))
             args += ["--mask", str(mask_path)]
-            prompt = (f"Only change the masked area: {text}.{ref_note} Keep everything outside the mask identical. "
-                      "Match the photo's perspective, lighting, color grading and grain.")
+            look = (STYLE_RENDER if on_render else "Match the photo's perspective, lighting, color grading and grain.")
+            prompt = f"Only change the masked area: {text}.{ref_note} Keep everything outside the mask identical. {look}"
         else:
             sent_rect = rea_region.context_rect(region, base.width(), base.height())
             image_path = work / "crop.png"
             base.copy(sent_rect).save(str(image_path))
-            prompt = (f"The first image is a crop of an architectural photograph. {text}.{ref_note} Keep the exact "
-                      "perspective, framing, lighting, color grading and grain so it blends seamlessly with the rest of the photo.")
+            if on_render:
+                prompt = (f"The first image is a crop of a 3D architectural render. {text}.{ref_note} Keep the exact "
+                          f"perspective and framing. {STYLE_RENDER}")
+            else:
+                prompt = (f"The first image is a crop of an architectural photograph. {text}.{ref_note} Keep the exact "
+                          "perspective, framing, lighting, color grading and grain so it blends seamlessly with the rest of the photo.")
         self._pending_region = {
             "base": base_path, "region": [region.x(), region.y(), region.width(), region.height()],
             "sent": [sent_rect.x(), sent_rect.y(), sent_rect.width(), sent_rect.height()],
             "mode": mode, "model": model_id, "prompt": text, "refs": list(self._refs),
+            "on": "render" if on_render else "ia",
             "resolution": self.res_group.checkedButton().property("res"),
         }
         self._run_worker(args[:1] + ["--image", str(image_path), "--prompt", prompt] + args[1:] + self._ref_args())
@@ -1780,7 +1873,8 @@ class ReaPanel(QtWidgets.QWidget):
             self._status(f"No se pudo guardar {out_path}")
             return
         self.history.add(job["base"], out_path, model=job["model"], resolution=job["resolution"],
-                         prompt=job["prompt"], preset="Región", kind="region", region=job["region"], method=job["mode"],
+                         prompt=job["prompt"], preset="Región" if job.get("on") != "render" else "Región (render)",
+                         kind="region", region=job["region"], method=job["mode"], on=job.get("on"),
                          refs=job.get("refs") or None)
         self.btn_region.setChecked(False)  # sale de la herramienta y muestra antes / después
         self.last_result = str(out_path)
@@ -1793,7 +1887,14 @@ class ReaPanel(QtWidgets.QWidget):
         self.history_list.setCurrentRow(0)
         self.history_list.blockSignals(False)
         self._update_history_actions()
-        self._status(f"Región lista: {name}. Compara con Cortina; fuera del rectángulo la imagen no cambió.")
+        if job.get("on") == "render":
+            # El render corregido queda como fuente: GENERAR lo convierte en foto.
+            self.source_path = out_path
+            pix = QtGui.QPixmap(str(out_path))
+            self.lbl_source.setText(f"Fuente actual: render corregido con región  ·  {pix.width()} × {pix.height()} px")
+            self._status(f"Render corregido: {name}. Ya es la fuente: presiona GENERAR para convertirlo en foto.")
+        else:
+            self._status(f"Región lista: {name}. Compara con Cortina; fuera del rectángulo la imagen no cambió.")
 
     # -- saldo y costo por generación
     def _show_balance(self, bal, saved_at=None):

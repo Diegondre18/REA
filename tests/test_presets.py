@@ -65,3 +65,23 @@ def test_root_cause_unwraps_groups_without_builtin_type():
     nested = FakeGroup("unhandled errors in a TaskGroup", [FakeGroup("x", [inner])])
     assert _friendly(nested) == "La generación falló (nsfw): bloqueado"
     assert _friendly(FakeGroup("g", [ValueError("malo")])) == "ValueError: malo"
+
+
+def test_looks_are_read_only_and_copies_keep_look_mode(tmp_path):
+    from rea import looks
+
+    store = PresetStore(tmp_path / "presets.json")
+    look = looks.names()[3]
+    assert look not in store.names() and look in store.look_names()
+    assert "blade" in store.get(look)
+    with pytest.raises(ValueError):
+        store.update(look, "x")
+    with pytest.raises(ValueError):
+        store.delete(look)
+    store.create("Mi contrapicado", "mi versión", look=look)
+    again = PresetStore(tmp_path / "presets.json")
+    assert again.get("Mi contrapicado") == "mi versión"
+    assert again.look_of("Mi contrapicado") == look
+    assert again.look_of("Exterior - nublado suave") is None
+    prompt = looks.build_prompt("mi versión", look, has_refs=False)
+    assert "never changes" in prompt and "fisheye" in prompt and "photorealistic" not in prompt.lower()

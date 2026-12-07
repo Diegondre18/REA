@@ -80,9 +80,24 @@ Si 3ds Max no encuentra Python, pon la ruta completa en `~/.rea/settings.json`:
    imagen queda idéntica. Se guarda como `nombre_region_AAAAMMDD_HHMMSS.png` y en el historial,
    para comparar **ANTES / DESPUÉS** con la cortina.
 
+**Sobre el render o sobre la IA:** si en el visor solo hay un render, la región se marca sobre él;
+si hay render y resultado, la barra muestra **Sobre: IA | Render**. Sobre el render, el cambio
+mantiene el look de render (no se vuelve foto) y el render corregido queda como fuente: luego
+**GENERAR** lo convierte todo en foto con la misma luz.
+
 El método lo elige el plugin: si el modelo acepta máscara (Nano Banana 2 / 2.1, FLUX 3.1,
 Ideogram 4.5 / 4.6) manda la imagen completa con máscara; si no, manda solo la región con un margen
 de contexto y la pega de vuelta. Una región cuesta lo mismo que una imagen completa.
+
+### Looks de referencia (scene)
+
+En el menú de presets, el grupo **Looks de referencia · scene** trae 12 miradas fotográficas
+(Acceso verde, Noche de lluvia, Fachada frontal de día, Contrapicado, Silueta en la corona,
+Detalle dorado, Vista elevada al atardecer, A lo largo de la fachada, Encuadrada entre edificios,
+Plaza con gente, Skyline en la niebla, Contraluz al atardecer). A diferencia de los presets normales,
+un look **mantiene la arquitectura pero cambia el punto de vista, la luz y el contexto** (Fujifilm
+X100VI, Classic Chrome). Si agregas referencias, se usan solo para luz y ambiente. Los looks no se
+borran ni se sobrescriben: con **Nuevo** guardas tu propia versión (que sigue funcionando como look).
 
 ### Referencias
 
