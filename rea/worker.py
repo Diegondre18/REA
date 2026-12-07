@@ -85,6 +85,7 @@ async def run(args: argparse.Namespace) -> int:
                  "aspect_ratios": m.get("aspect_ratios"), "purpose": m.get("purpose"),
                  "required": [p.get("name") for p in m.get("parameters") or [] if p.get("required") == "required"],
                  "roles": sorted({r for md in m.get("medias") or [] for r in md.get("roles") or []}),
+                 "max_images": hf_client.max_images(m),
                  "resolutions": next((p.get("options") for p in m.get("parameters") or []
                                       if p.get("name") in ("resolution", "quality")), None)}
                 for m in models
@@ -95,6 +96,10 @@ async def run(args: argparse.Namespace) -> int:
             if preset_text is None and args.preset:
                 preset_text = PresetStore().get(args.preset)
             prompt = (preset_text or "").strip() if args.no_base else build_prompt(cfg["base_prompt"], preset_text or "")
+            if args.ref and not args.no_base:
+                prompt += ("\n\nImage 1 is the scene to transform. The additional images are references: reproduce "
+                           "the objects, materials or style they show as faithfully as possible, adapted to the "
+                           "perspective, scale and lighting of image 1. Keep the camera and composition of image 1.")
             dest = output_path(args.out or cfg["output_dir"], args.name or cfg["base_name"])
             result = await hf.render(
                 image=image,
@@ -105,6 +110,7 @@ async def run(args: argparse.Namespace) -> int:
                 size=image_size(image),
                 use_unlim=bool(cfg.get("use_unlim", False)),
                 mask=Path(args.mask) if args.mask else None,
+                refs=[Path(r) for r in args.ref or []],
             )
             try:
                 bal = await hf.balance()  # saldo actualizado tras descontar la generación
@@ -130,6 +136,7 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument("--out")
     gen.add_argument("--name")
     gen.add_argument("--mask", help="Máscara de región (blanco = zona a editar).")
+    gen.add_argument("--ref", action="append", help="Imagen de referencia (se puede repetir).")
     gen.add_argument("--no-base", action="store_true", help="Usar el prompt tal cual, sin las instrucciones fijas.")
     args = parser.parse_args(argv)
     try:

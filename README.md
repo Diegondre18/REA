@@ -84,6 +84,20 @@ El método lo elige el plugin: si el modelo acepta máscara (Nano Banana 2 / 2.1
 Ideogram 4.5 / 4.6) manda la imagen completa con máscara; si no, manda solo la región con un margen
 de contexto y la pega de vuelta. Una región cuesta lo mismo que una imagen completa.
 
+### Referencias
+
+Fotos de un objeto, material o estilo que la IA debe reproducir (por ejemplo, el sofá exacto del
+fabricante). Funcionan en la generación completa y en la región.
+
+- **Agregar…:** elegir archivos de tu PC (también puedes arrastrarlos a las miniaturas).
+- **Pegar / Ctrl+V:** pegar un recorte de pantalla (Windows + Shift + S) o una imagen copiada.
+- **Del historial:** usar la imagen elegida en el historial.
+- **Quitar:** la seleccionada, o todas si no hay ninguna seleccionada.
+
+Tu imagen va siempre primero y las referencias después. El panel avisa cuántas acepta cada modelo
+(Nano Banana Pro 13, Seedream 5.5 9, Flux Kontext 3; GPT Image 2 ninguna). Para máxima fidelidad:
+foto limpia del producto, en 3/4 y fondo neutro, y una región un poco más grande que el objeto.
+
 ### Modelos
 
 El menú muestra los modelos de imagen de Higgsfield que transforman una imagen de entrada,

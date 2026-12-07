@@ -34,7 +34,8 @@ MODEL = {
 }
 
 
-def make_fake_server(calls: list, fail_job: bool = False, polls_before_done: int = 1) -> MCPServer:
+def make_fake_server(calls: list, fail_job: bool = False, polls_before_done: int = 1, model: dict | None = None) -> MCPServer:
+    model = model or MODEL
     server = MCPServer("fake-higgsfield")
     state = {"polls": 0}
 
@@ -42,8 +43,8 @@ def make_fake_server(calls: list, fail_job: bool = False, polls_before_done: int
     def models_explore(action: str, model_id: str = "", type: str = "", input: str = "", limit: int = 20, after: str = "") -> str:
         calls.append(("models_explore", action))
         if action == "get":
-            return json.dumps(MODEL)
-        return json.dumps({"items": [MODEL], "has_more": False})
+            return json.dumps(model)
+        return json.dumps({"items": [model], "has_more": False})
 
     @server.tool()
     def media_upload(filename: str, content_type: str = "") -> str:
@@ -181,3 +182,43 @@ def test_quote_all_per_resolution():
     assert costs == {"1k": 1.0, "2k": 2.0, "4k": 3.5}
     sent = [c[1] for c in calls if c[0] == "estimate_image_cost"]
     assert all(p["use_unlim"] is False and p["model"] == "nano_banana_pro" for p in sent)
+
+
+def _render_with_refs(tmp_path, model_info, n_refs):
+    calls: list = []
+    server = make_fake_server(calls, model=model_info)
+
+    src = tmp_path / "scene.png"
+    src.write_bytes(b"\x89PNG scene")
+    refs = []
+    for i in range(n_refs):
+        r = tmp_path / f"ref{i}.png"
+        r.write_bytes(b"\x89PNG ref")
+        refs.append(r)
+
+    async def go():
+        async with Client(server) as mcp_client:
+            hf = HiggsfieldClient(mcp_client, http=fake_http([]))
+            await hf.render(image=src, model_id=model_info["id"], prompt="p", dest=tmp_path / "o.png", refs=refs)
+
+    asyncio.run(go())
+    gen = [c for c in calls if c[0] == "generate_image_batch"][0][1][0]["params"]
+    uploads = [c[1] for c in calls if c[0] == "media_upload"]
+    return gen, uploads
+
+
+def test_references_go_after_main_image(tmp_path):
+    model = {"id": "seedream_5_5", "parameters": [],
+             "medias": [{"roles": ["image_references"], "description": "image_references — refs. At most 10. (array, max 10)"}]}
+    gen, uploads = _render_with_refs(tmp_path, model, 2)
+    assert uploads == ["scene.png", "ref0.png", "ref1.png"]          # primero la escena
+    assert [m["role"] for m in gen["medias"]] == ["image_references"] * 3
+
+
+def test_references_respect_model_limit_and_single_image_models(tmp_path):
+    two = {"id": "x", "parameters": [], "medias": [{"roles": ["image_references"], "description": "image_references (array, max 2)"}]}
+    gen, _ = _render_with_refs(tmp_path, two, 3)
+    assert len(gen["medias"]) == 2                                   # escena + 1 referencia
+    single = {"id": "gpt_image_2", "parameters": [], "medias": [{"roles": ["image"]}]}
+    gen, uploads = _render_with_refs(tmp_path, single, 2)
+    assert len(gen["medias"]) == 1 and uploads == ["scene.png"]      # sin referencias

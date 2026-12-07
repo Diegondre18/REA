@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -53,6 +54,7 @@ WORKER_TIMEOUT_SECONDS = 20 * 60
 CREATE_NO_WINDOW = 0x08000000  # sin ventanas negras de consola en Windows
 NO_RESPONSE_SECONDS = 45  # si Python no dice nada en este tiempo, algo está mal
 THUMB_W, THUMB_H = 132, 76   # miniaturas del historial
+REF_W, REF_H = 72, 50        # miniaturas de referencias
 HISTORY_SHOWN = 80            # cuántas se muestran en la franja
 QUOTE_MAX_AGE = 3 * 86400     # los precios se vuelven a consultar cada 3 días
 PROVIDER_ROLE = QtCore.Qt.UserRole + 1
@@ -439,6 +441,41 @@ class CompareView(QtWidgets.QFrame):
         self._dragging = False
 
 
+IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff")
+
+
+class RefList(QtWidgets.QListWidget):
+    """Miniaturas de referencias; acepta imágenes arrastradas desde el Explorador."""
+
+    def __init__(self, on_files, parent=None):
+        super().__init__(parent)
+        self.on_files = on_files
+        self.setAcceptDrops(True)
+        self.setDragDropMode(QtWidgets.QAbstractItemView.DropOnly)
+
+    def _paths(self, event):
+        md = event.mimeData()
+        return [u.toLocalFile() for u in md.urls() if u.isLocalFile() and u.toLocalFile().lower().endswith(IMAGE_EXTS)] if md.hasUrls() else []
+
+    def dragEnterEvent(self, event):  # noqa: N802
+        if self._paths(event) or event.mimeData().hasImage():
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):  # noqa: N802
+        self.dragEnterEvent(event)
+
+    def dropEvent(self, event):  # noqa: N802
+        paths = self._paths(event)
+        if paths:
+            self.on_files(paths)
+            event.acceptProposedAction()
+        elif event.mimeData().hasImage():
+            self.on_files([QtGui.QImage(event.mimeData().imageData())])
+            event.acceptProposedAction()
+
+
 class ModelItemDelegate(QtWidgets.QStyledItemDelegate):
     """Ítem del menú de modelos: nombre a la izquierda y proveedor en gris a la derecha."""
 
@@ -508,6 +545,8 @@ class ReaPanel(QtWidgets.QWidget):
         if self.cfg.get("last_balance"):
             self._show_balance(self.cfg["last_balance"], saved_at=self.cfg.get("last_balance_at"))
         self._update_cost()
+        self._refs: list[str] = []
+        self._add_refs([p for p in self.cfg.get("refs", []) if Path(p).exists()], save=False)
 
     # -- interfaz
     # -- interfaz: medidas comunes para que todo quede alineado
@@ -783,6 +822,36 @@ class ReaPanel(QtWidgets.QWidget):
         self.lbl_source.setWordWrap(True)
         src.addWidget(self.lbl_source)
 
+        # Referencias (objetos, materiales o estilo a copiar)
+        refs = self._section(outer, "Referencias")
+        self.ref_list = RefList(self._add_refs)
+        self.ref_list.setObjectName("Refs")
+        self.ref_list.setViewMode(QtWidgets.QListView.IconMode)
+        self.ref_list.setFlow(QtWidgets.QListView.LeftToRight)
+        self.ref_list.setWrapping(False)
+        self.ref_list.setMovement(QtWidgets.QListView.Static)
+        self.ref_list.setIconSize(QtCore.QSize(REF_W, REF_H))
+        self.ref_list.setGridSize(QtCore.QSize(REF_W + 8, REF_H + 8))
+        self.ref_list.setHorizontalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
+        self.ref_list.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.ref_list.setFixedHeight(REF_H + 22)
+        refs.addWidget(self.ref_list)
+        self.lbl_refs = QtWidgets.QLabel("")
+        self.lbl_refs.setObjectName("Muted")
+        self.lbl_refs.setFont(brand.inter(8, QtGui.QFont.Light))
+        self.lbl_refs.setWordWrap(True)
+        refs.addWidget(self.lbl_refs)
+        rrow = QtWidgets.QHBoxLayout()
+        rrow.setSpacing(6)
+        self.btn_ref_add = self._ghost("Agregar…", "Elegir imágenes de tu PC")
+        self.btn_ref_paste = self._ghost("Pegar", "Pegar la imagen copiada o un recorte de pantalla (Ctrl+V). Recorta con Windows + Shift + S")
+        self.btn_ref_hist = self._ghost("Del historial", "Usar como referencia la imagen elegida en el historial")
+        self.btn_ref_remove = self._ghost("Quitar", "Quitar la referencia seleccionada (o todas si no hay ninguna seleccionada)")
+        for b in (self.btn_ref_add, self.btn_ref_paste, self.btn_ref_hist, self.btn_ref_remove):
+            b.setFont(brand.inter(8))
+            rrow.addWidget(b, 1)
+        refs.addLayout(rrow)
+
         # Generar
         g = self._section(outer, "Generar")
         model_row = QtWidgets.QHBoxLayout()
@@ -930,6 +999,14 @@ class ReaPanel(QtWidgets.QWidget):
         self.btn_open_item.clicked.connect(self._history_open)
         self.btn_remove_item.clicked.connect(self._history_remove)
         self.btn_region.toggled.connect(self._toggle_region_tool)
+        self.btn_ref_add.clicked.connect(self._ref_pick_files)
+        self.btn_ref_paste.clicked.connect(self._ref_paste)
+        self.btn_ref_hist.clicked.connect(self._ref_from_history)
+        self.btn_ref_remove.clicked.connect(self._ref_remove)
+        self.cmb_model.currentIndexChanged.connect(lambda *_: self._update_refs_label())
+        shortcut_cls = getattr(QtGui, "QShortcut", None) or QtWidgets.QShortcut  # PySide6 / PySide2
+        paste = shortcut_cls(QtGui.QKeySequence.Paste, self)
+        paste.activated.connect(self._ref_paste)  # los campos de texto siguen pegando texto normalmente
         self.btn_region_go.clicked.connect(self._generate_region)
         self.btn_region_clear.clicked.connect(lambda: self.view.set_region(None))
         self.txt_region.returnPressed.connect(self._generate_region)
@@ -1093,7 +1170,10 @@ class ReaPanel(QtWidgets.QWidget):
             self.txt_prompt.setPlainText(entry["prompt"])
         for b in self.res_group.buttons():
             b.setChecked(b.property("res") == entry.get("resolution"))
-        self._status("Ajustes cargados: modelo, preset, prompt y resolución de esa generación.")
+        if entry.get("refs"):
+            self._refs = [r for r in entry["refs"] if Path(r).exists()]
+            self._refresh_refs_ui()
+        self._status("Ajustes cargados: modelo, preset, prompt, resolución y referencias de esa generación.")
 
     def _history_open(self):
         entry = self._selected_entry()
@@ -1197,12 +1277,14 @@ class ReaPanel(QtWidgets.QWidget):
         self._pending_job = {
             "source": str(self.source_path), "model": model_id, "resolution": res,
             "preset": self.cmb_preset.currentText(), "prompt": self.txt_prompt.toPlainText(),
+            "refs": list(self._refs),
         }
         self._run_worker([
             "generate", "--image", str(self.source_path),
             "--prompt", self.txt_prompt.toPlainText(),
             "--model", self.cfg["model"], "--resolution", res,
             "--out", self.cfg["output_dir"], "--name", self.cfg["base_name"],
+            *self._ref_args(),
         ])
 
     # -- proceso worker
@@ -1473,6 +1555,124 @@ class ReaPanel(QtWidgets.QWidget):
         size = f"  ·  {pix.width()} × {pix.height()} px" if not pix.isNull() else ""
         self.lbl_file.setText(f"{Path(path).name}{size}")
 
+    # -- referencias
+    def _refs_dir(self) -> Path:
+        d = rea_home() / "refs"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def _add_refs(self, items, save: bool = True):
+        """Agrega referencias (rutas o imágenes pegadas). Se guarda una copia en ~/.rea/refs."""
+        added = 0
+        for item in items:
+            stamp = time.strftime("%Y%m%d_%H%M%S") + f"_{len(self._refs) + added:02d}"
+            if isinstance(item, QtGui.QImage):
+                if item.isNull():
+                    continue
+                dest = self._refs_dir() / f"pegada_{stamp}.png"
+                item.save(str(dest))
+            else:
+                src = Path(item)
+                if not src.exists() or src.suffix.lower() not in IMAGE_EXTS:
+                    continue
+                if self._refs_dir() in src.parents:  # ya es una copia nuestra (al abrir el panel)
+                    dest = src
+                else:
+                    dest = self._refs_dir() / f"{stamp}_{src.name}"
+                    shutil.copy2(src, dest)
+            if str(dest) not in self._refs:
+                self._refs.append(str(dest))
+                added += 1
+        self._refresh_refs_ui(save)
+        if save and added:
+            self._status(f"{added} referencia(s) agregada(s).")
+
+    def _refresh_refs_ui(self, save: bool = True):
+        self.ref_list.clear()
+        for i, path in enumerate(self._refs, start=1):
+            pix = QtGui.QPixmap(path)
+            if not pix.isNull():
+                pix = pix.scaled(REF_W, REF_H, QtCore.Qt.KeepAspectRatioByExpanding, QtCore.Qt.SmoothTransformation)
+                pix = pix.copy((pix.width() - REF_W) // 2, (pix.height() - REF_H) // 2, REF_W, REF_H)
+            item = QtWidgets.QListWidgetItem(QtGui.QIcon(pix), "")
+            item.setData(QtCore.Qt.UserRole, path)
+            item.setToolTip(f"Referencia {i} (imagen {i + 1} para la IA)\n{Path(path).name}")
+            self.ref_list.addItem(item)
+        if save:
+            self.cfg["refs"] = list(self._refs)
+            save_settings(self.cfg)
+        self._update_refs_label()
+
+    def _model_max_images(self, model_id: str | None) -> int | None:
+        for m in getattr(self, "_models_list", None) or []:
+            if m.get("id") == model_id:
+                return m.get("max_images")
+        return None
+
+    def _update_refs_label(self):
+        if not hasattr(self, "lbl_refs"):
+            return
+        n = len(getattr(self, "_refs", []))
+        limit = self._model_max_images(self._model_id())
+        room = None if limit is None else max(0, limit - 1)
+        if n == 0:
+            text = "Arrastra aquí fotos de un objeto, material o estilo, o pégalas con Ctrl+V."
+            if room == 0:
+                text = "Este modelo no acepta referencias."
+            self.lbl_refs.setStyleSheet("")
+        elif room == 0:
+            text = f"{n} referencia(s), pero este modelo no acepta referencias: elige otro (p. ej. Nano Banana Pro)."
+            self.lbl_refs.setStyleSheet(f"color: {brand.ORANGE};")
+        elif room is not None and n > room:
+            text = f"{n} referencias: este modelo usa solo las primeras {room}."
+            self.lbl_refs.setStyleSheet(f"color: {brand.ORANGE};")
+        else:
+            extra = f" · este modelo acepta hasta {room}" if room else ""
+            text = f"{n} referencia(s) se enviarán con la imagen{extra}."
+            self.lbl_refs.setStyleSheet("")
+        self.lbl_refs.setText(text)
+
+    def _ref_pick_files(self):
+        paths, _ = QtWidgets.QFileDialog.getOpenFileNames(
+            self, "Elegir referencias", "", "Imágenes (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)")
+        if paths:
+            self._add_refs(paths)
+
+    def _ref_paste(self):
+        clip = QtWidgets.QApplication.clipboard()
+        md = clip.mimeData()
+        if md is not None and md.hasImage():
+            self._add_refs([clip.image()])
+        elif md is not None and md.hasUrls():
+            paths = [u.toLocalFile() for u in md.urls() if u.isLocalFile()]
+            if paths:
+                self._add_refs(paths)
+        else:
+            self._status("No hay ninguna imagen copiada. Haz un recorte con Windows + Shift + S y vuelve a pegar.")
+
+    def _ref_from_history(self):
+        entry = self._selected_entry()
+        if entry is None or not Path(entry["result"]).exists():
+            self._status("Elige primero una imagen en el historial.")
+            return
+        self._add_refs([entry["result"]])
+
+    def _ref_remove(self):
+        item = self.ref_list.currentItem()
+        if item is not None:
+            path = item.data(QtCore.Qt.UserRole)
+            self._refs = [r for r in self._refs if r != path]
+        else:
+            self._refs = []
+        self._refresh_refs_ui()
+
+    def _ref_args(self) -> list[str]:
+        out = []
+        for r in self._refs:
+            if Path(r).exists():
+                out += ["--ref", r]
+        return out
+
     # -- generación por región
     def _toggle_region_tool(self, on: bool):
         if on and not (self.view.result_file and Path(self.view.result_file).exists()):
@@ -1531,6 +1731,9 @@ class ReaPanel(QtWidgets.QWidget):
         work.mkdir(parents=True, exist_ok=True)
         text = self.txt_region.text().strip() or self.txt_prompt.toPlainText().strip() or "improve realism and fine detail"
         mode = "mask" if self._model_supports_mask(model_id) else "crop"
+        ref_note = (" The additional image(s) after the first are references: reproduce exactly the object, "
+                    "material or style they show, adapted to the perspective, scale and lighting of the scene."
+                    if self._refs else "")
         args = ["generate", "--no-base", "--model", model_id,
                 "--resolution", self.res_group.checkedButton().property("res"),
                 "--out", str(work), "--name", "raw"]
@@ -1540,21 +1743,21 @@ class ReaPanel(QtWidgets.QWidget):
             mask_path = work / "mask.png"
             rea_region.make_mask(base.width(), base.height(), region).save(str(mask_path))
             args += ["--mask", str(mask_path)]
-            prompt = (f"Only change the masked area: {text}. Keep everything outside the mask identical. "
+            prompt = (f"Only change the masked area: {text}.{ref_note} Keep everything outside the mask identical. "
                       "Match the photo's perspective, lighting, color grading and grain.")
         else:
             sent_rect = rea_region.context_rect(region, base.width(), base.height())
             image_path = work / "crop.png"
             base.copy(sent_rect).save(str(image_path))
-            prompt = (f"This is a crop of an architectural photograph. {text}. Keep the exact perspective, "
-                      "framing, lighting, color grading and grain so it blends seamlessly with the rest of the photo.")
+            prompt = (f"The first image is a crop of an architectural photograph. {text}.{ref_note} Keep the exact "
+                      "perspective, framing, lighting, color grading and grain so it blends seamlessly with the rest of the photo.")
         self._pending_region = {
             "base": base_path, "region": [region.x(), region.y(), region.width(), region.height()],
             "sent": [sent_rect.x(), sent_rect.y(), sent_rect.width(), sent_rect.height()],
-            "mode": mode, "model": model_id, "prompt": text,
+            "mode": mode, "model": model_id, "prompt": text, "refs": list(self._refs),
             "resolution": self.res_group.checkedButton().property("res"),
         }
-        self._run_worker(args[:1] + ["--image", str(image_path), "--prompt", prompt] + args[1:])
+        self._run_worker(args[:1] + ["--image", str(image_path), "--prompt", prompt] + args[1:] + self._ref_args())
         if not self._busy_now():
             self._pending_region = None
 
@@ -1577,7 +1780,8 @@ class ReaPanel(QtWidgets.QWidget):
             self._status(f"No se pudo guardar {out_path}")
             return
         self.history.add(job["base"], out_path, model=job["model"], resolution=job["resolution"],
-                         prompt=job["prompt"], preset="Región", kind="region", region=job["region"], method=job["mode"])
+                         prompt=job["prompt"], preset="Región", kind="region", region=job["region"], method=job["mode"],
+                         refs=job.get("refs") or None)
         self.btn_region.setChecked(False)  # sale de la herramienta y muestra antes / después
         self.last_result = str(out_path)
         self.view.clear()

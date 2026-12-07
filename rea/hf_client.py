@@ -138,6 +138,22 @@ def nearest_aspect_ratio(width: int, height: int, options: list[str]) -> str | N
     return best
 
 
+def max_images(model_info: dict) -> int:
+    """Cuántas imágenes (principal + referencias) acepta el modelo en su rol de imagen."""
+    role = pick_media_role(model_info)
+    for media in model_info.get("medias") or []:
+        if role not in (media.get("roles") or []):
+            continue
+        if isinstance(media.get("max"), int):
+            return media["max"]
+        found = re.search(rf"{re.escape(role)}[^|]*?(?:max|at most)\s*(\d+)", media.get("description") or "", re.I)
+        if found:
+            return int(found.group(1))
+        if role == "image_references" or "array" in (media.get("description") or ""):
+            return 4  # acepta varias aunque no diga cuántas
+    return 1
+
+
 def supports_mask(model_info: dict) -> bool:
     return any("mask" in (m.get("roles") or []) for m in model_info.get("medias") or [])
 
@@ -266,6 +282,7 @@ class HiggsfieldClient:
         size: tuple[int, int] | None = None,
         use_unlim: bool = False,
         mask: Path | None = None,
+        refs: list[Path] | None = None,
     ) -> Path:
         """Flujo completo: subir, generar, esperar y descargar.
 
@@ -281,6 +298,18 @@ class HiggsfieldClient:
             "use_unlim": use_unlim,
             **model_params(info, resolution),
         }
+        refs = [Path(r) for r in refs or [] if Path(r).exists()]
+        if refs:
+            room = max_images(info) - 1
+            if room <= 0:
+                self.status("Este modelo solo acepta una imagen: se generará sin las referencias.")
+            else:
+                if len(refs) > room:
+                    self.status(f"Este modelo acepta {room} referencia(s): se usan las primeras {room}.")
+                role = pick_media_role(info)
+                for i, ref in enumerate(refs[:room], start=1):
+                    self.status(f"Subiendo referencia {i} de {min(len(refs), room)}...")
+                    params["medias"].append({"role": role, "value": await self.upload_image(ref)})
         if mask is not None and supports_mask(info):
             self.status("Subiendo máscara de la región...")
             mask_id = await self.upload_image(mask)
