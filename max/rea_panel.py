@@ -48,7 +48,14 @@ from rea.history import HistoryStore
 from rea.pyfind import find_python
 from rea.settings import load_settings, rea_home, save_settings
 
-SOURCES = ["Último render (Frame Buffer)", "Viewport activo", "Archivo de imagen..."]
+# (clave, texto en el menú)
+SOURCES = [
+    ("lightmix", "Corona · LightMix"),
+    ("corona_beauty", "Corona · Beauty (con post)"),
+    ("last", "Último render (V-Ray, Arnold, otros)"),
+    ("viewport", "Viewport activo"),
+    ("file", "Archivo de imagen..."),
+]
 RESOLUTIONS = ["1k", "2k", "4k"]
 WORKER_TIMEOUT_SECONDS = 20 * 60
 CREATE_NO_WINDOW = 0x08000000  # sin ventanas negras de consola en Windows
@@ -64,6 +71,64 @@ STYLE_RENDER = ("Keep the same 3D render look as the rest of the image: the same
 
 
 # ---------------------------------------------------------------- captura en 3ds Max
+
+def _corona():
+    """Interfaz MAXScript de Corona (CoronaRenderer.CoronaFp), o un error claro si no está."""
+    try:
+        fp = rt.CoronaRenderer.CoronaFp
+    except Exception:
+        fp = None
+    if fp is None:
+        raise RuntimeError("No encontré Corona en este 3ds Max. Usa 'Último render' para otros motores.")
+    return fp
+
+
+def capture_corona_beauty(dest: Path) -> Path:
+    """Beauty del frame buffer de Corona con tone mapping y post-proceso, sin el sello de render."""
+    bmp = _corona().getVfbContent(0, True, False)
+    if bmp is None:
+        raise RuntimeError("El frame buffer de Corona está vacío. Renderiza primero.")
+    return _save_bitmap(bmp, dest)
+
+
+def capture_corona_lightmix(dest: Path) -> Path:
+    """LightMix tal como está en el frame buffer de Corona.
+
+    Se usa 'saveAllElements' (el botón 'Save all' del VFB) en una carpeta temporal y se toma el
+    archivo de LightMix: así no hay que adivinar en qué posición del VFB está ese canal.
+    """
+    fp = _corona()
+    try:
+        if int(fp.numLightMixChannels()) < 1:
+            raise RuntimeError("Este render no tiene LightMix. Agrégalo en Render Setup > Corona > LightMix y renderiza.")
+    except RuntimeError:
+        raise
+    except Exception:
+        pass  # versiones sin numLightMixChannels: se intenta igual
+    tmp = dest.parent / "corona_elements"
+    tmp.mkdir(parents=True, exist_ok=True)
+    for old in tmp.glob("*"):
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    fp.saveAllElements(str(tmp / "realize.png"))
+    found = pick_lightmix_file(tmp)
+    if found is None:
+        raise RuntimeError("Corona no guardó un elemento LightMix. ¿El render ya terminó y tiene LightMix?")
+    bmp = rt.openBitMap(str(found))
+    try:
+        return _save_bitmap(bmp, dest)
+    finally:
+        rt.close(bmp)
+
+
+def pick_lightmix_file(folder: Path) -> Path | None:
+    """El archivo de LightMix entre los elementos que guardó Corona (el primero si hay varios)."""
+    images = sorted(p for p in Path(folder).iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".exr"))
+    matches = [p for p in images if "lightmix" in p.stem.lower().replace("_", "").replace(" ", "")]
+    return matches[0] if matches else None
+
 
 def capture_last_render(dest: Path) -> Path:
     """Guarda la última imagen renderizada (V-Ray, Corona, Arnold, Scanline...)."""
@@ -850,7 +915,10 @@ class ReaPanel(QtWidgets.QWidget):
         # Fuente
         src = self._section(outer, "Fuente")
         self.cmb_source = self._sized(QtWidgets.QComboBox())
-        self.cmb_source.addItems(SOURCES)
+        for key, text in SOURCES:
+            self.cmb_source.addItem(text, key)
+        idx = self.cmb_source.findData(self.cfg.get("source_kind", "lightmix"))
+        self.cmb_source.setCurrentIndex(idx if idx >= 0 else 0)
         self._field(src, "Tomar de", self.cmb_source)
         self.btn_capture = self._sized(QtWidgets.QPushButton("Capturar"))
         src.addWidget(self.btn_capture)
@@ -1349,25 +1417,31 @@ class ReaPanel(QtWidgets.QWidget):
 
     # -- captura
     def _capture(self) -> bool:
-        choice = self.cmb_source.currentIndex()
-        note = ""
+        choice = self.cmb_source.currentData() or "last"
         dest = rea_home() / "capture" / "source.png"
         try:
-            if choice == 2:
+            if choice == "file":
                 path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Elegir imagen", "", "Imágenes (*.png *.jpg *.jpeg)")
                 if not path:
                     return False
                 self.source_path = Path(path)
             elif rt is None:
                 raise RuntimeError("La captura solo funciona dentro de 3ds Max.")
-            elif choice == 0:
+            elif choice == "lightmix":
+                self.source_path = capture_corona_lightmix(dest)
+            elif choice == "corona_beauty":
+                self.source_path = capture_corona_beauty(dest)
+            elif choice == "last":
                 self.source_path = capture_last_render(dest)
             else:
                 self.source_path = capture_viewport(dest)
         except Exception as exc:
             self._status(f"Error al capturar: {exc}")
             return False
-        origin = ("archivo " + self.source_path.name) if choice == 2 else ("último render" if choice == 0 else "viewport")
+        origin = {"file": "archivo " + self.source_path.name, "lightmix": "Corona LightMix",
+                  "corona_beauty": "Corona beauty", "last": "último render", "viewport": "viewport"}[choice]
+        self.cfg["source_kind"] = choice
+        save_settings(self.cfg)
         self._set_source(self.source_path, origin)
         return True
 
