@@ -295,5 +295,5 @@
   }
 
   L.EXTRA_SHEETS = { ...(L.EXTRA_SHEETS || {}), articulo: ArticuloSheet, movil: MovilSheet };
-  Object.assign(L, { Conocimiento, CierreTab, Bienvenida, OnboardingGestion, BienvenidaAviso, MovilLink, buscarConocimiento: (t) => buscar(arts(), t), KB_CATS: CAT, encuestaCierre: cerrando });
+  Object.assign(L, { Conocimiento, CierreTab, BienvenidaLAP: Bienvenida, OnboardingGestion, BienvenidaAviso, MovilLink, buscarConocimiento: (t) => buscar(arts(), t), KB_CATS: CAT, encuestaCierre: cerrando });
 })();

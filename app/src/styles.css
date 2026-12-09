@@ -1777,3 +1777,8 @@ a.vivo-row:hover { background: var(--hover, rgba(127,127,127,.08)); }
 .onb-aviso { background: color-mix(in srgb, var(--blue) 10%, transparent); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
 .movil-link p { margin: 6px 0; } .movil-link .link { font-size: 14px; text-align: left; word-break: break-all; }
 .link-row { display: flex; flex-direction: column; align-items: flex-start; text-align: left; background: transparent; border: 0; cursor: pointer; width: 100%; }
+
+/* Menú lateral: la lista se desplaza y el perfil queda siempre visible abajo, en cualquier tamaño de ventana. */
+.side-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 4px; margin: 0 -4px; padding: 0 4px; scrollbar-width: thin; }
+.side-scroll .side-nav.scroll { overflow: visible; flex-shrink: 0; }
+.side > .me { flex: none; margin-top: 6px; }

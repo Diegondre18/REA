@@ -104,6 +104,7 @@
     return html`
       <aside class="side glass">
         <a class="brand" href="#inicio" aria-label="LAP Cerebro, inicio"><${Sym} /><span class="lap">LAP</span><span class="rule"></span><span class="prod"><b>Cerebro</b></span></a>
+        <div class="side-scroll">
         <nav class="side-nav" aria-label="Principal">
           ${item("#inicio", "home", "Inicio", r.name === "inicio", nPend || null)}
           ${item("#dia", "check", "Mi día", r.name === "dia")}
@@ -135,7 +136,7 @@
         </nav>
         ${mine.length > 0 && html`<div class="side-label">Mis proyectos</div>
           <nav class="side-nav scroll" aria-label="Mis proyectos">${mine.map((p) => html`<a key=${p.id} href=${"#proyecto/" + p.id} aria-current=${r.name === "proyecto" && r.id === p.id ? "page" : null}><span class="mono code">${p.code || "··"}</span><span>${p.name}</span></a>`)}</nav>`}
-        <span class="spacer"></span>
+        </div>
         <button type="button" class="me" onClick=${() => L.openSheet("profile", s.me.id)}>
           <${Avatar} id=${s.me.id} cls="lg" dot />
           <span><b>${s.me.name}</b><small>${s.me.role !== "miembro" ? q.roleLabel(s.me) : (s.me.areas || []).map((a) => L.AREA[a] && L.AREA[a].label).filter(Boolean).join(", ") || "Elige tu equipo"}</small></span>
@@ -276,7 +277,7 @@
       case "libreta": return html`<${L.LibretaView} key=${r.id} id=${r.id} />`;
       case "acta": return html`<${L.ActaView} key=${r.id} id=${r.id} />`;
       case "conocimiento": return L.Conocimiento ? html`<${L.Conocimiento} />` : null;
-      case "bienvenida": return L.Bienvenida ? html`<${L.Bienvenida} />` : null;
+      case "bienvenida": return L.BienvenidaLAP ? html`<${L.BienvenidaLAP} />` : null;
       case "comercial": return L.Comercial ? html`<${L.Comercial} />` : null;
       case "gestion": return L.Gestion ? html`<${L.Gestion} tab=${r.id} />` : null;
       case "chat": return L.ChatView ? html`<${L.ChatView} id=${r.id} />` : null;

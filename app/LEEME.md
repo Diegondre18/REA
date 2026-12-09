@@ -470,3 +470,8 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - **Encuesta de cierre:** cuando un proyecto pasa a Liquidación o se cierra, a cada persona del equipo le llega un aviso. En la pestaña **Cierre** del proyecto se califica cómo salió y cómo quedó el cliente, y se escribe qué salió bien, qué no y qué cambiar. La ven quien la escribe, quien dirige el proyecto, Gestión, Administración y Dirección: promedios, quién falta y un botón para guardar cada respuesta como lección aprendida en la base de conocimiento.
 - **Bienvenida (onboarding):** en **Gestión → Bienvenida** se ajustan los pasos de la primera semana y se asigna la lista a la persona nueva, con su padrino o madrina. La persona ve **Bienvenida** en el menú y un aviso en Mi día hasta completarla; Gestión ve el avance de cada quien.
 - **Modo celular para obra:** el servidor entrega una página para el teléfono en `http://<servidor>:8090/movil/` (en la oficina con la dirección de la red; en la obra con la de Tailscale). Se entra con el mismo correo y contraseña. Tiene: tareas de hoy (marcar hecha), fotos de obra (se achican antes de subir), visita de obra con avance, pendiente para alguien del equipo y firma del acta abierta del proyecto con el dedo. En el Cerebro, el botón **Desde el celular** (pestaña Obra) y la Bienvenida muestran los enlaces. En el celular se puede «Agregar a la pantalla de inicio».
+
+### 2.52.1
+
+- Arreglo: en el Inicio salía cortado un bloque «Tu primera semana»; vuelve a salir la bienvenida al Cerebro de siempre.
+- El menú lateral se desplaza y la tarjeta de tu perfil queda siempre abajo, en cualquier tamaño de ventana.

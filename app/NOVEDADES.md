@@ -1,4 +1,2 @@
-- Base de conocimiento de LAP (Estudio → Conocimiento): normas, detalles, proveedores, lecciones y normas de dibujo, y se encuentra desde el buscador
-- Encuesta de cierre: cuando un proyecto entra en Liquidación, al equipo le llega la encuesta; quien dirige y Gestión ven el resultado y guardan las lecciones
-- Bienvenida para personas nuevas: Gestión asigna la lista de la primera semana con un padrino, y cada quien la ve en Mi día hasta completarla
-- Modo celular para obra: fotos, visitas, pendientes, tareas del día y firma de actas desde el navegador del teléfono (en la oficina o con Tailscale)
+- El Inicio vuelve a verse completo (la bienvenida al Cerebro ya no sale cortada)
+- Menú lateral: tu perfil queda siempre visible abajo, aunque la ventana no esté en pantalla completa; el menú se desplaza
