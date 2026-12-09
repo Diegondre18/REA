@@ -396,6 +396,7 @@
     return html`
       <div class="toolbar">${last ? html`<span class="obra-avance"><b>${last.avance || 0}%</b> de avance según la visita del ${L.fmtShort(last.fecha)}</span>` : html`<span class="muted light">La bitácora de las visitas de obra.</span>`}<span class="spacer"></span>
         ${L.EXTRA_SHEETS && L.EXTRA_SHEETS["informe-semanal"] && html`<button type="button" class="btn" onClick=${() => L.openSheet("informe-semanal", project.id)}><${Icon} name="pdf" /> Informe semanal al cliente</button>`}
+        ${L.EXTRA_SHEETS && L.EXTRA_SHEETS.movil && html`<button type="button" class="btn ghost" onClick=${() => L.openSheet("movil", project.id)}>Desde el celular</button>`}
         <button type="button" class="btn primary" onClick=${() => openTool("visitas", null, { project: project.id })}><${Icon} name="plus" size=${12} /> Registrar visita</button></div>
       <div class="grid">${L.CronogramaObra && html`<${L.CronogramaObra} project=${project} />`}${L.ActasSection && html`<${L.ActasSection} project=${project} />`}<${FotosObra} project=${project} />${L.Cotizaciones && q.canSeeMoney(project) && html`<${L.Cotizaciones} project=${project} />`}</div>
       ${visitas.length ? html`<h2 class="sub-h"><span class="sl">/</span>Bitácora de visitas</h2><div class="grid">${visitas.map((v) => html`

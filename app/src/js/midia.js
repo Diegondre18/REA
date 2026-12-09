@@ -59,6 +59,7 @@
         <button type="button" class="btn" onClick=${() => L.openSheet("task", null, { assignees: [me.id], due: t })}>＋ Tarea para hoy</button>
       <//>
       <div class="grid">
+        ${L.BienvenidaAviso && html`<${L.BienvenidaAviso} />`}
         <${L.Panel} title="Tu día" cls="span-7" action=${html`<a class="link" href="#semana">Mi semana</a>`}>
           <div class="rows">
             ${grupo("Atrasadas", late, "late")}

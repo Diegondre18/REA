@@ -249,6 +249,7 @@
       { id: "planos", label: "Planos", count: s.planos.filter((x) => x.project === id).length || null },
       { id: "obra", label: "Obra", count: s.visitas.filter((x) => x.project === id).length || null },
       { id: "decisiones", label: "Decisiones", count: (s.decisiones || []).filter((x) => x.project === id).length || null },
+      ...(L.encuestaCierre && (L.encuestaCierre(p) || (s.encuestas || []).some((x) => x.proyecto === id)) ? [{ id: "cierre", label: "Cierre", count: L.encuestaCierre(p) && !(s.encuestas || []).some((x) => x.proyecto === id && x.user === s.me.id) ? "•" : null }] : []),
       ...(q.canSeeMoney(p) ? [{ id: "finanzas", label: "Finanzas" }] : []),
     ];
     const groups = () => {
@@ -285,6 +286,7 @@
       ${cur === "planos" && html`<${L.PlanosTab} project=${p} />`}
       ${cur === "obra" && html`<${L.ObraTab} project=${p} />`}
       ${cur === "decisiones" && L.DecisionesTab && html`<${L.DecisionesTab} project=${p} />`}
+      ${cur === "cierre" && L.CierreTab && html`<${L.CierreTab} project=${p} />`}
       ${cur === "finanzas" && (q.canSeeMoney(p) ? (L.FinanzasProyecto ? html`<${L.FinanzasProyecto} project=${p} />` : html`<${L.FinanzasTab} project=${p} />`) : html`<div class="glass"><${Empty} small title="Solo para quien lidera, Dirección y Administración" /></div>`)}`;
   }
 

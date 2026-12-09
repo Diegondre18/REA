@@ -1,4 +1,4 @@
-- Comercial (Dirección, Gestión y Administración): embudo de oportunidades de prospecto a ganada, arrastrando las tarjetas entre etapas
-- Lo que está en juego, el valor ponderado por probabilidad, la tasa de cierre y por qué se pierden las oportunidades
-- Propuesta de honorarios en PDF con la imagen de LAP: alcance, fases, valor con IVA, AIU de obra, forma de pago y vigencia, con consecutivo PRO-año-número
-- Oportunidad ganada: se crea el proyecto con su plantilla, el cliente queda en el directorio y el contrato se carga solo
+- Base de conocimiento de LAP (Estudio → Conocimiento): normas, detalles, proveedores, lecciones y normas de dibujo, y se encuentra desde el buscador
+- Encuesta de cierre: cuando un proyecto entra en Liquidación, al equipo le llega la encuesta; quien dirige y Gestión ven el resultado y guardan las lecciones
+- Bienvenida para personas nuevas: Gestión asigna la lista de la primera semana con un padrino, y cada quien la ve en Mi día hasta completarla
+- Modo celular para obra: fotos, visitas, pendientes, tareas del día y firma de actas desde el navegador del teléfono (en la oficina o con Tailscale)

@@ -18,10 +18,10 @@
     libretas: "libretas", libreta_items: "libretaItems", actas: "actas",
     asistencias: "asistencias", proyecto_finanzas: "pfin", presupuesto: "presupuesto", contratos: "contratos", adicionales: "adicionales", pagos_proveedor: "pagosProv",
     costos: "costos", flujo: "flujo", gastos_fijos: "gastosFijos", tiempos: "tiempos", premios_semana: "premiosSemana", fotos_obra: "fotosObra", puntos_semana: "puntosSemana",
-    chats: "chats", chat_lecturas: "chatLecturas", mensajes: "mensajes", plantillas: "plantillas", decisiones: "decisiones", hitos: "hitos", cotizaciones: "cotizaciones", oportunidades: "oportunidades",
+    chats: "chats", chat_lecturas: "chatLecturas", mensajes: "mensajes", plantillas: "plantillas", decisiones: "decisiones", hitos: "hitos", cotizaciones: "cotizaciones", oportunidades: "oportunidades", conocimiento: "conocimiento", encuestas_cierre: "encuestas", onboarding: "onboarding",
   };
   const TOOL_COLS = ["tramites", "planos", "envios", "visitas", "contactos", "cobros", "ausencias", "solicitudes", "revisiones", "respaldos", "bienestar", "cierres", "ajustes", "reconocimientos", "anuncios", "libretas", "libreta_items", "actas",
-    "proyecto_finanzas", "presupuesto", "contratos", "adicionales", "pagos_proveedor", "costos", "flujo", "gastos_fijos", "tiempos", "premios_semana", "fotos_obra", "puntos_semana", "materiales", "horas", "tarifas", "asistencias", "chats", "chat_lecturas", "plantillas", "decisiones", "hitos", "cotizaciones", "oportunidades"];
+    "proyecto_finanzas", "presupuesto", "contratos", "adicionales", "pagos_proveedor", "costos", "flujo", "gastos_fijos", "tiempos", "premios_semana", "fotos_obra", "puntos_semana", "materiales", "horas", "tarifas", "asistencias", "chats", "chat_lecturas", "plantillas", "decisiones", "hitos", "cotizaciones", "oportunidades", "conocimiento", "encuestas_cierre", "onboarding"];
 
   const state = {
     mode: "boot", // boot | gate | connecting | live | offline
@@ -29,7 +29,7 @@
     me: null,
     users: [], proyectos: [], tareas: [], eventos: [], planes: [], planItems: [], vistos: [], reportes: [], notifs: [], actividad: [],
     tramites: [], planos: [], envios: [], visitas: [], contactos: [], materiales: [], horas: [], cobros: [], tarifas: [], ausencias: [], solicitudes: [], revisiones: [], respaldos: [], bienestar: [], cierres: [], ajustes: [], reconocimientos: [], anuncios: [], libretas: [], libretaItems: [], actas: [],
-    asistencias: [], chats: [], chatLecturas: [], mensajes: [], pfin: [], presupuesto: [], contratos: [], adicionales: [], pagosProv: [], costos: [], flujo: [], gastosFijos: [], tiempos: [], premiosSemana: [], fotosObra: [], puntosSemana: [], plantillas: [], decisiones: [], hitos: [], cotizaciones: [], oportunidades: [],
+    asistencias: [], chats: [], chatLecturas: [], mensajes: [], pfin: [], presupuesto: [], contratos: [], adicionales: [], pagosProv: [], costos: [], flujo: [], gastosFijos: [], tiempos: [], premiosSemana: [], fotosObra: [], puntosSemana: [], plantillas: [], decisiones: [], hitos: [], cotizaciones: [], oportunidades: [], conocimiento: [], encuestas: [], onboarding: [],
     route: { name: "inicio", id: "", tab: "" },
     sheet: null, // { type, id, defaults }
     toast: null,
@@ -1159,7 +1159,7 @@
   applyTheme(state.theme);
 
   /* ---------- rutas ---------- */
-  const VIEWS = ["inicio", "dia", "comercial", "semana", "linea", "pausa", "cierre", "pantalla", "agenda", "proyectos", "proyecto", "reuniones", "evento", "area", "equipo",
+  const VIEWS = ["inicio", "dia", "comercial", "conocimiento", "bienvenida", "semana", "linea", "pausa", "cierre", "pantalla", "agenda", "proyectos", "proyecto", "reuniones", "evento", "area", "equipo",
     "solicitudes", "directorio", "ausencias", "finanzas", "revision", "oficina", "agentes", "libretas", "libreta", "acta", "gestion", "chat"];
   // Dirección de un archivo guardado en el servidor (fotos de libretas y actas). thumb: "480x0".
   L.pbFile = (rec, name, thumb) => (pb && rec && name ? pb.files.getURL(rec, name, thumb ? { thumb } : {}) : "");

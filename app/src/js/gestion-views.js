@@ -331,7 +331,7 @@
   const TABS = [
     { id: "resumen", label: "Tablero" }, { id: "mapa", label: "Mapa de proyectos" }, { id: "pagos", label: "Estado de pagos" },
     { id: "presupuesto", label: "Presupuesto y costos" }, { id: "flujo", label: "Flujo de caja" }, { id: "gastos", label: "Gastos fijos" },
-    { id: "vivo", label: "Rentabilidad en vivo" }, { id: "carga", label: "Carga del equipo" }, { id: "horas", label: "Horas y rentabilidad" }, { id: "nomina", label: "Nómina" }, { id: "plantillas", label: "Plantillas" }, { id: "ajustes", label: "Ajustes" },
+    { id: "vivo", label: "Rentabilidad en vivo" }, { id: "carga", label: "Carga del equipo" }, { id: "horas", label: "Horas y rentabilidad" }, { id: "nomina", label: "Nómina" }, { id: "plantillas", label: "Plantillas" }, { id: "onboarding", label: "Bienvenida" }, { id: "ajustes", label: "Ajustes" },
   ];
   function Gestion({ tab }) {
     const s = L.useStore();
@@ -353,6 +353,7 @@
       ${cur === "horas" && html`<${Horas} />`}
       ${cur === "nomina" && html`<${Nomina} />`}
       ${cur === "plantillas" && L.PlantillasGestion && html`<${L.PlantillasGestion} />`}
+      ${cur === "onboarding" && L.OnboardingGestion && html`<${L.OnboardingGestion} />`}
       ${cur === "ajustes" && html`<${Ajustes} />`}`;
   }
   const activos = () => L.state.proyectos.filter((p) => p.status !== "cerrado");

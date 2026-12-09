@@ -123,6 +123,8 @@
           ${item("#solicitudes", "out", "Solicitudes", r.name === "solicitudes", s.solicitudes.filter((x) => x.estado === "nueva" && (s.me.areas || []).includes(x.area)).length || null)}
           ${item("#ausencias", "calendar", "Ausencias", r.name === "ausencias")}
           ${item("#directorio", "users", "Directorio", r.name === "directorio")}
+          ${item("#conocimiento", "note", "Conocimiento", r.name === "conocimiento")}
+          ${(s.onboarding || []).some((o) => !o.plantilla && o.user === s.me.id && !o.completado) && item("#bienvenida", "sun", "Bienvenida", r.name === "bienvenida")}
           ${q.isFin() && item("#finanzas", "flag", "Finanzas", r.name === "finanzas")}
           ${q.isFin() && item("#comercial", "share", "Comercial", r.name === "comercial", (s.oportunidades || []).filter((o) => ["prospecto", "reunion", "propuesta", "negociacion"].includes(o.etapa)).length || null)}
           ${q.isFin() && item("#gestion", "coin", "Gestión", r.name === "gestion", L.gestionFindings ? L.gestionFindings().filter((f) => f.level === "alta").length || null : null)}
@@ -160,6 +162,7 @@
       ...s.eventos.filter((e) => has(e.title)).slice(0, 3).map((e) => ({ k: "e" + e.id, icon: "meet", title: e.title, sub: L.fmtDay(e.date), go: () => L.go("#evento/" + e.id) })),
       ...q.staff().filter((u) => has(u.name, u.cargo)).slice(0, 3).map((u) => ({ k: "u" + u.id, icon: "users", title: u.name, sub: u.cargo || "Persona", go: () => L.openSheet("profile", u.id) })),
       ...s.libretas.filter((l) => has(l.titulo)).slice(0, 3).map((l) => ({ k: "l" + l.id, icon: l.tipo === "tablero" ? "board" : "note", title: l.titulo, sub: l.tipo === "tablero" ? "Tablero" : "Libreta", go: () => L.go("#libreta/" + l.id) })),
+      ...(L.buscarConocimiento ? L.buscarConocimiento(term).slice(0, 4) : []).map((a) => ({ k: "k" + a.id, icon: "note", title: a.titulo, sub: "Conocimiento · " + ((L.KB_CATS[a.categoria] || {}).label || ""), go: () => L.openSheet("articulo", a.id) })),
       ...s.actas.filter((a) => has("acta " + a.numero, a.lugar, a.temas)).slice(0, 3).map((a) => ({ k: "a" + a.id, icon: "plan", title: "Acta de obra #" + a.numero, sub: (q.project(a.proyecto) || {}).name || "Acta", go: () => L.go("#acta/" + a.id) })),
     ];
     const pick = (r) => { r.go(); setText(""); setOpen(false); };
@@ -272,6 +275,8 @@
       case "libretas": return html`<${L.Libretas} />`;
       case "libreta": return html`<${L.LibretaView} key=${r.id} id=${r.id} />`;
       case "acta": return html`<${L.ActaView} key=${r.id} id=${r.id} />`;
+      case "conocimiento": return L.Conocimiento ? html`<${L.Conocimiento} />` : null;
+      case "bienvenida": return L.Bienvenida ? html`<${L.Bienvenida} />` : null;
       case "comercial": return L.Comercial ? html`<${L.Comercial} />` : null;
       case "gestion": return L.Gestion ? html`<${L.Gestion} tab=${r.id} />` : null;
       case "chat": return L.ChatView ? html`<${L.ChatView} id=${r.id} />` : null;
