@@ -985,6 +985,12 @@ class ReaPanel(QtWidgets.QWidget):
             self.cmb_aspect.addItem(looks.FORMAT_WORDS[fmt], fmt)
         self.cmb_aspect.setToolTip("Formato de la foto para los looks (16:9 sugerido en exteriores, 4:5 en interiores)")
         self._field(ar, "Formato", self.cmb_aspect)
+        self.lbl_look_hint = QtWidgets.QLabel("Los looks están escritos para Nano Banana Pro: con otros modelos el espacio puede cambiar.")
+        self.lbl_look_hint.setWordWrap(True)
+        self.lbl_look_hint.setFont(brand.inter(8, QtGui.QFont.Light))
+        self.lbl_look_hint.setStyleSheet(f"color: {brand.ORANGE};")
+        self.lbl_look_hint.setVisible(False)
+        ar.addWidget(self.lbl_look_hint)
         g.addWidget(self.aspect_row)
         self.aspect_row.setVisible(False)
         prow = QtWidgets.QHBoxLayout()
@@ -1117,6 +1123,7 @@ class ReaPanel(QtWidgets.QWidget):
         self.btn_remove_item.clicked.connect(self._history_remove)
         self.btn_region.toggled.connect(self._toggle_region_tool)
         self.cmb_aspect.currentIndexChanged.connect(lambda *_: self._remember_aspect())
+        self.cmb_model.currentIndexChanged.connect(lambda *_: self._update_look_hint())
         self.btn_ref_add.clicked.connect(self._ref_pick_files)
         self.btn_ref_paste.clicked.connect(self._ref_paste)
         self.btn_ref_hist.clicked.connect(self._ref_from_history)
@@ -1367,6 +1374,7 @@ class ReaPanel(QtWidgets.QWidget):
         if not hasattr(self, "aspect_row"):
             return
         self.aspect_row.setVisible(bool(look))
+        self._update_look_hint()
         if look:
             fam = looks.family_key(look)
             fmt = self.cfg.get(f"look_format_{fam}", looks.default_format(look))
@@ -1374,6 +1382,11 @@ class ReaPanel(QtWidgets.QWidget):
             self.cmb_aspect.blockSignals(True)
             self.cmb_aspect.setCurrentIndex(idx if idx >= 0 else 0)
             self.cmb_aspect.blockSignals(False)
+
+    def _update_look_hint(self):
+        if hasattr(self, "lbl_look_hint"):
+            model = self._model_id() or ""
+            self.lbl_look_hint.setVisible(bool(self._current_look()) and not model.startswith("nano_banana"))
 
     def _remember_aspect(self):
         look = self._current_look()

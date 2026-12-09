@@ -103,3 +103,14 @@ def test_look_families_formats_and_old_names():
         assert banned not in p.lower()
     assert choose_aspect("4:5", ["auto", "1:1", "4:5"]) == "4:5"
     assert choose_aspect("4:5", ["auto", "1:1", "3:4", "16:9"]) == "3:4"   # el más parecido, nunca 'auto'
+
+
+def test_looks_carry_fidelity_rules():
+    from rea import looks
+
+    for name in looks.names():
+        p = looks.build_prompt(looks.recipe(name), name, has_refs=False, aspect="4:5")
+        assert "Fidelity first" in p and p.rstrip().endswith(("no new architecture, furniture, openings or materials.",
+                                                              "Do not redesign the building."))
+    p = looks.build_prompt(looks.recipe("Int 10 · Sombra de follaje"), "Int 10 · Sombra de follaje", False, "4:5")
+    assert "only if it already exists in the first image" in p

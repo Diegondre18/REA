@@ -26,6 +26,10 @@ EXTERIOR = {
     "context": ("Adapt the sun direction, vegetation species, vehicles, street infrastructure and people to the "
                 "building's real location and climate as read from the first image; include nothing that would not "
                 "belong there. Viewpoints must be physically possible there."),
+    "fidelity": ("Fidelity first: this must be the same building as in the first image, with the same massing, facade, "
+                 "materials and details. The recipe above describes only camera, light, weather and life around it; any "
+                 "element it mentions that cannot exist around this building is replaced by what plausibly belongs there."),
+    "fidelity_tail": "Do not redesign the building.",
     "formats": {
         "16:9": "Place the building on a third and leave lateral air.",
         "4:3": "Place the building on a third and leave lateral air.",
@@ -127,6 +131,12 @@ INTERIOR = {
                 "guest, client) in natural neutral clothing or a single deep color, and nobody looks at the camera. "
                 "Styling objects stay small and coherent (books, ceramics, a branch in a vase, a cup); never new furniture, "
                 "rugs or architectural elements."),
+    "fidelity": ("Fidelity first: this must be the same room as in the first image, with the same walls, floor, ceiling, "
+                 "openings, materials, furniture and light fixtures in the same positions. The recipe above describes only "
+                 "camera, light and mood: any space element it mentions (corridor, panels, stair, mezzanine, curtain, window, "
+                 "railing, vessel) is used only if it already exists in the first image; if it does not, ignore that part and "
+                 "choose the closest viewpoint that exists in this room."),
+    "fidelity_tail": "Do not redesign the room: no new architecture, furniture, openings or materials.",
     "formats": {
         "4:5": "Natural editorial interior format.",
         "3:4": "Natural editorial interior format.",
@@ -285,6 +295,7 @@ def build_prompt(text: str, look_name: str | None, has_refs: bool, aspect: str |
     return "\n\n".join([
         fam["open"] + (fam["open_refs"] if has_refs else ""),
         body,
+        fam["fidelity"],
         fam["context"],
-        fam["close"].format(lens=lens) + f" Avoid: {avoid}.",
+        fam["close"].format(lens=lens) + f" Avoid: {avoid}. " + fam["fidelity_tail"],
     ])
