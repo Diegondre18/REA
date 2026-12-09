@@ -431,3 +431,11 @@ Cuando el servidor está en el NAS, él mismo hace el respaldo completo una vez 
 - **Mi día** (menú lateral, debajo de Inicio): se abre solo la primera vez que entras cada día. Muestra lo atrasado, lo que vence hoy o está en curso, lo que alguien te pidió desde ayer, tus reuniones de hoy y cuántas horas llevas contadas. Cada tarea tiene **▶ Empezar**, que marca que trabajas en ella y empieza a contar el tiempo.
 - **Lo que le pediste a otros:** las tareas abiertas que tú creaste y asignaste a otra persona, agrupadas por persona y con las atrasadas primero. Está en Mi día y en Mi semana.
 - **Horas propuestas en el cierre del día:** el cierre muestra lo que se midió solo con tus tareas, por proyecto. Si falta para completar tu jornada, propone repartir esas horas entre los proyectos que moviste hoy (tareas tocadas o entregadas, reuniones) en pasos de un cuarto de hora. Cambias el proyecto o las horas si no es así y guardas. Avisa si el total pasa tu jornada.
+
+## Bloque 4: números para la gestión (2.48)
+
+Lo ven Dirección, Administración y Gestión, en **Gestión**.
+
+- **Rentabilidad en vivo:** cada proyecto activo con sus horas gastadas contra las presupuestadas (la raya negra en la barra es el avance de las tareas), el avance, el margen de hoy y el **margen al cierre**: lo que quedaría si el proyecto sigue al mismo ritmo (se calcula desde el 10 % de avance). Rojo si pasó las horas o va a cerrar con pérdida, amarillo si va por debajo de la meta o gastó el 80 % de las horas con menos avance. «Solo en riesgo» filtra los que necesitan atención.
+- **Aviso del 80 %:** cuando un proyecto gasta el 80 % de sus horas presupuestadas y el avance va más atrás, el agente de Gestión lo avisa (en Agentes y en el número rojo de Gestión).
+- **Carga del equipo:** una tabla con cada persona y las próximas 4 semanas: cuántas tareas abiertas tiene, cuántos días puede trabajar (sin festivos ni ausencias), en cuántos proyectos y cuántas atrasadas. Arriba dice quién tiene espacio en el mes y quién está sobrecargado en las próximas 2 semanas. Al pasar el mouse por una casilla se ven las tareas. Se puede filtrar por área.

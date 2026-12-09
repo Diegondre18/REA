@@ -331,7 +331,7 @@
   const TABS = [
     { id: "resumen", label: "Tablero" }, { id: "mapa", label: "Mapa de proyectos" }, { id: "pagos", label: "Estado de pagos" },
     { id: "presupuesto", label: "Presupuesto y costos" }, { id: "flujo", label: "Flujo de caja" }, { id: "gastos", label: "Gastos fijos" },
-    { id: "horas", label: "Horas y rentabilidad" }, { id: "nomina", label: "Nómina" }, { id: "ajustes", label: "Ajustes" },
+    { id: "vivo", label: "Rentabilidad en vivo" }, { id: "carga", label: "Carga del equipo" }, { id: "horas", label: "Horas y rentabilidad" }, { id: "nomina", label: "Nómina" }, { id: "ajustes", label: "Ajustes" },
   ];
   function Gestion({ tab }) {
     const s = L.useStore();
@@ -348,6 +348,8 @@
       ${cur === "presupuesto" && html`<${Presupuestos} />`}
       ${cur === "flujo" && html`<${Flujo} />`}
       ${cur === "gastos" && html`<${Gastos} />`}
+      ${cur === "vivo" && L.RentaVivo && html`<${L.RentaVivo} />`}
+      ${cur === "carga" && L.CargaEquipo && html`<${L.CargaEquipo} />`}
       ${cur === "horas" && html`<${Horas} />`}
       ${cur === "nomina" && html`<${Nomina} />`}
       ${cur === "ajustes" && html`<${Ajustes} />`}`;

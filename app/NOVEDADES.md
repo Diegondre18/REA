@@ -1,3 +1,3 @@
-- Mi día: al abrir la app por primera vez en el día ves lo atrasado, lo de hoy, lo que te pidieron desde ayer, tus reuniones y tus horas, con «▶ Empezar» en cada tarea
-- Lo que le pediste a otros: las tareas que asignaste siguen visibles por persona, con las atrasadas primero (en Mi día y en Mi semana)
-- Cierre del día con horas propuestas: muestra lo medido con tus tareas y reparte las horas que faltan en los proyectos que moviste hoy; solo confirmas o ajustas
+- Gestión → Rentabilidad en vivo: horas gastadas contra presupuestadas, avance y el margen al que va a cerrar cada proyecto si sigue al ritmo de hoy
+- Aviso cuando un proyecto pasa el 80 % de sus horas con menos avance
+- Gestión → Carga del equipo: tareas y días disponibles de cada persona en las próximas 4 semanas, quién tiene espacio y quién está sobrecargado
