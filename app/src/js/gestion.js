@@ -376,6 +376,7 @@
     if (cfg().recargoExtra === null || cfg().recargoExtra === undefined || cfg().recargoExtra === "") add("info", "recargo", "Falta el recargo de las horas extra", "Ponlo en Gestión → Ajustes para que las horas fuera del horario cuesten lo que realmente cuestan.", "", "#gestion/ajustes");
     const sinTarifa = q().staff().filter((u) => u.role !== "pantalla" && u.role !== "maestro" && !tarifa(u.id) && st().tiempos.some((x) => x.user === u.id));
     if (sinTarifa.length) add("media", "tarifas", `${L.plural(sinTarifa.length, "persona", "personas")} sin costo por hora`, sinTarifa.map((u) => L.first(u.name)).join(", ") + ": sus horas no se cuentan en la rentabilidad.", "", "#gestion/horas");
+    if (L.comercialHallazgos) out.push(...L.comercialHallazgos());
     return out;
   }
 

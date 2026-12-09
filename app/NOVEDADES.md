@@ -1,4 +1,4 @@
-- Cronograma de obra por hitos (pestaña Obra): fechas, peso en el avance y el pago amarrado; al marcar un hito cumplido se crea el cobro y se avisa a Administración
-- Avance real contra programado de la obra, con los hitos atrasados en rojo
-- Comparador de cotizaciones de proveedores: lado a lado, contra el presupuesto, y la elegida se vuelve contrato con un clic
-- Informe semanal al cliente en PDF con la imagen de LAP: avance, lo que se hizo, decisiones, próximos pasos y fotos de obra
+- Comercial (Dirección, Gestión y Administración): embudo de oportunidades de prospecto a ganada, arrastrando las tarjetas entre etapas
+- Lo que está en juego, el valor ponderado por probabilidad, la tasa de cierre y por qué se pierden las oportunidades
+- Propuesta de honorarios en PDF con la imagen de LAP: alcance, fases, valor con IVA, AIU de obra, forma de pago y vigencia, con consecutivo PRO-año-número
+- Oportunidad ganada: se crea el proyecto con su plantilla, el cliente queda en el directorio y el contrato se carga solo

@@ -333,10 +333,12 @@
   }
 
   /* ---------- proyecto ---------- */
-  function ProjectSheet({ id }) {
+  function ProjectSheet({ id, defaults }) {
     const s = L.useStore();
     const p = id ? q.project(id) : null;
-    const [f, setF, set] = useForm(() => p ? { apoyo: "", ...p, apoyos: [...(p.apoyos || [])] } : { name: "", code: "", client: "", phase: "anteproyecto", status: "activo", leader: s.me.role === "director" ? "" : s.me.id, apoyo: "", apoyos: [], members: s.me.role === "director" ? [] : [s.me.id], areas: [], start: L.todayIso(), end: "", folder: "", notes: "" });
+    // Desde una oportunidad ganada llegan nombre, cliente, fase y notas; _oportunidad la amarra al crear.
+    const { _oportunidad: deOportunidad, ...pre } = (!id && defaults) || {};
+    const [f, setF, set] = useForm(() => p ? { apoyo: "", ...p, apoyos: [...(p.apoyos || [])] } : { name: "", code: "", client: "", phase: "anteproyecto", status: "activo", leader: s.me.role === "director" ? "" : s.me.id, apoyo: "", apoyos: [], members: s.me.role === "director" ? [] : [s.me.id], areas: [], start: L.todayIso(), end: "", folder: "", notes: "", ...pre });
     const [err, setErr] = useState("");
     const propias = !id && L.plantillasActivas ? L.plantillasActivas() : [];
     const [tplId, setTplId] = useState("");
@@ -358,6 +360,7 @@
         if (antes && (antes.proyectos || []).includes(rec.id)) await act.silencioso("contactos", antes.id, { proyectos: antes.proyectos.filter((x) => x !== rec.id) });
         if (!(cli.proyectos || []).includes(rec.id)) await act.silencioso("contactos", cli.id, { proyectos: [...(cli.proyectos || []), rec.id] });
         let msg = id ? "Cambios guardados" : "Proyecto creado";
+        if (!id && deOportunidad && L.oportunidadGanada) await L.oportunidadGanada(deOportunidad, rec.id);
         if (!id && tplId) {
           const puede = q.isDirector() || f.leader === s.me.id || todos.includes(s.me.id);
           const n = puede ? await L.planDesdePlantilla(rec.id, tplId, f.start) : 0;
@@ -581,7 +584,7 @@
     const k = sh.type + (sh.id || "new");
     if (sh.type === "task") return html`<${TaskSheet} key=${k} id=${sh.id} defaults=${sh.defaults} />`;
     if (sh.type === "event") return html`<${EventSheet} key=${k} id=${sh.id} defaults=${sh.defaults} />`;
-    if (sh.type === "project") return html`<${ProjectSheet} key=${k} id=${sh.id} />`;
+    if (sh.type === "project") return html`<${ProjectSheet} key=${k} id=${sh.id} defaults=${sh.defaults} />`;
     if (sh.type === "profile") return html`<${ProfileSheet} key=${k} id=${sh.id} />`;
     if (sh.type === "muneco") return html`<${L.MunecoSheet} key=${k} />`;
     if (sh.type === "toque") return html`<${L.ToqueSheet} key=${k} id=${sh.id} />`;

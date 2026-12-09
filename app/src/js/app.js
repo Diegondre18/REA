@@ -124,6 +124,7 @@
           ${item("#ausencias", "calendar", "Ausencias", r.name === "ausencias")}
           ${item("#directorio", "users", "Directorio", r.name === "directorio")}
           ${q.isFin() && item("#finanzas", "flag", "Finanzas", r.name === "finanzas")}
+          ${q.isFin() && item("#comercial", "share", "Comercial", r.name === "comercial", (s.oportunidades || []).filter((o) => ["prospecto", "reunion", "propuesta", "negociacion"].includes(o.etapa)).length || null)}
           ${q.isFin() && item("#gestion", "coin", "Gestión", r.name === "gestion", L.gestionFindings ? L.gestionFindings().filter((f) => f.level === "alta").length || null : null)}
         </nav>
         <div class="side-label">Áreas</div>
@@ -271,6 +272,7 @@
       case "libretas": return html`<${L.Libretas} />`;
       case "libreta": return html`<${L.LibretaView} key=${r.id} id=${r.id} />`;
       case "acta": return html`<${L.ActaView} key=${r.id} id=${r.id} />`;
+      case "comercial": return L.Comercial ? html`<${L.Comercial} />` : null;
       case "gestion": return L.Gestion ? html`<${L.Gestion} tab=${r.id} />` : null;
       case "chat": return L.ChatView ? html`<${L.ChatView} id=${r.id} />` : null;
       default: return html`<${L.Inicio} />`;
