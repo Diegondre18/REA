@@ -97,7 +97,7 @@ async def run(args: argparse.Namespace) -> int:
                 preset_text = PresetStore().get(args.preset)
             if args.look:
                 # Look de referencia: cambia la mirada (cámara, luz, contexto), nunca la arquitectura.
-                prompt = looks.build_prompt(preset_text or "", args.look, has_refs=bool(args.ref))
+                prompt = looks.build_prompt(preset_text or "", args.look, has_refs=bool(args.ref), aspect=args.aspect)
             else:
                 prompt = (preset_text or "").strip() if args.no_base else build_prompt(cfg["base_prompt"], preset_text or "")
             if args.ref and not args.no_base and not args.look:
@@ -115,6 +115,7 @@ async def run(args: argparse.Namespace) -> int:
                 use_unlim=bool(cfg.get("use_unlim", False)),
                 mask=Path(args.mask) if args.mask else None,
                 refs=[Path(r) for r in args.ref or []],
+                aspect=args.aspect,
             )
             try:
                 bal = await hf.balance()  # saldo actualizado tras descontar la generación
@@ -142,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument("--mask", help="Máscara de región (blanco = zona a editar).")
     gen.add_argument("--ref", action="append", help="Imagen de referencia (se puede repetir).")
     gen.add_argument("--look", help="Nombre del look de referencia (usa su instrucción base, no la de mantener cámara).")
+    gen.add_argument("--aspect", help="Formato de salida, p. ej. 16:9, 4:5, 1:1 (si no, la proporción de la imagen).")
     gen.add_argument("--no-base", action="store_true", help="Usar el prompt tal cual, sin las instrucciones fijas.")
     args = parser.parse_args(argv)
     try:

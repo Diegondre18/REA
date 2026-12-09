@@ -91,13 +91,24 @@ de contexto y la pega de vuelta. Una región cuesta lo mismo que una imagen comp
 
 ### Looks de referencia (scene)
 
-En el menú de presets, el grupo **Looks de referencia · scene** trae 12 miradas fotográficas
-(Acceso verde, Noche de lluvia, Fachada frontal de día, Contrapicado, Silueta en la corona,
-Detalle dorado, Vista elevada al atardecer, A lo largo de la fachada, Encuadrada entre edificios,
-Plaza con gente, Skyline en la niebla, Contraluz al atardecer). A diferencia de los presets normales,
-un look **mantiene la arquitectura pero cambia el punto de vista, la luz y el contexto** (Fujifilm
-X100VI, Classic Chrome). Si agregas referencias, se usan solo para luz y ambiente. Los looks no se
-borran ni se sobrescriben: con **Nuevo** guardas tu propia versión (que sigue funcionando como look).
+El menú de presets trae, además de tus presets, dos grupos de fábrica:
+
+- **Looks exteriores · scene** (skill *arch-reference-looks*, 12): Acceso verde, Noche de lluvia,
+  Fachada frontal de día, Contrapicado, Silueta en la corona, Detalle dorado, Vista elevada al
+  atardecer, A lo largo de la fachada, Encuadrada entre edificios, Plaza con gente, Skyline en la
+  niebla, Contraluz al atardecer.
+- **Looks interiores · scene** (skill *interior-reference-looks*, 13): Contemplación, Fuga con
+  primer plano, Mañana dorada, Haz de luz, Gran sala frontal, Barrido intencional, A través del
+  vidrio, Marco oscuro, Sombras largas desde arriba, Sombra de follaje, Velo en movimiento,
+  Elevación serena, Reflejo al atardecer. Reglas propias: la luz entra solo por aberturas que
+  existen, solo se encienden luminarias que existen, cámara siempre posible, sin agregar ventanas
+  ni muebles; estilo editorial de The Local Project.
+
+Un look **mantiene la arquitectura pero cambia el punto de vista, la luz y el contexto** (Fujifilm
+X100VI, Classic Chrome). Con un look aparece **Formato** (16:9, 4:3, 3:4, 4:5, 9:16, 1:1 o igual a
+la imagen): sugiere 16:9 en exteriores y 4:5 en interiores, y recuerda tu última elección. Si
+agregas referencias, se usan solo para luz y ambiente. Los looks no se borran ni se sobrescriben:
+con **Nuevo** guardas tu propia versión (que sigue funcionando como look).
 
 ### Referencias
 

@@ -39,8 +39,12 @@ class PresetStore:
         return looks.names()
 
     @staticmethod
+    def look_groups() -> list[tuple[str, list[str]]]:
+        return looks.groups()
+
+    @staticmethod
     def is_look(name: str) -> bool:
-        return name in looks.names()
+        return looks.is_look(name)
 
     def get(self, name: str) -> str:
         if self.is_look(name):
@@ -51,9 +55,9 @@ class PresetStore:
     def look_of(self, name: str) -> str | None:
         """Si el preset es un look (de fábrica o una copia tuya de uno), el nombre del look."""
         if self.is_look(name):
-            return name
+            return looks.canonical(name)
         value = self._presets.get(name)
-        return value.get("look") if isinstance(value, dict) else None
+        return looks.canonical(value.get("look")) if isinstance(value, dict) else None
 
     def create(self, name: str, text: str, look: str | None = None) -> None:
         name = name.strip()

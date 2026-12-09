@@ -158,6 +158,19 @@ def supports_mask(model_info: dict) -> bool:
     return any("mask" in (m.get("roles") or []) for m in model_info.get("medias") or [])
 
 
+def choose_aspect(aspect: str, options: list[str]) -> str | None:
+    """El formato pedido (p. ej. '4:5') si el modelo lo tiene; si no, el más parecido (nunca 'auto')."""
+    if not options:
+        return None
+    if aspect in options:
+        return aspect
+    try:
+        w, h = (float(x) for x in aspect.split(":"))
+    except ValueError:
+        return None
+    return nearest_aspect_ratio(round(w * 1000), round(h * 1000), [o for o in options if o != "auto"])
+
+
 def model_params(model_info: dict, resolution: str | None) -> dict[str, Any]:
     """Aplica la resolución elegida solo si el modelo la admite (cada modelo usa su nombre)."""
     out: dict[str, Any] = {}
@@ -283,6 +296,7 @@ class HiggsfieldClient:
         use_unlim: bool = False,
         mask: Path | None = None,
         refs: list[Path] | None = None,
+        aspect: str | None = None,
     ) -> Path:
         """Flujo completo: subir, generar, esperar y descargar.
 
@@ -316,7 +330,11 @@ class HiggsfieldClient:
             params["medias"].append({"role": "mask", "value": mask_id})
             if any(p.get("name") == "is_inpaint" for p in info.get("parameters") or []):
                 params["is_inpaint"] = True
-        if size:
+        if aspect:  # formato elegido (looks): manda sobre la proporción de la imagen
+            ratio = choose_aspect(aspect, info.get("aspect_ratios") or [])
+            if ratio:
+                params["aspect_ratio"] = ratio
+        elif size:
             ratio = nearest_aspect_ratio(size[0], size[1], info.get("aspect_ratios") or [])
             if ratio:
                 params["aspect_ratio"] = ratio

@@ -85,3 +85,21 @@ def test_looks_are_read_only_and_copies_keep_look_mode(tmp_path):
     assert again.look_of("Exterior - nublado suave") is None
     prompt = looks.build_prompt("mi versión", look, has_refs=False)
     assert "never changes" in prompt and "fisheye" in prompt and "photorealistic" not in prompt.lower()
+
+
+def test_look_families_formats_and_old_names():
+    from rea import looks
+    from rea.hf_client import choose_aspect
+
+    titles = [t for t, _ in looks.groups()]
+    assert titles == ["Looks exteriores · scene", "Looks interiores · scene"]
+    assert len(looks.names()) == 25
+    assert looks.canonical("Look 12 · Contraluz al atardecer") == "Ext 12 · Contraluz al atardecer"
+    assert looks.default_format("Int 01 · Contemplación") == "4:5"
+    p = looks.build_prompt(looks.recipe("Int 04 · Haz de luz"), "Int 04 · Haz de luz", has_refs=True, aspect="1:1")
+    assert "1:1 square" in p and "never invent windows" in p and "The Local Project" in p
+    assert "never for architecture, furniture" in p                    # referencia solo para luz
+    for banned in ("photorealistic", "ultra realistic", "8k", "masterpiece"):
+        assert banned not in p.lower()
+    assert choose_aspect("4:5", ["auto", "1:1", "4:5"]) == "4:5"
+    assert choose_aspect("4:5", ["auto", "1:1", "3:4", "16:9"]) == "3:4"   # el más parecido, nunca 'auto'
