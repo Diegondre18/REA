@@ -56,7 +56,8 @@ SOURCES = [
     ("viewport", "Viewport activo"),
     ("file", "Archivo de imagen..."),
 ]
-RESOLUTIONS = ["1k", "2k", "4k"]
+RESOLUTIONS = ["1k", "2k", "4k", "8k"]
+THINKING = [("minimal", "Rápida"), ("medium", "Normal"), ("high", "Alta")]
 WORKER_TIMEOUT_SECONDS = 20 * 60
 CREATE_NO_WINDOW = 0x08000000  # sin ventanas negras de consola en Windows
 NO_RESPONSE_SECONDS = 45  # si Python no dice nada en este tiempo, algo está mal
@@ -624,6 +625,7 @@ class ReaPanel(QtWidgets.QWidget):
         self._quote_timer.setInterval(600)
         self._quote_timer.timeout.connect(self._fetch_quote)
         self._load_models()
+        self._apply_model_capabilities()
         self._refresh_history()
         if self.cfg.get("last_balance"):
             self._show_balance(self.cfg["last_balance"], saved_at=self.cfg.get("last_balance_at"))
@@ -1009,6 +1011,37 @@ class ReaPanel(QtWidgets.QWidget):
         res_row.addStretch(1)
         self._field(g, "Resolución", res_row)
 
+        self.variants_row = QtWidgets.QWidget()
+        vr = QtWidgets.QVBoxLayout(self.variants_row)
+        vr.setContentsMargins(0, 0, 0, 0)
+        seg = QtWidgets.QHBoxLayout()
+        seg.setSpacing(0)
+        self.variants_group = QtWidgets.QButtonGroup(self)
+        for n in (1, 2, 3, 4):
+            b = QtWidgets.QPushButton(str(n))
+            b.setObjectName("SegL" if n == 1 else ("SegR" if n == 4 else "SegM"))
+            b.setCheckable(True)
+            b.setProperty("n", n)
+            b.setChecked(n == int(self.cfg.get("variants", 1)))
+            self._sized(b, self.H, 44)
+            self.variants_group.addButton(b)
+            seg.addWidget(b)
+        seg.addStretch(1)
+        self._field(vr, "Variantes", seg)
+        g.addWidget(self.variants_row)
+
+        self.thinking_row = QtWidgets.QWidget()
+        tr = QtWidgets.QVBoxLayout(self.thinking_row)
+        tr.setContentsMargins(0, 0, 0, 0)
+        self.cmb_thinking = self._sized(QtWidgets.QComboBox())
+        for key, text in THINKING:
+            self.cmb_thinking.addItem(text, key)
+        self.cmb_thinking.setToolTip("Cuánto 'piensa' el modelo antes de generar. Alta respeta mejor la escena, tarda un poco más.")
+        idx = self.cmb_thinking.findData(self.cfg.get("thinking", "medium"))
+        self.cmb_thinking.setCurrentIndex(idx if idx >= 0 else 1)
+        self._field(tr, "Precisión", self.cmb_thinking)
+        g.addWidget(self.thinking_row)
+
         out_row = QtWidgets.QHBoxLayout()
         out_row.setSpacing(self.GAP)
         self.txt_out = self._sized(QtWidgets.QLineEdit(self.cfg["output_dir"]))
@@ -1126,6 +1159,9 @@ class ReaPanel(QtWidgets.QWidget):
         self.txt_region.returnPressed.connect(self._generate_region)
         self.cmb_model.currentIndexChanged.connect(lambda *_: self._update_cost())
         self.res_group.buttonClicked.connect(lambda *_: self._update_cost())
+        self.variants_group.buttonClicked.connect(lambda *_: self._on_variants_changed())
+        self.cmb_thinking.activated.connect(lambda *_: self._remember_thinking())
+        self.cmb_model.currentIndexChanged.connect(lambda *_: self._apply_model_capabilities())
 
     # -- modelos: menú agrupado, con caché local y actualización automática
     def _models_cache_path(self) -> Path:
@@ -1140,7 +1176,7 @@ class ReaPanel(QtWidgets.QWidget):
             self._models_age_days = (time.time() - float(data.get("saved", 0))) / 86400
         except (OSError, ValueError, TypeError):
             self._models_age_days = None
-        if models and any("roles" not in m for m in models):
+        if models and any("roles" not in m or "batch_max" not in m for m in models):
             self._models_age_days = None  # lista de una versión anterior: se actualiza en segundo plano
         self._fill_models(models or models_catalog.FALLBACK)
 
@@ -1193,7 +1229,8 @@ class ReaPanel(QtWidgets.QWidget):
             item.setData(QtCore.Qt.UserRole, e["id"])
             item.setIcon(QtGui.QIcon(self._thumb(e)))
             when = e.get("created", "")[5:16].replace("T", "  ")  # MM-DD  HH:MM
-            item.setText(f"{self._model_short(e.get('model'))}\n{when}")
+            variant = f"  ·  v{e['variant']}" if e.get("variant") else ""
+            item.setText(f"{self._model_short(e.get('model'))}{variant}\n{when}")
             item.setToolTip(
                 f"{e.get('model', '')}  ·  {e.get('resolution', '').upper()}\n"
                 f"Preset: {e.get('preset') or '—'}\n{Path(e['result']).name}"
@@ -1356,6 +1393,11 @@ class ReaPanel(QtWidgets.QWidget):
 
     def _show_aspect_for(self, look: str | None):
         self._update_look_hint()
+        if hasattr(self, "cmb_thinking"):
+            wanted = "high" if look else self.cfg.get("thinking", "medium")
+            idx = self.cmb_thinking.findData(wanted)
+            if idx >= 0:
+                self.cmb_thinking.setCurrentIndex(idx)
 
     def _update_look_hint(self):
         if hasattr(self, "lbl_look_hint"):
@@ -1454,6 +1496,8 @@ class ReaPanel(QtWidgets.QWidget):
             "--out", self.cfg["output_dir"], "--name", self.cfg["base_name"],
             *self._ref_args(),
             *(["--look", self._current_look()] if self._current_look() else []),
+            "--variants", str(self._variants()),
+            *(["--thinking", self._thinking()] if self._thinking() else []),
         ])
 
     # -- proceso worker
@@ -1677,6 +1721,7 @@ class ReaPanel(QtWidgets.QWidget):
                     pass
                 self._models_age_days = 0
                 self._fill_models(ev["models"])
+                self._apply_model_capabilities()
                 if not self._quiet_job:
                     self._status(f"Lista de modelos actualizada: {self._models_count} modelos disponibles.")
             elif "path" in ev and getattr(self, "_current_cmd", "") == "generate":
@@ -1690,8 +1735,12 @@ class ReaPanel(QtWidgets.QWidget):
                 self._show_file_info(self.last_result)
                 job, self._pending_job = self._pending_job or {}, None
                 try:
-                    entry = self.history.add(job.get("source", str(self.source_path)), self.last_result,
-                                             **{k: v for k, v in job.items() if k != "source"})
+                    paths = ev.get("paths") or [self.last_result]
+                    for i, path in reversed(list(enumerate(paths, start=1))):  # la variante 1 queda primera
+                        meta = {k: v for k, v in job.items() if k != "source"}
+                        if len(paths) > 1:
+                            meta["variant"] = f"{i}/{len(paths)}"
+                        self.history.add(job.get("source", str(self.source_path)), path, **meta)
                     self._refresh_history(select_id=None)
                     self.history_list.blockSignals(True)
                     self.history_list.setCurrentRow(0)
@@ -1886,6 +1935,53 @@ class ReaPanel(QtWidgets.QWidget):
         self.lbl_region.setToolTip(f"Método: {method}")
         self.btn_region_go.setEnabled(not (self._busy_now() and not self._quiet_job))
 
+    def _model_info(self, model_id: str | None) -> dict:
+        for m in getattr(self, "_models_list", None) or []:
+            if m.get("id") == model_id:
+                return m
+        return next((m for m in models_catalog.FALLBACK if m.get("id") == model_id), {})
+
+    def _variants(self) -> int:
+        b = self.variants_group.checkedButton() if hasattr(self, "variants_group") else None
+        n = int(b.property("n")) if b else 1
+        cap = int(self._model_info(self._model_id()).get("batch_max") or 1)
+        return max(1, min(n, cap))
+
+    def _thinking(self) -> str | None:
+        """Nivel de razonamiento elegido, solo si el modelo lo acepta."""
+        return self.cmb_thinking.currentData() if self._model_info(self._model_id()).get("thinking") else None
+
+    def _apply_model_capabilities(self):
+        """Muestra solo las opciones que acepta el modelo elegido (8K, variantes, precisión)."""
+        if not hasattr(self, "variants_row"):
+            return
+        info = self._model_info(self._model_id())
+        res = [r.lower() for r in info.get("resolutions") or []] or ["1k", "2k", "4k"]
+        checked = self.res_group.checkedButton()
+        want = checked.property("res") if checked else self.cfg.get("resolution", "2k")
+        for b in self.res_group.buttons():
+            b.setVisible(b.property("res") in res)
+        if want not in res:
+            # la resolución elegida no existe en este modelo: la más alta disponible que no pase de la elegida
+            lower = [r for r in RESOLUTIONS if r in res and RESOLUTIONS.index(r) <= RESOLUTIONS.index(want)]
+            pick = lower[-1] if lower else next(r for r in RESOLUTIONS if r in res)
+            for b in self.res_group.buttons():
+                b.setChecked(b.property("res") == pick)
+        self.variants_row.setVisible(int(info.get("batch_max") or 1) > 1)
+        self.thinking_row.setVisible(bool(info.get("thinking")))
+        self._update_cost()
+
+    def _on_variants_changed(self):
+        b = self.variants_group.checkedButton()
+        self.cfg["variants"] = int(b.property("n")) if b else 1
+        save_settings(self.cfg)
+        self._update_cost()
+
+    def _remember_thinking(self):
+        if not self._current_look():  # en los looks se usa 'Alta' sin cambiar tu preferencia
+            self.cfg["thinking"] = self.cmb_thinking.currentData()
+            save_settings(self.cfg)
+
     def _model_supports_mask(self, model_id: str | None) -> bool:
         for m in getattr(self, "_models_list", None) or []:
             if m.get("id") == model_id:
@@ -1918,6 +2014,7 @@ class ReaPanel(QtWidgets.QWidget):
                     "material or style they show, adapted to the perspective, scale and lighting of the scene."
                     if self._refs else "")
         args = ["generate", "--no-base", "--model", model_id,
+                *(["--thinking", self._thinking()] if self._thinking() else []),
                 "--resolution", self.res_group.checkedButton().property("res"),
                 "--out", str(work), "--name", "raw"]
         if mode == "mask":
@@ -2032,25 +2129,29 @@ class ReaPanel(QtWidgets.QWidget):
             return None
         costs = entry.get("costs") or {}
         res = self.res_group.checkedButton().property("res") if self.res_group.checkedButton() else None
-        value = costs.get(res, costs.get("base"))
-        if value is None and costs:  # el modelo no usa esa resolución: su único precio
-            value = next(iter(costs.values()))
-        return value
+        if res in costs:
+            return costs[res]
+        if "base" in costs:  # el modelo no tiene resolución: un solo precio
+            return costs["base"]
+        return None  # falta el precio de esa resolución (p. ej. 8K en una cotización vieja): se vuelve a cotizar
 
     def _update_cost(self):
         if not hasattr(self, "lbl_cost"):
             return
         model = self._model_id()
         entry = self._quotes.get(model or "")
-        fresh = entry and (time.time() - entry.get("t", 0)) < QUOTE_MAX_AGE
         cost = self._current_cost()
+        fresh = entry and (time.time() - entry.get("t", 0)) < QUOTE_MAX_AGE and cost is not None
         if cost is None:
             self.lbl_cost.setText("calculando…" if model else "—")
             self.lbl_reach.setText("")
         else:
-            self.lbl_cost.setText(f"{_num(cost)} {'crédito' if cost == 1 else 'créditos'} por imagen")
+            n = self._variants()
+            total = cost * n
+            unit = "crédito" if total == 1 else "créditos"
+            self.lbl_cost.setText(f"{_num(total)} {unit}" + (f"  ({n} × {_num(cost)})" if n > 1 else " por imagen"))
             credits = getattr(self, "_credits", None)
-            self.lbl_reach.setText(f"te alcanza para ~{_num(credits // cost)}" if credits and cost else "")
+            self.lbl_reach.setText(f"te alcanza para ~{_num(credits // total)}" if credits and total else "")
         if model and not fresh:
             self._quote_timer.start()  # cotizar en segundo plano (con una pequeña espera)
 
@@ -2165,9 +2266,10 @@ def _reopen_panel(current=None):
 
 
 def _num(value: float) -> str:
-    """Número a la colombiana: 2.620,3 (sin ',0' al final)."""
-    text = f"{float(value):,.1f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    return text[:-2] if text.endswith(",0") else text
+    """Número a la colombiana con hasta 2 decimales: 2.620,29 · 6,25 · 3 (sin ceros sobrantes)."""
+    text = f"{float(value):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    text = text.rstrip("0").rstrip(",")  # 6,25 · 0,75 · 2,5 · 2.620
+    return text
 
 
 def _short(balance) -> str:

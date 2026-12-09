@@ -86,8 +86,9 @@ async def run(args: argparse.Namespace) -> int:
                  "required": [p.get("name") for p in m.get("parameters") or [] if p.get("required") == "required"],
                  "roles": sorted({r for md in m.get("medias") or [] for r in md.get("roles") or []}),
                  "max_images": hf_client.max_images(m),
-                 "resolutions": next((p.get("options") for p in m.get("parameters") or []
-                                      if p.get("name") in ("resolution", "quality")), None)}
+                 "resolutions": hf_client.resolutions(m),
+                 "batch_max": hf_client.batch_max(m),
+                 "thinking": hf_client.thinking_levels(m)}
                 for m in models
             ])
         elif args.cmd == "generate":
@@ -105,7 +106,7 @@ async def run(args: argparse.Namespace) -> int:
                            "the objects, materials or style they show as faithfully as possible, adapted to the "
                            "perspective, scale and lighting of image 1. Keep the camera and composition of image 1.")
             dest = output_path(args.out or cfg["output_dir"], args.name or cfg["base_name"])
-            result = await hf.render(
+            results = await hf.render(
                 image=image,
                 model_id=args.model or cfg["model"],
                 prompt=prompt,
@@ -116,12 +117,15 @@ async def run(args: argparse.Namespace) -> int:
                 mask=Path(args.mask) if args.mask else None,
                 refs=[Path(r) for r in args.ref or []],
                 aspect=args.aspect,
+                variants=max(1, min(4, args.variants or 1)),
+                thinking=args.thinking,
             )
             try:
                 bal = await hf.balance()  # saldo actualizado tras descontar la generación
             except Exception:
                 bal = None
-            emit("done", path=str(result), msg=f"Listo: {result.name}", balance=bal)
+            msg = f"Listo: {results[0].name}" if len(results) == 1 else f"{len(results)} variantes listas"
+            emit("done", path=str(results[0]), paths=[str(r) for r in results], msg=msg, balance=bal)
     return 0
 
 
@@ -143,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument("--mask", help="Máscara de región (blanco = zona a editar).")
     gen.add_argument("--ref", action="append", help="Imagen de referencia (se puede repetir).")
     gen.add_argument("--look", help="Nombre del look de referencia (usa su instrucción base, no la de mantener cámara).")
+    gen.add_argument("--variants", type=int, default=1, help="Cuántas variantes (1-4) si el modelo lo permite.")
+    gen.add_argument("--thinking", choices=["minimal", "medium", "high"], help="Nivel de razonamiento si el modelo lo permite.")
     gen.add_argument("--aspect", help="Formato de salida, p. ej. 16:9, 4:5, 1:1 (si no, la proporción de la imagen).")
     gen.add_argument("--no-base", action="store_true", help="Usar el prompt tal cual, sin las instrucciones fijas.")
     args = parser.parse_args(argv)

@@ -11,8 +11,8 @@ MCP_URL = "https://mcp.higgsfield.ai/mcp"
 
 DEFAULTS: dict[str, Any] = {
     "mcp_url": MCP_URL,
-    # Modelo por defecto: Nano Banana Pro respeta bien la geometría en image-to-image.
-    "model": "nano_banana_pro",
+    # Modelo por defecto: Nano Banana 3 (edición precisa, máscara, hasta 8K).
+    "model": "nano_banana_3",
     "resolution": "2k",
     # False = pagar con créditos del plan. Nunca se usa la prueba "unlimited" sin pedirlo.
     "use_unlim": False,

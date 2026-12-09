@@ -10,6 +10,7 @@ from typing import Iterable
 
 # Recomendados para convertir un render en fotografía de arquitectura (en este orden).
 RECOMMENDED = [
+    "nano_banana_3",
     "nano_banana_pro",
     "seedream_5_5",
     "nano_banana_2_1",
@@ -42,6 +43,8 @@ NAME_OVERRIDES = {
 
 # Nombres para cuando aún no se ha descargado la lista (primer uso, sin conexión).
 FALLBACK = [
+    {"id": "nano_banana_3", "name": "Nano Banana 3", "provider": "Google", "roles": ["image_references", "mask"],
+     "max_images": 14, "resolutions": ["1k", "2k", "4k", "8k"], "batch_max": 4, "thinking": ["minimal", "medium", "high"]},
     {"id": "nano_banana_pro", "name": "Nano Banana Pro", "provider": "Google"},
     {"id": "seedream_5_5", "name": "Seedream 5.5", "provider": "Bytedance"},
     {"id": "nano_banana_2_1", "name": "Nano Banana 2.1", "provider": "Google"},

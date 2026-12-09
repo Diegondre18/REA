@@ -34,7 +34,8 @@ MODEL = {
 }
 
 
-def make_fake_server(calls: list, fail_job: bool = False, polls_before_done: int = 1, model: dict | None = None) -> MCPServer:
+def make_fake_server(calls: list, fail_job: bool = False, polls_before_done: int = 1, model: dict | None = None,
+                     n_results: int = 1) -> MCPServer:
     model = model or MODEL
     server = MCPServer("fake-higgsfield")
     state = {"polls": 0}
@@ -69,7 +70,12 @@ def make_fake_server(calls: list, fail_job: bool = False, polls_before_done: int
             return json.dumps({"all_terminal": True, "jobs": [{"index": 0, "job_id": JOB_ID, "status": "nsfw", "error": "contenido bloqueado"}]})
         if state["polls"] <= polls_before_done:
             return json.dumps({"all_terminal": False, "poll_after_seconds": 0, "jobs": [{"index": 0, "job_id": JOB_ID, "status": "in_progress"}]})
-        return json.dumps({"all_terminal": True, "jobs": [{"index": 0, "job_id": JOB_ID, "status": "completed", "results": [{"url": RESULT_URL}]}]})
+        results = [{"url": RESULT_URL.replace("result.png", f"result_{i}.png"),
+                    "thumbnail_url": RESULT_URL.replace("result.png", f"thumb_{i}.png"),
+                    "min_url": RESULT_URL.replace("result.png", f"min_{i}.png")} for i in range(n_results)]
+        if n_results == 1:
+            results = [{"url": RESULT_URL}]
+        return json.dumps({"all_terminal": True, "jobs": [{"index": 0, "job_id": JOB_ID, "status": "completed", "results": results}]})
 
     @server.tool()
     def estimate_image_cost(params: dict, context: str = "") -> str:
@@ -120,8 +126,8 @@ def run_render(tmp_path: Path, **server_kwargs):
 def test_full_render_flow(tmp_path):
     result, calls, seen = run_render(tmp_path)
 
-    assert result == tmp_path / "out" / "rea_1.png"
-    assert result.read_bytes() == b"\x89PNG fake"
+    assert result == [tmp_path / "out" / "rea_1.png"]
+    assert result[0].read_bytes() == b"\x89PNG fake"
     names = [c[0] for c in calls]
     assert names == ["models_explore", "media_upload", "media_confirm", "generate_image_batch", "jobs_wait", "jobs_wait"]
     assert seen[0] == ("PUT", "https://upload.example.com/put")
@@ -222,3 +228,41 @@ def test_references_respect_model_limit_and_single_image_models(tmp_path):
     single = {"id": "gpt_image_2", "parameters": [], "medias": [{"roles": ["image"]}]}
     gen, uploads = _render_with_refs(tmp_path, single, 2)
     assert len(gen["medias"]) == 1 and uploads == ["scene.png"]      # sin referencias
+
+
+def test_variants_and_thinking(tmp_path):
+    model = {"id": "nano_banana_3", "medias": [{"roles": ["image_references", "mask"], "description": "(array, max 14)"}],
+             "parameters": [{"name": "resolution", "options": ["1k", "2k", "4k", "8k"]},
+                            {"name": "batch_size", "min": 1, "max": 4},
+                            {"name": "thinking_level", "options": ["minimal", "medium", "high"]}],
+             "aspect_ratios": ["auto", "16:9"]}
+    calls: list = []
+    src = tmp_path / "s.png"
+    src.write_bytes(b"\x89PNG")
+
+    async def go():
+        async with Client(make_fake_server(calls, model=model, n_results=3)) as mcp_client:
+            hf = HiggsfieldClient(mcp_client, http=fake_http([]))
+            return await hf.render(image=src, model_id="nano_banana_3", prompt="p", dest=tmp_path / "o" / "r.png",
+                                   resolution="8k", variants=3, thinking="high")
+
+    paths = asyncio.run(go())
+    params = [c for c in calls if c[0] == "generate_image_batch"][0][1][0]["params"]
+    assert params["batch_size"] == 3 and params["thinking_level"] == "high" and params["resolution"] == "8k"
+    assert [p.name for p in paths] == ["r_v1.png", "r_v2.png", "r_v3.png"]     # sin miniaturas repetidas
+
+
+def test_options_ignored_when_model_lacks_them(tmp_path):
+    calls: list = []
+    src = tmp_path / "s.png"
+    src.write_bytes(b"\x89PNG")
+
+    async def go():
+        async with Client(make_fake_server(calls)) as mcp_client:  # MODEL: sin batch ni thinking
+            hf = HiggsfieldClient(mcp_client, http=fake_http([]))
+            return await hf.render(image=src, model_id="nano_banana_pro", prompt="p", dest=tmp_path / "r.png",
+                                   variants=4, thinking="high")
+
+    paths = asyncio.run(go())
+    params = [c for c in calls if c[0] == "generate_image_batch"][0][1][0]["params"]
+    assert "batch_size" not in params and "thinking_level" not in params and len(paths) == 1

@@ -94,6 +94,45 @@ def find_job_state(payload: Any, job_id: str) -> tuple[str | None, str | None, s
     return None, None, None
 
 
+URL_KEYS = ("result_url", "image_url", "url", "raw_url")
+
+
+def find_job_urls(payload: Any, job_id: str) -> list[str]:
+    """Todas las imágenes de un trabajo (varias si se pidieron variantes), sin miniaturas ni repetidos."""
+    node = next((n for n in _walk(payload) if isinstance(n, dict)
+                 and (n.get("job_id") == job_id or n.get("id") == job_id)), None)
+    if node is None:
+        return []
+    urls: list[str] = []
+    seen: set[str] = set()
+
+    def visit(obj: Any):
+        if isinstance(obj, dict):
+            found = next((obj[k] for k in URL_KEYS if isinstance(obj.get(k), str) and obj[k].startswith("http")), None)
+            if found:
+                key = found.split("?")[0].rsplit("/", 1)[-1]
+                if key not in seen:
+                    seen.add(key)
+                    urls.append(found)
+                return  # no seguir dentro: evita miniaturas del mismo resultado
+            for k, v in obj.items():
+                if "thumb" in k or k.startswith("min"):
+                    continue
+                visit(v)
+        elif isinstance(obj, list):
+            for v in obj:
+                visit(v)
+
+    for key in ("results", "result", "outputs", "images", "medias"):
+        if key in node:
+            visit(node[key])
+    if not urls:
+        first = _first_image_url(node)
+        if first:
+            urls.append(first)
+    return urls
+
+
 def _first_image_url(node: Any) -> str | None:
     preferred = ("result_url", "image_url", "url", "raw_url", "min_url")
     if isinstance(node, dict):
@@ -154,6 +193,30 @@ def max_images(model_info: dict) -> int:
     return 1
 
 
+def _param(model_info: dict, name: str) -> dict | None:
+    return next((p for p in model_info.get("parameters") or [] if p.get("name") == name), None)
+
+
+def resolutions(model_info: dict) -> list[str]:
+    """Resoluciones tipo '1k/2k/4k/8k' que acepta el modelo (vacío si no tiene)."""
+    for name in ("resolution", "quality"):
+        p = _param(model_info, name)
+        opts = [o for o in (p or {}).get("options") or [] if isinstance(o, str) and o.lower().endswith("k")]
+        if opts:
+            return opts
+    return []
+
+
+def batch_max(model_info: dict) -> int:
+    p = _param(model_info, "batch_size")
+    return int(p.get("max") or 1) if p else 1
+
+
+def thinking_levels(model_info: dict) -> list[str]:
+    p = _param(model_info, "thinking_level")
+    return list(p.get("options") or []) if p else []
+
+
 def supports_mask(model_info: dict) -> bool:
     return any("mask" in (m.get("roles") or []) for m in model_info.get("medias") or [])
 
@@ -211,7 +274,7 @@ class HiggsfieldClient:
         info = await self.get_model(model_id)
         options = next((p.get("options") for p in info.get("parameters") or []
                         if p.get("name") in ("resolution", "quality")), None) or []
-        wanted = [r for r in ("1k", "2k", "4k") if r in options]
+        wanted = [r for r in ("1k", "2k", "4k", "8k") if r in options]
         if not wanted:
             return {"base": await self.estimate(model_id, None, info)}
         return {r: await self.estimate(model_id, r, info) for r in wanted}
@@ -260,7 +323,7 @@ class HiggsfieldClient:
             raise HiggsfieldError(f"No llegó un id de trabajo. Respuesta: {str(payload)[:400]}")
         return ids[0]
 
-    async def wait(self, job_id: str, max_seconds: int = 900) -> str:
+    async def wait(self, job_id: str, max_seconds: int = 900) -> list[str]:
         elapsed = 0
         while elapsed < max_seconds:
             payload = await self.call("jobs_wait", {"jobs": [{"index": 0, "job_id": job_id}], "timeout_seconds": 15})
@@ -268,9 +331,10 @@ class HiggsfieldClient:
             if status in FAIL_STATES:
                 raise HiggsfieldError(f"La generación falló ({status}): {error or 'sin detalle'}")
             if status in DONE_STATES or (url and status is None):
-                if not url:
+                urls = find_job_urls(payload, job_id) or ([url] if url else [])
+                if not urls:
                     raise HiggsfieldError("El trabajo terminó pero no trae URL de imagen.")
-                return url
+                return urls
             self.status(f"Generando... ({status or 'en cola'})")
             poll = payload.get("poll_after_seconds", 0) if isinstance(payload, dict) else 0
             if poll:
@@ -297,7 +361,9 @@ class HiggsfieldClient:
         mask: Path | None = None,
         refs: list[Path] | None = None,
         aspect: str | None = None,
-    ) -> Path:
+        variants: int = 1,
+        thinking: str | None = None,
+    ) -> list[Path]:
         """Flujo completo: subir, generar, esperar y descargar.
 
         Con 'mask' (región en blanco sobre negro) se pide editar solo esa zona, si el modelo
@@ -330,6 +396,10 @@ class HiggsfieldClient:
             params["medias"].append({"role": "mask", "value": mask_id})
             if any(p.get("name") == "is_inpaint" for p in info.get("parameters") or []):
                 params["is_inpaint"] = True
+        if variants > 1 and batch_max(info) > 1:
+            params["batch_size"] = min(variants, batch_max(info))
+        if thinking and thinking in thinking_levels(info):
+            params["thinking_level"] = thinking
         if aspect:  # formato elegido (looks): manda sobre la proporción de la imagen
             ratio = choose_aspect(aspect, info.get("aspect_ratios") or [])
             if ratio:
@@ -340,10 +410,14 @@ class HiggsfieldClient:
                 params["aspect_ratio"] = ratio
         job_id = await self.submit(params)
         self.status(f"Trabajo {job_id[:8]} en marcha...")
-        url = await self.wait(job_id)
-        self.status("Descargando resultado...")
-        suffix = Path(url.split("?")[0]).suffix or ".png"
-        return await self.download(url, dest.with_suffix(suffix))
+        urls = await self.wait(job_id)
+        paths: list[Path] = []
+        for i, url in enumerate(urls, start=1):
+            self.status(f"Descargando resultado {i} de {len(urls)}..." if len(urls) > 1 else "Descargando resultado...")
+            suffix = Path(url.split("?")[0]).suffix or ".png"
+            target = dest if len(urls) == 1 else dest.with_name(f"{dest.stem}_v{i}{dest.suffix}")
+            paths.append(await self.download(url, target.with_suffix(suffix)))
+        return paths
 
 
 @asynccontextmanager

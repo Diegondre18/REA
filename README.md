@@ -115,6 +115,17 @@ Tu imagen va siempre primero y las referencias después. El panel avisa cuántas
 (Nano Banana Pro 13, Seedream 5.5 9, Flux Kontext 3; GPT Image 2 ninguna). Para máxima fidelidad:
 foto limpia del producto, en 3/4 y fondo neutro, y una región un poco más grande que el objeto.
 
+### Nano Banana 3 (modelo por defecto)
+
+- **Primero en Recomendados** y modelo pensado para los looks. Máscara para regiones ("blanco edita,
+  negro preserva"), hasta 14 referencias.
+- **8K:** la opción aparece solo con modelos que la tienen.
+- **Variantes 1-4:** varias versiones en una sola generación; cada una entra al historial (v1/4…).
+  El costo se multiplica por variante.
+- **Precisión (Rápida / Normal / Alta):** cuánto razona el modelo antes de generar. Los looks usan
+  Alta automáticamente.
+- Las filas solo aparecen si el modelo elegido acepta esa opción.
+
 ### Modelos
 
 El menú muestra los modelos de imagen de Higgsfield que transforman una imagen de entrada,
