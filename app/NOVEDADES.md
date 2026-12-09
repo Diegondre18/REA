@@ -1,3 +1,4 @@
-- Plantillas de proyecto: Gestión las arma en Gestión → Plantillas (fases, entregables, área y días); al crear un proyecto se elige una y el plan queda listo en borrador
-- Bitácora de decisiones: pestaña «Decisiones» en cada proyecto para registrar lo que el cliente aprobó, cuándo, quién y dónde quedó
-- Planos → «Quién tiene qué»: muestra a quién se le envió una revisión vieja y lo reenvías con un clic; avisa si vas a enviar un plano sin aprobar
+- Cronograma de obra por hitos (pestaña Obra): fechas, peso en el avance y el pago amarrado; al marcar un hito cumplido se crea el cobro y se avisa a Administración
+- Avance real contra programado de la obra, con los hitos atrasados en rojo
+- Comparador de cotizaciones de proveedores: lado a lado, contra el presupuesto, y la elegida se vuelve contrato con un clic
+- Informe semanal al cliente en PDF con la imagen de LAP: avance, lo que se hizo, decisiones, próximos pasos y fotos de obra

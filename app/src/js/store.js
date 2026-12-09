@@ -18,10 +18,10 @@
     libretas: "libretas", libreta_items: "libretaItems", actas: "actas",
     asistencias: "asistencias", proyecto_finanzas: "pfin", presupuesto: "presupuesto", contratos: "contratos", adicionales: "adicionales", pagos_proveedor: "pagosProv",
     costos: "costos", flujo: "flujo", gastos_fijos: "gastosFijos", tiempos: "tiempos", premios_semana: "premiosSemana", fotos_obra: "fotosObra", puntos_semana: "puntosSemana",
-    chats: "chats", chat_lecturas: "chatLecturas", mensajes: "mensajes", plantillas: "plantillas", decisiones: "decisiones",
+    chats: "chats", chat_lecturas: "chatLecturas", mensajes: "mensajes", plantillas: "plantillas", decisiones: "decisiones", hitos: "hitos", cotizaciones: "cotizaciones",
   };
   const TOOL_COLS = ["tramites", "planos", "envios", "visitas", "contactos", "cobros", "ausencias", "solicitudes", "revisiones", "respaldos", "bienestar", "cierres", "ajustes", "reconocimientos", "anuncios", "libretas", "libreta_items", "actas",
-    "proyecto_finanzas", "presupuesto", "contratos", "adicionales", "pagos_proveedor", "costos", "flujo", "gastos_fijos", "tiempos", "premios_semana", "fotos_obra", "puntos_semana", "materiales", "horas", "tarifas", "asistencias", "chats", "chat_lecturas", "plantillas", "decisiones"];
+    "proyecto_finanzas", "presupuesto", "contratos", "adicionales", "pagos_proveedor", "costos", "flujo", "gastos_fijos", "tiempos", "premios_semana", "fotos_obra", "puntos_semana", "materiales", "horas", "tarifas", "asistencias", "chats", "chat_lecturas", "plantillas", "decisiones", "hitos", "cotizaciones"];
 
   const state = {
     mode: "boot", // boot | gate | connecting | live | offline
@@ -29,7 +29,7 @@
     me: null,
     users: [], proyectos: [], tareas: [], eventos: [], planes: [], planItems: [], vistos: [], reportes: [], notifs: [], actividad: [],
     tramites: [], planos: [], envios: [], visitas: [], contactos: [], materiales: [], horas: [], cobros: [], tarifas: [], ausencias: [], solicitudes: [], revisiones: [], respaldos: [], bienestar: [], cierres: [], ajustes: [], reconocimientos: [], anuncios: [], libretas: [], libretaItems: [], actas: [],
-    asistencias: [], chats: [], chatLecturas: [], mensajes: [], pfin: [], presupuesto: [], contratos: [], adicionales: [], pagosProv: [], costos: [], flujo: [], gastosFijos: [], tiempos: [], premiosSemana: [], fotosObra: [], puntosSemana: [], plantillas: [], decisiones: [],
+    asistencias: [], chats: [], chatLecturas: [], mensajes: [], pfin: [], presupuesto: [], contratos: [], adicionales: [], pagosProv: [], costos: [], flujo: [], gastosFijos: [], tiempos: [], premiosSemana: [], fotosObra: [], puntosSemana: [], plantillas: [], decisiones: [], hitos: [], cotizaciones: [],
     route: { name: "inicio", id: "", tab: "" },
     sheet: null, // { type, id, defaults }
     toast: null,
