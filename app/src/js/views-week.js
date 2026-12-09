@@ -67,6 +67,7 @@
             <span class="row-body"><b>${x.title}</b><span class="row-meta"><span>${who(x.assignees)} necesita${(x.assignees || []).length > 1 ? "n" : ""}: ${pendingDeps(x).filter((d) => (d.assignees || []).includes(me.id)).map((d) => "«" + d.title + "»").join(", ")}</span></span></span></div>`)
             : html`<p class="note">Nadie está bloqueado esperando algo tuyo.</p>`}</div>
         <//>
+        ${!offset && L.PendientesOtros && html`<${L.PendientesOtros} cls="span-12" />`}
         <${Panel} title="Quién no estará" cls="span-12" action=${html`<a class="link" href="#ausencias">Ausencias</a>`}>
           <div class="rows">${aus.length ? aus.map((x) => html`<div class="row" key=${x.id}><${Avatar} id=${x.user} /><span class="row-body"><b>${q.name(x.user)}</b><span class="row-meta"><span>${tipo(x.tipo)} · del ${L.fmtShort(x.desde)} al ${L.fmtShort(x.hasta)}</span></span></span></div>`)
             : html`<p class="note">Todo el equipo está ${offset ? "la próxima semana" : "esta semana"}.</p>`}</div>

@@ -652,8 +652,10 @@
   let undoing = false;
   const SYS = ["id", "collectionId", "collectionName", "created", "updated", "expand"];
   const plain = (rec) => { const o = {}; for (const k of Object.keys(rec || {})) if (!SYS.includes(k) && k !== "id") o[k] = rec[k]; return o; };
-  function pushUndo(label, run) {
-    if (undoing) return;
+  // Lo que se guarda solo (tiempo medido, rachas, lecturas) no entra a «deshacer».
+  const NO_UNDO = new Set(["tiempos", "bienestar", "cierres", "puntos_semana", "premios_semana", "chat_lecturas", "asistencias", "actividad", "vistos"]);
+  function pushUndo(label, run, col) {
+    if (undoing || (col && NO_UNDO.has(col))) return;
     undoStack.push({ label, run });
     if (undoStack.length > 30) undoStack.shift();
   }
@@ -670,9 +672,9 @@
     if (!prev) return;
     const back = {};
     for (const k of keys) if (!SYS.includes(k)) back[k] = prev[k] === undefined ? null : prev[k];
-    pushUndo(label, async () => { const rec = await pb.collection(col).update(prev.id, back); upsert(COLS[col], rec); });
+    pushUndo(label, async () => { const rec = await pb.collection(col).update(prev.id, back); upsert(COLS[col], rec); }, col);
   }
-  function undoCreate(col, rec, label) { pushUndo(label, async () => { await pb.collection(col).delete(rec.id); remove(COLS[col], rec.id); }); }
+  function undoCreate(col, rec, label) { pushUndo(label, async () => { await pb.collection(col).delete(rec.id); remove(COLS[col], rec.id); }, col); }
   // Borrado: se vuelve a crear igual, con el mismo id (así no se rompe lo que apuntaba a él).
   function undoDelete(col, prev, label) {
     if (!prev) return;
@@ -688,7 +690,7 @@
         rec = await pb.collection(col).create(body);
       }
       upsert(COLS[col], rec);
-    });
+    }, col);
   }
   async function undoLast() {
     const u = undoStack.pop();
@@ -1157,7 +1159,7 @@
   applyTheme(state.theme);
 
   /* ---------- rutas ---------- */
-  const VIEWS = ["inicio", "semana", "linea", "pausa", "cierre", "pantalla", "agenda", "proyectos", "proyecto", "reuniones", "evento", "area", "equipo",
+  const VIEWS = ["inicio", "dia", "semana", "linea", "pausa", "cierre", "pantalla", "agenda", "proyectos", "proyecto", "reuniones", "evento", "area", "equipo",
     "solicitudes", "directorio", "ausencias", "finanzas", "revision", "oficina", "agentes", "libretas", "libreta", "acta", "gestion", "chat"];
   // Dirección de un archivo guardado en el servidor (fotos de libretas y actas). thumb: "480x0".
   L.pbFile = (rec, name, thumb) => (pb && rec && name ? pb.files.getURL(rec, name, thumb ? { thumb } : {}) : "");
@@ -1221,5 +1223,5 @@
     undoLast();
   });
 
-  Object.assign(L, { state, useStore, set, toast, q, act, auth, boot, go, openSheet, closeSheet, parseRoute, desk, errMsg, THEMES, setTheme, sound, syncBubble });
+  Object.assign(L, { state, useStore, subscribe: (f) => listeners.add(f), set, toast, q, act, auth, boot, go, openSheet, closeSheet, parseRoute, desk, errMsg, THEMES, setTheme, sound, syncBubble });
 })();

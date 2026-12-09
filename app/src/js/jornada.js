@@ -2,7 +2,8 @@
 // - En horario, quien está en la oficina tiene que marcar en qué tarea trabaja (ventana que no se cierra sola).
 // - A los 40 minutos de empezar una reunión, la app se abre y pregunta a los asistentes si fueron; si sí, los
 //   lleva al acta.
-// - En el cierre del día, quien no marcó tareas dice en qué proyectos trabajó (medio día o todo el día), y quien
+// - En el cierre del día se muestra lo medido y se propone repartir las horas que faltan en los proyectos
+//   que la persona movió hoy; quien
 //   almorzó trabajando en el puesto lo puede anotar.
 (() => {
   "use strict";
@@ -119,29 +120,57 @@
   const NOTA_ALM = "Almuerzo trabajando en el puesto";
   let selCierre = null; // lo que la persona eligió en el cierre (se guarda al guardar el cierre)
   const tiemposHoy = (auto) => (st().tiempos || []).filter((x) => x.user === st().me.id && x.fecha === L.todayIso() && (auto ? x.auto : !x.auto));
+  // Fecha local (aaaa-mm-dd) de una marca de PocketBase, que viene en UTC.
+  const diaLocal = (stamp) => { if (!stamp) return ""; const d = new Date(String(stamp).replace(" ", "T")); return isNaN(d) ? "" : L.iso(d); };
+  const cuarto = (h) => Math.round(h * 4) / 4;
+  const fmtH = (h) => { const m = Math.round(h * 60); return Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : ""); };
+  // Proyectos en los que la persona se movió hoy: tareas tocadas, entregadas o reuniones.
+  function proyectosDeHoy(me, t) {
+    const s = st(), ids = [];
+    const add = (p) => { if (p && !ids.includes(p)) ids.push(p); };
+    for (const x of s.tareas) if ((x.assignees || []).includes(me) && x.project && (x.doneAt === t || diaLocal(x.updated) === t || x.id === s.me.taskId)) add(x.project);
+    for (const e of s.eventos || []) if (e.date === t && e.project && (e.attendees || []).includes(me)) add(e.project);
+    return ids;
+  }
   function CierreProyectos() {
     const s = L.useStore();
-    const t = L.todayIso();
-    const minAuto = tiemposHoy(true).reduce((a, x) => a + num(x.minutos) + num(x.extra), 0);
+    const t = L.todayIso(), me = s.me.id;
+    const dia = (L.G ? L.G.horasDia(new Date()) : 8) || 8;
+    const autos = tiemposHoy(true);
+    const minAuto = autos.reduce((a, x) => a + num(x.minutos) + num(x.extra), 0);
+    const porProy = {};
+    for (const x of autos) porProy[x.proyecto || "oficina"] = (porProy[x.proyecto || "oficina"] || 0) + num(x.minutos) + num(x.extra);
     const previos = tiemposHoy(false).filter((x) => x.nota === NOTA);
     const almPrev = tiemposHoy(false).find((x) => x.nota === NOTA_ALM);
-    const necesita = minAuto < 60; // menos de una hora medida con tareas: hay que decir en qué se trabajó
-    const [rows, setRows] = useState(() => previos.length ? previos.map((x) => ({ proyecto: x.proyecto || "", parte: num(x.minutos) >= (L.G ? L.G.horasDia(new Date()) * 60 : 480) - 1 ? "todo" : "medio" })) : necesita ? [{ proyecto: "", parte: "todo" }] : []);
+    const resto = Math.max(0, cuarto(dia - minAuto / 60));
+    const propuesta = () => {
+      if (resto < 0.5) return [];
+      const cands = proyectosDeHoy(me, t);
+      if (!cands.length) return [{ proyecto: "", horas: resto }];
+      const parte = cuarto(resto / cands.length);
+      return cands.map((p, i) => ({ proyecto: p, horas: i === cands.length - 1 ? Math.max(0.25, cuarto(resto - parte * (cands.length - 1))) : parte }));
+    };
+    const [rows, setRows] = useState(() => previos.length ? previos.map((x) => ({ proyecto: x.proyecto || "oficina", horas: cuarto(num(x.minutos) / 60) })) : propuesta());
+    const propuesto = !previos.length && rows.length > 0;
     const [alm, setAlm] = useState(() => (almPrev ? { on: true, proyecto: almPrev.proyecto || "" } : { on: false, proyecto: "" }));
     selCierre = { rows, alm };
-    const mios = q().myProjects(s.me.id);
+    const mios = q().myProjects(me);
     const proyectos = mios.length ? mios : s.proyectos.filter((p) => p.status !== "cerrado");
-    const opts = html`<option value="">Elige el proyecto…</option>${proyectos.map((p) => html`<option key=${p.id} value=${p.id}>${p.code ? p.code + " · " : ""}${p.name}</option>`)}<option value="oficina">De la oficina (sin proyecto)</option>`;
+    const extra = rows.map((r) => r.proyecto).filter((id) => id && id !== "oficina" && !proyectos.some((p) => p.id === id)).map((id) => q().project(id)).filter(Boolean);
+    const opts = html`<option value="">Elige el proyecto…</option>${[...proyectos, ...extra].map((p) => html`<option key=${p.id} value=${p.id}>${p.code ? p.code + " · " : ""}${p.name}</option>`)}<option value="oficina">De la oficina (sin proyecto)</option>`;
     const setR = (i, k, v) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
-    const medios = rows.reduce((a, r) => a + (r.parte === "todo" ? 2 : 1), 0);
-    return html`<${L.Panel} title="¿En qué proyectos trabajaste hoy?" cls="span-12">
-      ${necesita ? html`<p class="note">Hoy casi no marcaste tareas (${Math.round(minAuto)} min medidos). Di en qué proyectos trabajaste para que tus horas queden registradas.</p>`
-        : html`<p class="muted light">Hoy se midieron ${Math.round(minAuto / 6) / 10} h con tus tareas. Si trabajaste en algo más sin marcarlo, agrégalo aquí.</p>`}
+    const total = minAuto / 60 + rows.reduce((a, r) => a + (r.proyecto ? num(r.horas) : 0), 0);
+    const pnom = (id) => { if (id === "oficina") return "De la oficina"; const p = q().project(id); return p ? (p.code ? p.code + " · " : "") + p.name : "Proyecto"; };
+    return html`<${L.Panel} title="Tus horas de hoy" cls="span-12">
+      ${minAuto > 0 ? html`<div class="horas-auto"><p class="muted">Medido solo con tus tareas: <b>${fmtH(minAuto / 60)}</b></p>
+          <ul class="horas-list">${Object.entries(porProy).map(([p, m]) => html`<li key=${p}><span>${pnom(p)}</span><span class="mono">${fmtH(m / 60)}</span></li>`)}</ul></div>`
+        : html`<p class="note">Hoy no se midió tiempo con tus tareas. Di en qué proyectos trabajaste para que tus horas queden registradas.</p>`}
+      ${propuesto && html`<p class="muted">Te faltan <b>${fmtH(resto)}</b> para tu jornada de ${fmtH(dia)}. Te propongo repartirlas en lo que moviste hoy; ajusta si no es así.</p>`}
       ${rows.map((r, i) => html`<div class="desc-row cierre-proy" key=${i}><select aria-label="Proyecto" value=${r.proyecto} onChange=${(e) => setR(i, "proyecto", e.target.value)}>${opts}</select>
-        <${L.Seg} label="Cuánto" value=${r.parte} onChange=${(v) => setR(i, "parte", v)} options=${[{ id: "medio", label: "Medio día" }, { id: "todo", label: "Todo el día" }]} />
+        <label class="horas-in"><input type="number" min="0.25" max="16" step="0.25" value=${r.horas} aria-label="Horas" onInput=${(e) => setR(i, "horas", Math.max(0, Number(e.target.value) || 0))} /><span>h</span></label>
         <button type="button" class="btn ghost sm" aria-label="Quitar" onClick=${() => setRows(rows.filter((_, j) => j !== i))}>✕</button></div>`)}
-      ${medios > 2 && html`<p class="note warn">Eso suma más de un día. Revisa: dos proyectos de medio día, o uno de todo el día.</p>`}
-      <button type="button" class="btn ghost sm mas-apoyo" onClick=${() => setRows([...rows, { proyecto: "", parte: rows.length ? "medio" : "todo" }])}>＋ Agregar proyecto</button>
+      <p class=${L.cx("hint", total > dia + 1 && "warn")}>Total del día: <b class="mono">${fmtH(total)}</b>${total > dia + 1 ? ` · pasa tu jornada de ${fmtH(dia)}: revisa que no se repitan horas ya medidas.` : ""}</p>
+      <button type="button" class="btn ghost sm mas-apoyo" onClick=${() => setRows([...rows, { proyecto: "", horas: Math.max(0.25, cuarto(dia - total)) || 1 }])}>＋ Agregar proyecto</button>
       <label class="check"><input type="checkbox" checked=${alm.on} onChange=${(e) => setAlm({ ...alm, on: e.target.checked })} /><span><b>Hoy almorcé trabajando en el puesto</b><small>El almuerzo no se registra; si trabajaste en ese rato, cuenta como hora extra del proyecto.</small></span></label>
       ${alm.on && html`<select aria-label="Proyecto del almuerzo" value=${alm.proyecto} onChange=${(e) => setAlm({ ...alm, proyecto: e.target.value })}>${opts}</select>`}
     <//>`;
@@ -153,8 +182,8 @@
     const dia = L.G.horasDia(hoy) * 60 || 480;
     const almMin = hoy.getDay() === 5 ? 60 : 45;
     for (const x of tiemposHoy(false).filter((y) => y.nota === NOTA || y.nota === NOTA_ALM)) await act().remove("tiempos", x.id);
-    for (const r of selCierre.rows.filter((y) => y.proyecto)) {
-      await act().save("tiempos", null, { user: me, fecha: t, proyecto: r.proyecto === "oficina" ? "" : r.proyecto, minutos: Math.round(r.parte === "todo" ? dia : dia / 2), extra: 0, auto: false, nota: NOTA });
+    for (const r of selCierre.rows.filter((y) => y.proyecto && num(y.horas) > 0)) {
+      await act().save("tiempos", null, { user: me, fecha: t, proyecto: r.proyecto === "oficina" ? "" : r.proyecto, minutos: Math.round(num(r.horas) * 60), extra: 0, auto: false, nota: NOTA });
     }
     if (selCierre.alm.on) await act().save("tiempos", null, { user: me, fecha: t, proyecto: selCierre.alm.proyecto === "oficina" ? "" : selCierre.alm.proyecto, minutos: 0, extra: almMin, auto: false, nota: NOTA_ALM });
     return true;

@@ -106,6 +106,7 @@
         <a class="brand" href="#inicio" aria-label="LAP Cerebro, inicio"><${Sym} /><span class="lap">LAP</span><span class="rule"></span><span class="prod"><b>Cerebro</b></span></a>
         <nav class="side-nav" aria-label="Principal">
           ${item("#inicio", "home", "Inicio", r.name === "inicio", nPend || null)}
+          ${item("#dia", "check", "Mi día", r.name === "dia")}
           ${item("#semana", "flag", "Mi semana", r.name === "semana")}
           ${item("#libretas", "note", "Libretas", r.name === "libretas" || r.name === "libreta")}
           ${item("#agenda", "calendar", "Mi cronograma", r.name === "agenda")}
@@ -249,6 +250,7 @@
     const r = s.route;
     switch (r.name) {
       case "agenda": return html`<${L.Agenda} />`;
+      case "dia": return L.MiDia ? html`<${L.MiDia} />` : null;
       case "semana": return html`<${L.Semana} key=${r.id} offset=${r.id === "proxima" ? 1 : 0} />`;
       case "linea": return html`<${L.Linea} />`;
       case "pausa": return html`<${L.PausaView} />`;

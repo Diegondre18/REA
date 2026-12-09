@@ -1,4 +1,3 @@
-- Varias tareas a la vez: Ctrl+clic (o la casilla) para seleccionar y abajo sale la barra para mover fechas, reasignar, cambiar estado, entregar o borrar todas juntas
-- Arrastra tareas a otro día en Mi semana, y en el cronograma arrastra las barras para moverlas (el borde derecho cambia solo la entrega)
-- Pasos dentro de cada tarea: el avance se calcula solo con los pasos hechos
-- Comentarios en las tareas con @menciones: a quien mencionas le llega aviso
+- Mi día: al abrir la app por primera vez en el día ves lo atrasado, lo de hoy, lo que te pidieron desde ayer, tus reuniones y tus horas, con «▶ Empezar» en cada tarea
+- Lo que le pediste a otros: las tareas que asignaste siguen visibles por persona, con las atrasadas primero (en Mi día y en Mi semana)
+- Cierre del día con horas propuestas: muestra lo medido con tus tareas y reparte las horas que faltan en los proyectos que moviste hoy; solo confirmas o ajustas
