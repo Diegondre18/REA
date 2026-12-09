@@ -68,10 +68,11 @@
   listeners.add(() => syncBubble());
 
   let toastTimer = 0;
-  function toast(msg) {
+  // msg puede traer un botón: toast("Tarea borrada", { label: "Deshacer", run: fn }).
+  function toast(msg, action) {
     clearTimeout(toastTimer);
-    set({ toast: msg });
-    toastTimer = setTimeout(() => set({ toast: null }), 3600);
+    set({ toast: msg, toastAction: action || null });
+    toastTimer = setTimeout(() => set({ toast: null, toastAction: null }), action ? 7000 : 3600);
   }
 
   /* ---------- configuración y sesión ---------- */
@@ -92,6 +93,34 @@
       try { if (desk) desk.sessionSave(raw); else if (raw) localStorage.setItem(SESSION_KEY, raw); else localStorage.removeItem(SESSION_KEY); } catch (e) { /* bloqueado */ }
     },
   };
+
+  /* ---------- copia local para abrir al instante (solo en la app de escritorio, cifrada) ---------- */
+  const CACHE_SKIP = new Set(["mensajes"]); // los chats se cargan al abrirlos
+  const cache = {
+    async load(url, userId) {
+      if (!desk || !desk.cacheLoad) return null;
+      try {
+        const c = JSON.parse((await desk.cacheLoad()) || "null");
+        if (!c || c.v !== 1 || c.url !== url || c.userId !== userId || Date.now() - c.at > 21 * 864e5) return null;
+        return c;
+      } catch (e) { return null; }
+    },
+    timer: 0,
+    // Se guarda un rato después del último cambio, para no escribir en cada movimiento.
+    later(ms) {
+      if (!desk || !desk.cacheSave) return;
+      clearTimeout(cache.timer);
+      cache.timer = setTimeout(cache.save, ms || 20000);
+    },
+    save() {
+      if (!desk || !desk.cacheSave || !state.me || state.mode !== "live") return;
+      const data = {};
+      for (const k of Object.values(COLS)) if (!CACHE_SKIP.has(k)) data[k] = state[k];
+      try { desk.cacheSave(JSON.stringify({ v: 1, url: state.serverUrl, userId: state.me.id, at: Date.now(), me: state.me, data })); } catch (e) { /* sin espacio */ }
+    },
+    clear() { clearTimeout(cache.timer); if (desk && desk.cacheSave) desk.cacheSave("").catch(() => {}); },
+  };
+  let started = false; // ya hay conexión en vivo con el servidor (suscripciones y latido)
 
   let pb = null;
   function makeClient(url) {
@@ -161,6 +190,7 @@
     state.me = users.find((u) => u.id === pb.authStore.record.id) || pb.authStore.record;
     syncRemote();
     emit();
+    cache.later(3000);
   }
 
   /* ---------- dos direcciones: la de la oficina y la de fuera (Tailscale) ----------
@@ -194,8 +224,12 @@
   }
   // Sin conexión: si la dirección actual no responde y la otra sí, se pasa a la otra.
   async function failover() {
-    if (switching || !pb || !state.me || state.mode !== "offline" || (config.load().host)) return;
-    if (await ping(state.serverUrl, 3000)) { loadAll().catch(() => {}); return; }
+    if (switching || !pb || !state.me || state.mode !== "offline" || (config.load().host && started)) return;
+    if (await ping(state.serverUrl, 3000)) {
+      if (started) loadAll().catch(() => {});
+      else if (!switching) { switching = true; try { const r = await connectTo(state.serverUrl); if (r === "login") set({ mode: "gate", gate: { mode: "login" } }); } finally { switching = false; } }
+      return;
+    }
     const other = otherAddress(state.serverUrl);
     if (other && (await ping(other, 3000))) await switchTo(other);
   }
@@ -203,9 +237,11 @@
 
   let beatTimer = 0;
   async function startLive() {
-    state.me = pb.authStore.record;
-    set({ mode: "connecting", gate: null });
+    if (!state.cached) state.me = pb.authStore.record;
+    set({ mode: state.cached ? "sync" : "connecting", gate: null });
     await loadAll();
+    state.cached = false;
+    started = true;
     for (const col of Object.keys(COLS)) {
       const k = COLS[col];
       pb.collection(col).subscribe("*", (ev) => {
@@ -222,6 +258,7 @@
         if (k === "users" && ev.record.id === state.me.id) state.me = ev.record;
         if (k === "mensajes" && ev.action === "create" && L.onMensaje) L.onMensaje(ev.record);
         if (k === "ajustes") syncRemote();
+        cache.later();
         emit();
       }).catch(() => {});
     }
@@ -363,6 +400,18 @@
       config.save({ url, host: true });
     }
     if (!url) { set({ mode: "gate", gate: { mode: "server", auto: true } }); return; }
+    // Abrir al instante: si hay copia local de esta misma cuenta y servidor, se muestra ya y se pone al día por detrás.
+    if (!(hs && hs.hosting)) {
+      const saved = await session.load();
+      const c = saved && saved.record ? await cache.load(url, saved.record.id) : null;
+      if (c) {
+        Object.assign(state, c.data);
+        state.me = (c.data.users || []).find((u) => u.id === c.me.id) || c.me;
+        state.serverUrl = url;
+        state.cached = true;
+        set({ mode: "sync", gate: null });
+      }
+    }
     // Con dos direcciones guardadas, se prueban las dos a la vez y se usa la que responda (primero la última que sirvió).
     if (!cfg.host && cfg.alt && cfg.alt !== url) {
       const [a, b] = await Promise.all([ping(url, 3000), ping(cfg.alt, 3000)]);
@@ -376,7 +425,9 @@
       if (other) { config.save({ url: other.url, alt: config.load().alt || url }); r = await connectTo(other.url); }
     }
     if (r === "ok") return;
-    if (r === "login") { set({ mode: "gate", gate: { mode: "login" } }); return; }
+    if (r === "login") { state.cached = false; set({ mode: "gate", gate: { mode: "login" } }); return; }
+    // Sin servidor pero con la copia local: se trabaja con lo último conocido y se reintenta solo.
+    if (state.cached) { set({ mode: "offline" }); return; }
     set({ mode: "gate", gate: { mode: "server", auto: true, error: `No encuentro el servidor del estudio (${url.replace(/^https?:\/\//, "")}). ¿Está prendido el PC que hace de servidor?` } });
   }
 
@@ -447,6 +498,7 @@
       }
     },
     logout() {
+      cache.clear();
       if (pb) { pb.realtime.unsubscribe().catch(() => {}); pb.authStore.clear(); }
       location.reload();
     },
@@ -595,7 +647,63 @@
   const log = (kind, title, ref, project, to) =>
     pb.collection("actividad").create({ by: state.me.id, kind, title: String(title || "").slice(0, 200), ref: ref || "", project: project || "", to: to || "" }).catch(() => {});
 
+  /* ---------- deshacer (Ctrl+Z): las últimas 30 acciones de esta sesión ---------- */
+  const undoStack = [];
+  let undoing = false;
+  const SYS = ["id", "collectionId", "collectionName", "created", "updated", "expand"];
+  const plain = (rec) => { const o = {}; for (const k of Object.keys(rec || {})) if (!SYS.includes(k) && k !== "id") o[k] = rec[k]; return o; };
+  function pushUndo(label, run) {
+    if (undoing) return;
+    undoStack.push({ label, run });
+    if (undoStack.length > 30) undoStack.shift();
+  }
+  // Para acciones de varios pasos (en lote): todo lo que se registre dentro queda como un solo deshacer.
+  async function undoGroup(label, fn) {
+    const start = undoStack.length;
+    const r = await fn();
+    const parts = undoStack.splice(start);
+    if (parts.length) pushUndo(label, async () => { for (const p of parts.reverse()) await p.run(); });
+    return r;
+  }
+  // Cambio en un registro: se vuelve a los valores anteriores de los campos tocados.
+  function undoUpdate(col, prev, keys, label) {
+    if (!prev) return;
+    const back = {};
+    for (const k of keys) if (!SYS.includes(k)) back[k] = prev[k] === undefined ? null : prev[k];
+    pushUndo(label, async () => { const rec = await pb.collection(col).update(prev.id, back); upsert(COLS[col], rec); });
+  }
+  function undoCreate(col, rec, label) { pushUndo(label, async () => { await pb.collection(col).delete(rec.id); remove(COLS[col], rec.id); }); }
+  // Borrado: se vuelve a crear igual, con el mismo id (así no se rompe lo que apuntaba a él).
+  function undoDelete(col, prev, label) {
+    if (!prev) return;
+    pushUndo(label, async () => {
+      const body = { id: prev.id, ...plain(prev) };
+      let rec;
+      try { rec = await pb.collection(col).create(body); }
+      catch (e) {
+        // Los adjuntos no se pueden volver a crear: se recupera el registro sin ellos.
+        if (e && e.status !== 400) throw e;
+        const isFile = (v) => typeof v === "string" && /_[a-z0-9]{10}\.[a-z0-9]{2,5}$/i.test(v);
+        for (const k of Object.keys(body)) if (isFile(body[k]) || (Array.isArray(body[k]) && body[k].some(isFile))) delete body[k];
+        rec = await pb.collection(col).create(body);
+      }
+      upsert(COLS[col], rec);
+    });
+  }
+  async function undoLast() {
+    const u = undoStack.pop();
+    if (!u) { toast("No hay nada para deshacer."); return false; }
+    undoing = true;
+    try { await u.run(); emit(); toast("Deshecho: " + u.label); return true; }
+    catch (e) { fail(e); return false; }
+    finally { undoing = false; }
+  }
+  const offerUndo = (msg) => toast(msg, { label: "Deshacer", run: undoLast });
+
   const act = {
+    undo: undoLast,
+    undoGroup,
+    canUndo: () => undoStack.length > 0,
     async saveTask(id, data) {
       return run(async () => {
         const prev = id ? q.task(id) : null;
@@ -618,6 +726,9 @@
         if (body.status && body.status !== "en_curso") body.stage = "";
         const rec = id ? await pb.collection("tareas").update(id, body) : await pb.collection("tareas").create({ status: "pendiente", progress: 0, ...body });
         upsert("tareas", rec); emit();
+        if (prev) undoUpdate("tareas", prev, Object.keys(body).concat(body.status ? ["progress", "doneAt", "stage"] : []).filter((k) => k !== "updatedBy"), "«" + rec.title + "»");
+        else undoCreate("tareas", rec, "crear «" + rec.title + "»");
+        if (prev && body.status === "terminado" && prev.status !== "terminado" && !undoing) offerUndo("Tarea entregada: " + rec.title);
         if (!prev) log("create", rec.title, rec.id, rec.project);
         else if (body.status && prev.status !== rec.status) {
           log(rec.status === "terminado" ? "done" : "stage", rec.title, rec.id, rec.project, rec.status);
@@ -633,6 +744,8 @@
         const t = q.task(id);
         await pb.collection("tareas").delete(id);
         remove("tareas", id); emit();
+        undoDelete("tareas", t, "borrar «" + (t ? t.title : "tarea") + "»");
+        if (t) offerUndo("Tarea borrada: " + t.title);
         if (t) log("delete", t.title, "", t.project);
         return true;
       });
@@ -668,14 +781,22 @@
     },
     async saveEvent(id, data) {
       return run(async () => {
+        const prevEv = id ? state.eventos.find((x) => x.id === id) : null;
         const rec = id ? await pb.collection("eventos").update(id, data) : await pb.collection("eventos").create({ ...data, createdBy: state.me.id });
         upsert("eventos", rec); emit();
+        if (prevEv) undoUpdate("eventos", prevEv, Object.keys(data), "«" + rec.title + "»"); else undoCreate("eventos", rec, "crear «" + rec.title + "»");
         if (!id) log(rec.kind === "comite" ? "comite" : "meeting", rec.title, rec.id, rec.project);
         return rec;
       });
     },
     async deleteEvent(id) {
-      return run(async () => { await pb.collection("eventos").delete(id); remove("eventos", id); emit(); return true; });
+      return run(async () => {
+        const prev = state.eventos.find((x) => x.id === id);
+        await pb.collection("eventos").delete(id); remove("eventos", id); emit();
+        undoDelete("eventos", prev, "borrar «" + (prev ? prev.title : "reunión") + "»");
+        if (prev) offerUndo("Reunión borrada: " + prev.title);
+        return true;
+      });
     },
     async saveReport(eventId, data) {
       return run(async () => {
@@ -889,8 +1010,10 @@
     // ---- herramientas: guardado genérico (colección del servidor, id o null para crear, datos) ----
     async save(col, id, data) {
       return run(async () => {
+        const prev = id && COLS[col] ? (state[COLS[col]] || []).find((x) => x.id === id) : null;
         const rec = id ? await pb.collection(col).update(id, data) : await pb.collection(col).create(data);
         upsert(COLS[col], rec); emit();
+        if (prev) undoUpdate(col, prev, Object.keys(data), "el cambio"); else if (!id) undoCreate(col, rec, "lo creado");
         return rec;
       });
     },
@@ -907,7 +1030,12 @@
       return p.then((rec) => { upsert(COLS[col], rec); emit(); return rec; }).catch(() => null);
     },
     async remove(col, id) {
-      return run(async () => { await pb.collection(col).delete(id); remove(COLS[col], id); emit(); return true; });
+      return run(async () => {
+        const prev = COLS[col] ? (state[COLS[col]] || []).find((x) => x.id === id) : null;
+        await pb.collection(col).delete(id); remove(COLS[col], id); emit();
+        undoDelete(col, prev, "el borrado");
+        return true;
+      });
     },
     // Crea varias tareas de una vez (compromisos de un acta, pendientes de obra, plantillas).
     async createTasks(list) {
@@ -1042,6 +1170,16 @@
       desk.updateState().then((st) => set({ updateState: st })).catch(() => {});
     }
   }
+
+  // Ctrl+Z (o Cmd+Z) fuera de un campo de texto: deshace la última acción.
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || String(e.key).toLowerCase() !== "z") return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (!state.me || (state.mode !== "live" && state.mode !== "sync")) return;
+    e.preventDefault();
+    undoLast();
+  });
 
   Object.assign(L, { state, useStore, set, toast, q, act, auth, boot, go, openSheet, closeSheet, parseRoute, desk, errMsg, THEMES, setTheme, sound, syncBubble });
 })();

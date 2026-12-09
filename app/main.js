@@ -362,6 +362,24 @@ ipcMain.handle("session-save", async (_e, raw) => {
   } catch (e) { return false; }
 });
 
+// Copia local de los datos para abrir al instante: cifrada igual que la sesión y atada a esta cuenta de Windows.
+const cacheFile = () => path.join(app.getPath("userData"), "datos.bin");
+ipcMain.handle("cache-load", async () => {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return "";
+    return safeStorage.decryptString(await fs.readFile(cacheFile()));
+  } catch (e) { return ""; }
+});
+ipcMain.handle("cache-save", async (_e, raw) => {
+  try {
+    if (!raw) { await fs.rm(cacheFile(), { force: true }); return true; }
+    if (typeof raw !== "string" || raw.length > 60e6 || !safeStorage.isEncryptionAvailable()) return false;
+    await fs.writeFile(cacheFile() + ".tmp", safeStorage.encryptString(raw));
+    await fs.rename(cacheFile() + ".tmp", cacheFile());
+    return true;
+  } catch (e) { return false; }
+});
+
 ipcMain.handle("autostart-get", () => app.getLoginItemSettings(AUTOSTART).openAtLogin);
 ipcMain.handle("autostart-set", (_e, on) => {
   app.setLoginItemSettings({ ...AUTOSTART, openAtLogin: !!on });

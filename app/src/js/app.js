@@ -205,7 +205,7 @@
     const online = q.staff().filter((u) => u.id !== s.me.id && q.online(u));
     const r = s.route;
     const defaults = r.name === "proyecto" ? { project: r.id } : r.name === "area" ? { area: r.id } : {};
-    const label = { connecting: "Conectando", live: "En vivo", offline: "Sin conexión" }[s.mode] || "";
+    const label = { connecting: "Conectando", sync: "Poniéndose al día", live: "En vivo", offline: "Sin conexión" }[s.mode] || "";
     return html`
       <header class="top">
         <${Search} />
@@ -213,7 +213,7 @@
         ${online.length > 0 && html`<span class="online" title=${"Conectados: " + online.map((u) => u.name).join(", ")}><${Faces} ids=${online.map((u) => u.id)} max=${5} /></span>`}
         ${L.PomodoroChip && html`<${L.PomodoroChip} />`}
         ${L.PresenceChip && html`<${L.PresenceChip} />`}
-        <span class="sync" data-mode=${s.mode} title=${s.mode === "live" ? "Los cambios se comparten con todo el equipo al instante." : "Reintentando la conexión con el servidor."}><i></i><span>${label}</span></span>
+        <span class="sync" data-mode=${s.mode} title=${s.mode === "live" ? "Los cambios se comparten con todo el equipo al instante." : s.mode === "sync" ? "Mostrando lo último guardado en este PC mientras llegan los cambios del servidor." : "Reintentando la conexión con el servidor."}><i></i><span>${label}</span></span>
         <button type="button" class="btn icon" title=${"Modo: " + L.THEMES.find((t) => t.id === s.theme).label + ". Clic para cambiar."} aria-label="Cambiar entre modo claro, oscuro o el del sistema"
           onClick=${() => { const i = L.THEMES.findIndex((t) => t.id === s.theme); L.setTheme(L.THEMES[(i + 1) % L.THEMES.length].id); }}>
           <${Icon} name=${s.theme === "light" ? "sun" : s.theme === "dark" ? "moon" : "contrast"} size=${16} /></button>
@@ -298,7 +298,7 @@
     const main = useRef(null);
     // Al cambiar de vista se sube al principio; al volver a una pestaña, a donde se había quedado.
     useEffect(() => { if (main.current) { main.current.scrollTop = L.tabScroll || 0; L.tabScroll = 0; } }, [s.route.name, s.route.id]);
-    const live = s.me && (s.mode === "live" || s.mode === "offline" || (s.mode === "gate" && s.gate && s.gate.back));
+    const live = s.me && (s.mode === "live" || s.mode === "sync" || s.mode === "offline" || (s.mode === "gate" && s.gate && s.gate.back));
     // Pantalla de la oficina (TV): sin barra lateral. La cuenta "pantalla" siempre la ve.
     const tv = live && (s.route.name === "pantalla" || s.me.role === "pantalla");
     return html`
@@ -315,7 +315,7 @@
       ${s.mode === "gate" && html`<${Gate} key=${s.gate.mode} />`}
       ${live && L.BigAlert && html`<${L.BigAlert} />`}
       ${live && s.update && html`<${Actualizar} v=${s.update} notas=${s.updateNotas || []} />`}
-      ${s.toast && html`<div class="toast" role="status">${s.toast}</div>`}`;
+      ${s.toast && html`<div class="toast" role="status">${s.toast}${s.toastAction && html` <button type="button" class="toast-btn" onClick=${() => s.toastAction.run()}>${s.toastAction.label}</button>`}</div>`}`;
   }
 
   L.parseRoute();

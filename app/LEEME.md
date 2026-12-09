@@ -412,3 +412,9 @@ Los proyectos tienen una fase nueva, **Liquidación**, entre Obra y Cerrado: la 
 ## Respaldo en el NAS (2.44)
 
 Cuando el servidor está en el NAS, él mismo hace el respaldo completo una vez al día (y al arrancar, si ya pasó un día), lo deja en la carpeta `cerebro/respaldos` del NAS (últimas 30 copias) y lo registra. Dirección lo ve en **Tu perfil → Respaldo del estudio** y deja de recibir el aviso de «más de 2 días sin respaldo». Para tener copia fuera del NAS, se recomienda Hyper Backup de Synology hacia un disco USB o la nube (ver `servidor/nas/LEEME.md`).
+
+## Bloque 1: abrir al instante, deshacer y Telegram que suena (2.45)
+
+- **Abrir al instante:** la app de escritorio guarda en el PC una copia de los datos, cifrada con la protección de Windows y atada a tu cuenta. Al abrir muestra esa copia de inmediato (arriba dice «Poniéndose al día») y en uno o dos segundos queda «En vivo». Si el servidor no responde, igual ves lo último conocido con el aviso «Sin conexión» y se reconecta sola. Al cerrar sesión la copia se borra.
+- **Deshacer:** Ctrl+Z (fuera de un campo de texto) deshace la última acción: cambios de tareas y reuniones, tareas creadas, entregadas o borradas, y lo guardado en las herramientas. Guarda las últimas 30 acciones de la sesión. Al borrar o entregar una tarea aparece el botón «Deshacer» en el aviso de abajo. Un registro borrado vuelve igual, con su mismo enlace (los adjuntos no se recuperan).
+- **Telegram:** de lunes a viernes a las 7:40 a. m. llega «☀️ Tu día» con sonido: lo atrasado, lo que vence hoy y mañana (el viernes, lo del lunes) y las reuniones de hoy. No llega en festivos ni de vacaciones o incapacidad. Se apaga en Tu perfil → Telegram. En el bot, «☀️ Mi día» lo muestra cuando quieras. «Probar el sonido» manda un mensaje con sonido para revisar el celular: si no suena, casi siempre es porque Telegram está abierto en el PC o el chat del bot está silenciado.

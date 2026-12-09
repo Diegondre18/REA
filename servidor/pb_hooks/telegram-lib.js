@@ -11,7 +11,7 @@ const { tg, enviar, editar, esc, corto } = api;
 const ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 // Menú fijo del chat, según el cargo: quien va a obra ve además acta, fotos y pendientes.
 function menuDe(u) {
-  const k = [[{ text: "📋 Mis tareas" }, { text: "🔔 Avisos" }], [{ text: "🟢 Mi estado" }, { text: "🕔 Me ausento" }], [{ text: "❓ Ayuda" }]];
+  const k = [[{ text: "☀️ Mi día" }, { text: "📋 Mis tareas" }, { text: "🔔 Avisos" }], [{ text: "🟢 Mi estado" }, { text: "🕔 Me ausento" }], [{ text: "❓ Ayuda" }]];
   if (u && fin.puedeFin(u)) k.unshift([{ text: "💸 Gasto" }, { text: "💵 Pago a proveedor" }], [{ text: "🧾 Cobro recibido" }, { text: "📊 Consultar" }]);
   if (u && obra.puedeObra(u)) k.unshift([{ text: "📝 Acta de obra" }, { text: "📷 Fotos de obra" }, { text: "📌 Pendiente" }]);
   return { keyboard: k, resize_keyboard: true, is_persistent: true };
@@ -19,6 +19,7 @@ function menuDe(u) {
 // Botones del menú y comandos escritos. Solo coinciden exactos, para no confundirlos con lo que se escribe en un acta.
 const COMANDOS = {
   "📋 mis tareas": "tareas", "/tareas": "tareas", "mis tareas": "tareas", "tareas": "tareas",
+  "☀️ mi día": "dia", "/hoy": "dia", "/dia": "dia", "mi día": "dia", "mi dia": "dia", "hoy": "dia",
   "🔔 avisos": "avisos", "/avisos": "avisos", "avisos": "avisos",
   "🟢 mi estado": "estado", "/estado": "estado", "mi estado": "estado", "estado": "estado",
   "❓ ayuda": "ayuda", "/ayuda": "ayuda", "/help": "ayuda", "ayuda": "ayuda", "/start": "ayuda", "menu": "ayuda", "menú": "ayuda",
@@ -243,6 +244,57 @@ function enviarAvisos(app, cfg) {
   cfg.set("lastNotif", desde);
   app.save(cfg);
 }
+/* ---------- resumen de la mañana ---------- */
+// Lunes a viernes, 7:40 a. m.: a cada persona con Telegram vinculado le llega CON SONIDO lo de su día:
+// lo atrasado, lo que vence hoy y mañana, y sus reuniones. No se manda en festivos ni si está de vacaciones o incapacitada.
+function textoResumen(app, uid) {
+  const h = lib.hoy(0), m = lib.hoy(lib.diaSemana() === 5 ? 3 : 1);
+  const ts = lib.arr(app.findRecordsByFilter("tareas", "status != 'terminado' && due != '' && due <= {:m} && assignees ~ {:u}", "due", 60, 0, { m: m, u: uid }));
+  const atras = ts.filter((t) => t.getString("due") < h), hoyT = ts.filter((t) => t.getString("due") === h), man = ts.filter((t) => t.getString("due") > h);
+  const evs = lib.arr(app.findRecordsByFilter("eventos", "date = {:d} && attendees ~ {:u}", "time", 20, 0, { d: h, u: uid }));
+  const linea = (t) => "• " + esc(corto(t.getString("title"), 70)) + (t.getString("project") ? " <i>(" + esc(corto(proyectoTxt(app, t.getString("project")), 40)) + ")</i>" : "") + (t.getString("dueTime") ? " · " + t.getString("dueTime") : "");
+  const out = ["☀️ <b>Tu día</b> · " + lib.fechaCorta(h)];
+  if (atras.length) out.push("\n⚠ <b>Atrasadas (" + atras.length + ")</b>\n" + atras.slice(0, 6).map(linea).join("\n"));
+  if (hoyT.length) out.push("\n📌 <b>Vencen hoy (" + hoyT.length + ")</b>\n" + hoyT.slice(0, 8).map(linea).join("\n"));
+  if (evs.length) out.push("\n🗓 <b>Reuniones de hoy</b>\n" + evs.map((e) => "• " + (e.getString("time") ? e.getString("time") + " · " : "") + esc(corto(e.getString("title"), 70))).join("\n"));
+  if (man.length) out.push("\n🔜 <b>" + (lib.diaSemana() === 5 ? "Para el lunes" : "Para mañana") + " (" + man.length + ")</b>\n" + man.slice(0, 6).map(linea).join("\n"));
+  if (out.length === 1) return "";
+  out.push("\nEscribe /tareas para verlas y trabajar en ellas.");
+  return out.join("\n");
+}
+function resumenManana(app) {
+  if (lib.festivo(lib.hoy(0))) return 0;
+  const cfg = config(app);
+  const token = cfg.getString("token");
+  if (!token) return 0;
+  const h = lib.hoy(0);
+  let n = 0;
+  for (const v of lib.arr(app.findRecordsByFilter("telegram", "chatId != '' && avisos != 'nunca' && sinResumen = false", "", 500, 0))) {
+    const uid = v.getString("user");
+    const aus = lib.arr(app.findRecordsByFilter("ausencias", "user = {:u} && desde <= {:d} && hasta >= {:d} && (tipo = 'vacaciones' || tipo = 'incapacidad')", "", 1, 0, { u: uid, d: h }));
+    if (aus.length) continue;
+    const txt = textoResumen(app, uid);
+    if (!txt) continue;
+    try { enviar(token, v.getString("chatId"), txt, { disable_notification: false }); n++; } catch (e) { console.log("telegram resumen:", e.message); }
+  }
+  return n;
+}
+// Mensaje de prueba con sonido: para saber si el celular suena.
+function prueba(e) {
+  const cfg = config(e.app);
+  const v = vinculoDe(e.app, e.auth.id);
+  if (!cfg.getString("token") || !v || !v.getString("chatId")) throw new BadRequestError("Primero vincula tu Telegram.");
+  enviar(cfg.getString("token"), v.getString("chatId"), "🔔 <b>Prueba de LAP Cerebro</b>\nEste mensaje salió <b>con sonido</b>. Si tu celular no sonó, revisa: Telegram abierto en el PC (el celular no suena mientras lo usas allá), este chat silenciado o las notificaciones de Telegram apagadas en el celular.", { disable_notification: false });
+  return e.json(200, { ok: true });
+}
+function ponerResumen(e) {
+  const v = vinculoDe(e.app, e.auth.id);
+  if (!v) throw new BadRequestError("Primero vincula tu Telegram.");
+  v.set("sinResumen", !(e.requestInfo().body || {}).resumen);
+  e.app.save(v);
+  return e.json(200, { ok: true });
+}
+
 const RESPUESTAS = { voy: " va para allá", "10": " te busca en 10 minutos", no: " ahora no puede" };
 function responderToque(app, u, notifId, r) {
   if (!RESPUESTAS[r]) return "Respuesta no válida.";
@@ -280,6 +332,7 @@ function onMensaje(app, token, msg) {
   if (cmd === "ausencia") return aus.empezar(app, token, chatId, u, v);
   if (cmd === "gasto" || cmd === "pago" || cmd === "cobro" || cmd === "consultar") return fin.elegir(app, token, chatId, u, { gasto: "g", pago: "p", cobro: "c", consultar: "q" }[cmd]);
   if (cmd === "tareas") { const l = listaTareas(app, u); return enviar(token, chatId, l.text, { reply_markup: { inline_keyboard: l.botones } }); }
+  if (cmd === "dia") return enviar(token, chatId, textoResumen(app, u.id) || "☀️ Hoy no tienes nada atrasado ni por vencer, ni reuniones. 🎉");
   if (cmd === "estado") { const e = menuEstado(u); return enviar(token, chatId, e.text, { reply_markup: { inline_keyboard: e.botones } }); }
   if (cmd === "acta" || cmd === "fotos" || cmd === "pendiente") return obra.elegirProyecto(app, token, chatId, u, cmd === "acta" ? "a" : cmd === "fotos" ? "f" : "p");
   if (cmd === "avisos") {
@@ -370,7 +423,7 @@ function ciclo(app, segundos) {
 function estado(e) {
   const cfg = config(e.app);
   const v = vinculoDe(e.app, e.auth.id);
-  const out = { configurado: !!cfg.getString("token"), botUser: cfg.getString("botUser"), vinculado: !!(v && v.getString("chatId")), username: v ? v.getString("username") : "", avisos: (v && v.getString("avisos")) || "fuera" };
+  const out = { configurado: !!cfg.getString("token"), botUser: cfg.getString("botUser"), vinculado: !!(v && v.getString("chatId")), username: v ? v.getString("username") : "", avisos: (v && v.getString("avisos")) || "fuera", resumen: !(v && v.getBool("sinResumen")) };
   if (lib.esDirector(e.auth)) out.error = cfg.getString("error");
   return e.json(200, out);
 }
@@ -423,4 +476,4 @@ function desvincular(e) {
   return e.json(200, { ok: true });
 }
 
-module.exports = { ciclo, estado, guardarConfig, quitarConfig, codigo, ponerAvisos, desvincular, tg };
+module.exports = { resumenManana, textoResumen, prueba, ponerResumen, ciclo, estado, guardarConfig, quitarConfig, codigo, ponerAvisos, desvincular, tg };

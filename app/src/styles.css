@@ -1531,3 +1531,5 @@ button.cap-item { cursor: pointer; } button.cap-item:hover { background: var(--h
 .regla-area .pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .ajuste-conf { border-left: 3px solid var(--blue); }
 .metrics.two { grid-template-columns: 1fr 1fr; }
+.toast { display: flex; align-items: center; gap: 12px; }
+.toast-btn { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0; }

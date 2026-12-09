@@ -1,1 +1,3 @@
-- El servidor del NAS hace solo el respaldo diario del estudio (carpeta cerebro → respaldos) y lo registra: se acaba el aviso de «más de 2 días sin respaldo»
+- La app abre al instante: muestra lo último guardado en este PC y se pone al día en segundos. Sin conexión, igual ves tus datos
+- Deshacer: Ctrl+Z deshace lo último (cambios, entregas y borrados de tareas, reuniones y registros). Al borrar o entregar sale el botón «Deshacer»
+- Telegram: resumen de tu día cada mañana a las 7:40 con sonido, botón «☀️ Mi día» en el bot y «Probar el sonido» en Tu perfil

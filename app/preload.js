@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld("lap", {
   setTheme: (mode) => ipcRenderer.send("set-theme", mode),
   sessionLoad: () => ipcRenderer.invoke("session-load"),
   sessionSave: (raw) => ipcRenderer.invoke("session-save", raw),
+  cacheLoad: () => ipcRenderer.invoke("cache-load"),
+  cacheSave: (raw) => ipcRenderer.invoke("cache-save", raw),
   getAutostart: () => ipcRenderer.invoke("autostart-get"),
   setAutostart: (on) => ipcRenderer.invoke("autostart-set", on),
   notify: (title, body, route, urgent) => ipcRenderer.send("notify", title, body, route, !!urgent),

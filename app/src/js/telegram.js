@@ -41,7 +41,10 @@
       mio = html`<p class="hint">Vinculado${st.username ? html` como <b>${st.username}</b>` : ""} con <b>@${st.botUser}</b>. Desde allí ves tus tareas, las entregas y cambias tu estado.</p>
         <${L.Seg} label="Avisos por Telegram" value=${st.avisos} onChange=${(v) => call(async () => { await L.act.telegram("/avisos", "POST", { avisos: v }); await load(); })}
           options=${[{ id: "fuera", label: "Cuando no estoy en el PC" }, { id: "siempre", label: "Siempre" }, { id: "nunca", label: "Nunca" }]} />
-        <div class="inline"><button type="button" class="btn sm ghost danger" disabled=${busy} onClick=${() => call(async () => { await L.act.telegram("/desvincular", "POST"); await load(); })}>Desvincular</button></div>`;
+        <label class="check"><input type="checkbox" checked=${st.resumen} onChange=${(e) => call(async () => { await L.act.telegram("/resumen", "POST", { resumen: e.target.checked }); await load(); })} /><span><b>Resumen de mi día cada mañana</b><small>7:40 a. m., con sonido: lo atrasado, lo que vence hoy y mañana y tus reuniones. También con «☀️ Mi día» en el bot.</small></span></label>
+        <div class="inline wrap"><button type="button" class="btn sm" disabled=${busy} onClick=${() => call(async () => { await L.act.telegram("/prueba", "POST"); L.toast("Mensaje de prueba enviado con sonido. Revisa tu celular."); })}>Probar el sonido</button>
+          <button type="button" class="btn sm ghost danger" disabled=${busy} onClick=${() => call(async () => { await L.act.telegram("/desvincular", "POST"); await load(); })}>Desvincular</button></div>
+        <span class="hint">¿Te llegan los mensajes pero el celular no suena? Telegram no hace sonar el celular mientras lo tienes abierto en el PC; revisa también que el chat del bot no esté silenciado.</span>`;
     } else if (cod) {
       mio = html`<p class="hint">Abre el bot y toca <b>Iniciar</b>. Si no se abre, búscalo en Telegram como <b>@${cod.botUser}</b> y envíale este código:</p>
         <div class="inline wrap"><a class="btn sm primary" href=${cod.link} target="_blank" rel="noopener">Abrir Telegram</a><span class="tg-code mono">${cod.codigo}</span></div>
