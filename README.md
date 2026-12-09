@@ -91,24 +91,15 @@ de contexto y la pega de vuelta. Una región cuesta lo mismo que una imagen comp
 
 ### Looks de referencia (scene)
 
-El menú de presets trae, además de tus presets, dos grupos de fábrica:
+El menú de presets trae, además de tus presets, dos grupos de fábrica basados en las skills de scene:
+**Looks exteriores** (Ext 01-12) y **Looks interiores** (Int 01-13).
 
-- **Looks exteriores · scene** (skill *arch-reference-looks*, 12): Acceso verde, Noche de lluvia,
-  Fachada frontal de día, Contrapicado, Silueta en la corona, Detalle dorado, Vista elevada al
-  atardecer, A lo largo de la fachada, Encuadrada entre edificios, Plaza con gente, Skyline en la
-  niebla, Contraluz al atardecer.
-- **Looks interiores · scene** (skill *interior-reference-looks*, 13): Contemplación, Fuga con
-  primer plano, Mañana dorada, Haz de luz, Gran sala frontal, Barrido intencional, A través del
-  vidrio, Marco oscuro, Sombras largas desde arriba, Sombra de follaje, Velo en movimiento,
-  Elevación serena, Reflejo al atardecer. Reglas propias: la luz entra solo por aberturas que
-  existen, solo se encienden luminarias que existen, cámara siempre posible, sin agregar ventanas
-  ni muebles; estilo editorial de The Local Project.
-
-Un look **mantiene la arquitectura pero cambia el punto de vista, la luz y el contexto** (Fujifilm
-X100VI, Classic Chrome). Con un look aparece **Formato** (16:9, 4:3, 3:4, 4:5, 9:16, 1:1 o igual a
-la imagen): sugiere 16:9 en exteriores y 4:5 en interiores, y recuerda tu última elección. Si
-agregas referencias, se usan solo para luz y ambiente. Los looks no se borran ni se sobrescriben:
-con **Nuevo** guardas tu propia versión (que sigue funcionando como look).
+En el plugin un look **no mueve nada**: la cámara, el encuadre y todo el contenido del render quedan
+iguales (nada se agrega, quita ni mueve). Solo cambian la luz, la hora, el clima, la atmósfera y el
+tratamiento fotográfico (Fujifilm X100VI, Classic Chrome). El sol entra solo por aberturas que ya
+existen; si no hay por dónde, se usa luz de día suave. La foto sale en la proporción del render.
+Están escritos para **Nano Banana Pro**; con otros modelos el panel avisa que la escena puede cambiar.
+Los looks no se borran ni se sobrescriben: con **Nuevo** guardas tu propia versión.
 
 ### Referencias
 

@@ -976,23 +976,12 @@ class ReaPanel(QtWidgets.QWidget):
         self.cmb_preset = self._sized(QtWidgets.QComboBox())
         preset_row.addWidget(self.cmb_preset, 1)
         self._field(g, "Preset", preset_row)
-        self.aspect_row = QtWidgets.QWidget()
-        ar = QtWidgets.QVBoxLayout(self.aspect_row)
-        ar.setContentsMargins(0, 0, 0, 0)
-        self.cmb_aspect = self._sized(QtWidgets.QComboBox())
-        self.cmb_aspect.addItem("Igual a la imagen", "")
-        for fmt in looks.FORMATS:
-            self.cmb_aspect.addItem(looks.FORMAT_WORDS[fmt], fmt)
-        self.cmb_aspect.setToolTip("Formato de la foto para los looks (16:9 sugerido en exteriores, 4:5 en interiores)")
-        self._field(ar, "Formato", self.cmb_aspect)
-        self.lbl_look_hint = QtWidgets.QLabel("Los looks están escritos para Nano Banana Pro: con otros modelos el espacio puede cambiar.")
+        self.lbl_look_hint = QtWidgets.QLabel("Los looks están escritos para Nano Banana Pro: con otros modelos la escena puede cambiar.")
         self.lbl_look_hint.setWordWrap(True)
         self.lbl_look_hint.setFont(brand.inter(8, QtGui.QFont.Light))
         self.lbl_look_hint.setStyleSheet(f"color: {brand.ORANGE};")
         self.lbl_look_hint.setVisible(False)
-        ar.addWidget(self.lbl_look_hint)
-        g.addWidget(self.aspect_row)
-        self.aspect_row.setVisible(False)
+        g.addWidget(self.lbl_look_hint)
         prow = QtWidgets.QHBoxLayout()
         prow.setSpacing(self.GAP)
         prow.addSpacing(self.LABEL_W)
@@ -1122,7 +1111,6 @@ class ReaPanel(QtWidgets.QWidget):
         self.btn_open_item.clicked.connect(self._history_open)
         self.btn_remove_item.clicked.connect(self._history_remove)
         self.btn_region.toggled.connect(self._toggle_region_tool)
-        self.cmb_aspect.currentIndexChanged.connect(lambda *_: self._remember_aspect())
         self.cmb_model.currentIndexChanged.connect(lambda *_: self._update_look_hint())
         self.btn_ref_add.clicked.connect(self._ref_pick_files)
         self.btn_ref_paste.clicked.connect(self._ref_paste)
@@ -1295,10 +1283,6 @@ class ReaPanel(QtWidgets.QWidget):
             preset = looks.canonical(preset)  # nombres antiguos 'Look NN' -> 'Ext NN'
         if preset in self.presets.names() or self.presets.is_look(preset):
             self.cmb_preset.setCurrentText(preset)
-        if entry.get("aspect"):
-            idx = self.cmb_aspect.findData(entry["aspect"])
-            if idx >= 0:
-                self.cmb_aspect.setCurrentIndex(idx)
         if entry.get("prompt") is not None:
             self.txt_prompt.setPlainText(entry["prompt"])
         for b in self.res_group.buttons():
@@ -1365,34 +1349,18 @@ class ReaPanel(QtWidgets.QWidget):
             look = self.presets.look_of(name)
             self._show_aspect_for(look)
             if look:
-                self._status("Look de referencia: el espacio se mantiene, pero cambian el punto de vista, la luz y el "
-                             "contexto. Tus referencias se usan solo para luz y ambiente.")
+                self._status("Look: la cámara, el encuadre y todo el contenido del render se mantienen; solo cambian "
+                             "la luz, la atmósfera y el tratamiento fotográfico.")
         else:
             self._show_aspect_for(None)
 
     def _show_aspect_for(self, look: str | None):
-        if not hasattr(self, "aspect_row"):
-            return
-        self.aspect_row.setVisible(bool(look))
         self._update_look_hint()
-        if look:
-            fam = looks.family_key(look)
-            fmt = self.cfg.get(f"look_format_{fam}", looks.default_format(look))
-            idx = self.cmb_aspect.findData(fmt)
-            self.cmb_aspect.blockSignals(True)
-            self.cmb_aspect.setCurrentIndex(idx if idx >= 0 else 0)
-            self.cmb_aspect.blockSignals(False)
 
     def _update_look_hint(self):
         if hasattr(self, "lbl_look_hint"):
             model = self._model_id() or ""
             self.lbl_look_hint.setVisible(bool(self._current_look()) and not model.startswith("nano_banana"))
-
-    def _remember_aspect(self):
-        look = self._current_look()
-        if look:
-            self.cfg[f"look_format_{looks.family_key(look)}"] = self.cmb_aspect.currentData() or ""
-            save_settings(self.cfg)
 
     def _current_look(self) -> str | None:
         return self.presets.look_of(self.cmb_preset.currentText())
@@ -1478,7 +1446,6 @@ class ReaPanel(QtWidgets.QWidget):
             "source": str(self.source_path), "model": model_id, "resolution": res,
             "preset": self.cmb_preset.currentText(), "prompt": self.txt_prompt.toPlainText(),
             "refs": list(self._refs),
-            "aspect": (self.cmb_aspect.currentData() or None) if self._current_look() else None,
         }
         self._run_worker([
             "generate", "--image", str(self.source_path),
@@ -1487,7 +1454,6 @@ class ReaPanel(QtWidgets.QWidget):
             "--out", self.cfg["output_dir"], "--name", self.cfg["base_name"],
             *self._ref_args(),
             *(["--look", self._current_look()] if self._current_look() else []),
-            *(["--aspect", self.cmb_aspect.currentData()] if self._current_look() and self.cmb_aspect.currentData() else []),
         ])
 
     # -- proceso worker
