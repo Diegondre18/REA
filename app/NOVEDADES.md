@@ -1,3 +1,3 @@
-- Gestión → Rentabilidad en vivo: horas gastadas contra presupuestadas, avance y el margen al que va a cerrar cada proyecto si sigue al ritmo de hoy
-- Aviso cuando un proyecto pasa el 80 % de sus horas con menos avance
-- Gestión → Carga del equipo: tareas y días disponibles de cada persona en las próximas 4 semanas, quién tiene espacio y quién está sobrecargado
+- Plantillas de proyecto: Gestión las arma en Gestión → Plantillas (fases, entregables, área y días); al crear un proyecto se elige una y el plan queda listo en borrador
+- Bitácora de decisiones: pestaña «Decisiones» en cada proyecto para registrar lo que el cliente aprobó, cuándo, quién y dónde quedó
+- Planos → «Quién tiene qué»: muestra a quién se le envió una revisión vieja y lo reenvías con un clic; avisa si vas a enviar un plano sin aprobar

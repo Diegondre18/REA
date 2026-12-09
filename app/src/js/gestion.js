@@ -371,6 +371,7 @@
     const meses = flujoMeses(0, 3);
     const rojo = meses.find((m) => m.saldo < 0);
     if (rojo && (cfg().saldoInicial || st().flujo.length)) add("alta", "caja" + rojo.key, `La caja queda en rojo en ${rojo.label}`, `Saldo proyectado ${L.money(rojo.saldo)}. Revisa cobros pendientes y pagos programados.`, "", "#gestion/flujo");
+    if (!(st().plantillas || []).length) add("info", "plantillas", "Faltan las plantillas de proyecto de LAP", "Arma una por cada tipo de proyecto (vivienda, interiorismo, obra…) con sus entregables: al crear un proyecto el plan queda listo.", "", "#gestion/plantillas");
     if (!st().gastosFijos.length) add("info", "fijos", "Faltan los gastos fijos de la oficina", "Sin ellos la rentabilidad no incluye arriendo, nómina ni servicios.", "", "#gestion/gastos");
     if (cfg().recargoExtra === null || cfg().recargoExtra === undefined || cfg().recargoExtra === "") add("info", "recargo", "Falta el recargo de las horas extra", "Ponlo en Gestión → Ajustes para que las horas fuera del horario cuesten lo que realmente cuestan.", "", "#gestion/ajustes");
     const sinTarifa = q().staff().filter((u) => u.role !== "pantalla" && u.role !== "maestro" && !tarifa(u.id) && st().tiempos.some((x) => x.user === u.id));

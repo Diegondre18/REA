@@ -338,6 +338,8 @@
     const p = id ? q.project(id) : null;
     const [f, setF, set] = useForm(() => p ? { apoyo: "", ...p, apoyos: [...(p.apoyos || [])] } : { name: "", code: "", client: "", phase: "anteproyecto", status: "activo", leader: s.me.role === "director" ? "" : s.me.id, apoyo: "", apoyos: [], members: s.me.role === "director" ? [] : [s.me.id], areas: [], start: L.todayIso(), end: "", folder: "", notes: "" });
     const [err, setErr] = useState("");
+    const propias = !id && L.plantillasActivas ? L.plantillasActivas() : [];
+    const [tplId, setTplId] = useState("");
     const can = !id || q.canLead(p);
     const save = async () => {
       if (!f.name.trim()) { setErr("Escribe el nombre del proyecto."); return; }
@@ -355,7 +357,13 @@
         const antes = p && p.cliente && p.cliente !== cli.id ? s.contactos.find((c) => c.id === p.cliente) : null;
         if (antes && (antes.proyectos || []).includes(rec.id)) await act.silencioso("contactos", antes.id, { proyectos: antes.proyectos.filter((x) => x !== rec.id) });
         if (!(cli.proyectos || []).includes(rec.id)) await act.silencioso("contactos", cli.id, { proyectos: [...(cli.proyectos || []), rec.id] });
-        L.toast(id ? "Cambios guardados" : "Proyecto creado"); L.closeSheet(); if (!id) L.go("#proyecto/" + rec.id);
+        let msg = id ? "Cambios guardados" : "Proyecto creado";
+        if (!id && tplId) {
+          const puede = q.isDirector() || f.leader === s.me.id || todos.includes(s.me.id);
+          const n = puede ? await L.planDesdePlantilla(rec.id, tplId, f.start) : 0;
+          msg = n ? `Proyecto creado con ${n} entregables en el plan (borrador): ajusta fechas y asigna personas` : "Proyecto creado. Quien lo dirige carga la plantilla desde la pestaña Plan.";
+        }
+        L.toast(msg); L.closeSheet(); if (!id) L.go("#proyecto/" + rec.id + (tplId ? "/plan" : ""));
       }
     };
     const remove = async () => { if (await act.deleteProject(id)) { L.toast("Proyecto eliminado"); L.closeSheet(); L.go("#proyectos"); } };
@@ -398,6 +406,7 @@
           <${Field} label="Fase" id="p-phase"><select id="p-phase" value=${f.phase} onChange=${set("phase")} disabled=${ro}>${L.PHASES.map((x) => html`<option key=${x.id} value=${x.id}>${x.label}</option>`)}</select><//>
           <${Field} label="Estado" id="p-status"><select id="p-status" value=${f.status} onChange=${set("status")} disabled=${ro}><option value="activo">Activo</option><option value="pausado">En pausa</option><option value="cerrado">Cerrado</option></select><//>
         </div>
+        ${propias.length > 0 && html`<${Field} label="Plantilla" id="p-tpl" hint="Arma el plan de entregables en borrador con lo típico de este tipo de proyecto, contando desde la fecha de inicio."><select id="p-tpl" value=${tplId} onChange=${(e) => setTplId(e.target.value)}><option value="">Sin plantilla</option>${propias.map((t) => html`<option key=${t.id} value=${t.id}>${t.nombre}${t.descripcion ? " · " + t.descripcion : ""}</option>`)}</select><//>`}
         <div class="fld"><span class="lbl">Áreas que participan</span><${Pills} options=${L.AREAS} value=${f.areas || []} attr="data-a" disabled=${ro} onChange=${(a) => setF((x) => ({ ...x, areas: toggleIn(x.areas || [], a) }))} /></div>
         <div class="fld a-cargo"><span class="lbl">A cargo del proyecto</span>
           <div class="cargo-row"><span class="cargo-rol">Director creativo</span>${q.creativeDirector() ? html`<span class="inline"><${Avatar} id=${q.creativeDirector().id} /> ${q.creativeDirector().name}</span>` : html`<span class="muted">Aún no hay Director creativo</span>`}<span class="hint">Siempre, en todos los proyectos</span></div>

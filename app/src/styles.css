@@ -1635,3 +1635,30 @@ a.vivo-row:hover { background: var(--hover, rgba(127,127,127,.08)); }
 .carga-cell.high { background: color-mix(in srgb, #e5484d 24%, transparent); }
 .carga-cell.aus { background: repeating-linear-gradient(135deg, rgba(127,127,127,.08) 0 6px, transparent 6px 12px); }
 .carga-cell.aus b { font-size: 13px; color: var(--muted); }
+
+/* 2.49 Plantillas, decisiones, quién tiene qué */
+.tpl-editor { padding: 18px 20px; display: grid; gap: 12px; }
+.tpl-rows { display: grid; gap: 6px; overflow-x: auto; }
+.tpl-row { display: grid; grid-template-columns: 150px minmax(220px, 1fr) 160px 130px 70px 70px 34px; gap: 6px; align-items: center; min-width: 860px; }
+.tpl-row input, .tpl-row select { width: 100%; min-width: 0; }
+.tpl-head { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.tpl-card { padding: 16px 18px; display: grid; gap: 8px; }
+.tpl-card-head { display: flex; align-items: center; gap: 8px; } .tpl-card-head b { font-size: 16px; font-weight: 500; }
+.dec-form { display: grid; gap: 10px; margin-bottom: 14px; padding: 16px 18px; }
+.dec-form textarea { min-height: 80px; }
+.dec-search { max-width: 220px; }
+.dec-list { padding: 6px 16px; }
+.dec-item { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; padding: 12px 0; border-top: 1px dashed var(--line); }
+.dec-item:first-child { border-top: 0; }
+.dec-date { display: grid; } .dec-date b { font-weight: 500; } .dec-date small { color: var(--muted); font-size: 12px; }
+.dec-body p { margin: 2px 0 4px; white-space: pre-wrap; } .dec-tema { font-weight: 500; }
+.dec-acts { display: flex; gap: 4px; align-items: flex-start; }
+.quien-list { padding: 6px 16px; }
+.quien-row { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 2fr) auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px dashed var(--line); }
+.quien-row:first-child { border-top: 0; }
+.quien-row .chip { margin: 2px 4px 2px 0; }
+.warn-txt { color: var(--red); font-size: 12px; }
+.fld .check-list .check { display: flex; justify-content: flex-start; text-transform: none; letter-spacing: normal; font-size: 14px; font-weight: 400; color: var(--fg); }
+.fld .check-list .check > span { display: block; text-align: left; }
+.fld .check-list .check input { flex: none; width: auto; }
+.fld .check-list .check span span { display: inline; }

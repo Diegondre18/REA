@@ -201,7 +201,7 @@
           const items = v || [];
           const has = (pid) => items.some((it) => it.plano === pid);
           const toggle = (p) => set(x.k, has(p.id) ? items.filter((it) => it.plano !== p.id) : [...items, { plano: p.id, codigo: p.codigo, nombre: p.nombre, rev: p.revision }]);
-          return planos.length ? html`<div class="check-list">${planos.map((p) => html`<label key=${p.id} class="check"><input type="checkbox" checked=${has(p.id)} onChange=${() => toggle(p)} /><span><b class="mono">${p.codigo}</b> ${p.nombre} <span class="muted">· Rev. ${p.revision || "—"}</span></span></label>`)}</div>`
+          return planos.length ? html`<div class="check-list">${planos.map((p) => html`<label key=${p.id} class="check"><input type="checkbox" checked=${has(p.id)} onChange=${() => toggle(p)} /><span><b class="mono">${p.codigo}</b> ${p.nombre} <span class="muted">· Rev. ${p.revision || "—"}</span>${has(p.id) && (p.estado === "en_proceso" || p.estado === "para_revision") ? html` <span class="warn-txt">· ${p.estado === "en_proceso" ? "en proceso" : "sin aprobar"}: revisa antes de enviar</span>` : ""}</span></label>`)}</div>`
             : html`<span class="muted">Este proyecto aún no tiene planos registrados.</span>`;
         }
         case "habiles": {
@@ -241,12 +241,18 @@
 
   /* ---------- plantillas del plan de entregables ---------- */
   function PlanTemplate({ plan, project }) {
-    const [tpl, setTpl] = useState(project.phase && L.PLAN_TEMPLATES.some((t) => t.id === project.phase) ? project.phase : "anteproyecto");
+    const propias = L.plantillasActivas ? L.plantillasActivas() : [];
+    const [tpl, setTpl] = useState(propias.length ? "p:" + propias[0].id : project.phase && L.PLAN_TEMPLATES.some((t) => t.id === project.phase) ? project.phase : "anteproyecto");
+    const [fase, setFase] = useState("");
     const [start, setStart] = useState(today());
     const [busy, setBusy] = useState(false);
+    const propia = tpl.startsWith("p:") ? propias.find((x) => "p:" + x.id === tpl) : null;
     const t = L.PLAN_TEMPLATES.find((x) => x.id === tpl);
+    const fasesPropia = propia ? [...new Set((propia.items || []).map((x) => x.fase))] : [];
     const apply = async () => {
       setBusy(true);
+      if (propia) { const n = await L.aplicarPlantilla(plan.id, propia, start, fase); setBusy(false); L.toast(n ? `Se cargaron ${n} entregables de «${propia.nombre}». Ajusta fechas y asigna quién está al mando de cada uno.` : "No se cargó nada"); return; }
+      if (!t) { setBusy(false); return; }
       const base = L.parse(start);
       for (let i = 0; i < t.items.length; i++) {
         const [a, b, content, area, kind] = t.items[i];
@@ -258,7 +264,10 @@
     return html`<div class="template-box">
       <p><b>¿Empezar desde una plantilla?</b> Carga los entregables típicos de la fase; después los ajustas.</p>
       <div class="inline wrap">
-        <select class="select" value=${tpl} onChange=${(e) => setTpl(e.target.value)} aria-label="Plantilla">${L.PLAN_TEMPLATES.map((x) => html`<option key=${x.id} value=${x.id}>${x.label} · ${x.items.length} entregables</option>`)}</select>
+        <select class="select" value=${tpl} onChange=${(e) => { setTpl(e.target.value); setFase(""); }} aria-label="Plantilla">
+          ${propias.length > 0 && html`<optgroup label="Plantillas de LAP">${propias.map((x) => html`<option key=${x.id} value=${"p:" + x.id}>${x.nombre} · ${(x.items || []).length} entregables</option>`)}</optgroup>`}
+          <optgroup label="Básicas por fase">${L.PLAN_TEMPLATES.map((x) => html`<option key=${x.id} value=${x.id}>${x.label} · ${x.items.length} entregables</option>`)}</optgroup></select>
+        ${propia && fasesPropia.length > 1 && html`<select class="select" value=${fase} onChange=${(e) => setFase(e.target.value)} aria-label="Fase"><option value="">Todas las fases</option>${fasesPropia.map((f) => html`<option key=${f} value=${f}>Solo ${(L.PHASE[f] || { label: f }).label}</option>`)}</select>`}
         <label class="inline muted">desde <input class="select" type="date" value=${start} onInput=${(e) => setStart(e.target.value)} /></label>
         <button type="button" class="btn" disabled=${busy} onClick=${apply}>Cargar plantilla</button>
       </div>
@@ -324,14 +333,17 @@
     const [motivo, setMotivo] = useState("");
     const planos = s.planos.filter((p) => p.project === project.id).sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
     const envios = s.envios.filter((e) => e.project === project.id).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    // Destinatarios con alguna revisión vieja (la última que recibieron de un plano no es la vigente).
+    const desact = (() => { const m = new Map(); for (const e of [...envios].reverse()) { const k = (e.destinatario + "|" + (e.empresa || "")).toLowerCase(); const d = m.get(k) || {}; for (const it of e.items || []) d[it.plano] = it.rev || ""; m.set(k, d); }
+      return [...m.values()].filter((d) => Object.entries(d).some(([pid, rev]) => { const pl = planos.find((x) => x.id === pid); return pl && String(pl.revision || "") !== String(rev); })).length; })();
     const addRev = async (p) => {
       const rev = nextRev(p.revision);
       const r = await act.save("planos", p.id, { revision: rev, estado: "en_proceso", updatedBy: L.state.me.id, revisiones: [...(p.revisiones || []), { rev, fecha: today(), motivo: motivo.trim(), by: L.state.me.id }] });
       if (r) { L.toast(`${p.codigo} pasa a revisión ${rev}`); setRevOf(null); setMotivo(""); }
     };
     return html`
-      <div class="toolbar"><${Seg} label="Vista" value=${view} onChange=${setView} options=${[{ id: "planos", label: "Planos", count: planos.length || null }, { id: "envios", label: "Envíos", count: envios.length || null }]} /><span class="spacer"></span>
-        ${view === "planos" ? html`<button type="button" class="btn primary" onClick=${() => openTool("planos", null, { project: project.id })}><${Icon} name="plus" size=${12} /> Nuevo plano</button>`
+      <div class="toolbar"><${Seg} label="Vista" value=${view} onChange=${setView} options=${[{ id: "planos", label: "Planos", count: planos.length || null }, { id: "envios", label: "Envíos", count: envios.length || null }, { id: "quien", label: "Quién tiene qué", count: desact || null }]} /><span class="spacer"></span>
+        ${view === "quien" ? null : view === "planos" ? html`<button type="button" class="btn primary" onClick=${() => openTool("planos", null, { project: project.id })}><${Icon} name="plus" size=${12} /> Nuevo plano</button>`
           : html`<button type="button" class="btn primary" onClick=${() => openTool("envios", null, { project: project.id })}><${Icon} name="plus" size=${12} /> Registrar envío</button>`}</div>
       ${view === "planos" && (planos.length ? html`<div class="glass arch">
         <div class="arch-row head planos"><div>Plano</div><div>Disciplina</div><div>Rev.</div><div>Estado</div><div>Archivo</div></div>
@@ -346,6 +358,7 @@
           ${revOf === p.id && html`<div class="rev-form"><span>Pasa de <b class="mono">${p.revision || "—"}</b> a <b class="mono">${nextRev(p.revision)}</b></span><input value=${motivo} onInput=${(e) => setMotivo(e.target.value)} placeholder="Motivo: observaciones del cliente, curaduría…" /><button type="button" class="btn sm primary" onClick=${() => addRev(p)}>Registrar</button></div>`}
         <//>`)}
       </div>` : html`<div class="glass"><${Empty} small title="Sin planos registrados" text="Lleva el listado de planos con su revisión vigente (A, B, C…) y su archivo, para saber siempre cuál es la última versión." /></div>`)}
+      ${view === "quien" && L.QuienTiene && html`<${L.QuienTiene} project=${project} />`}
       ${view === "envios" && (envios.length ? html`<div class="rows glass panel">${envios.map((e) => html`
         <div class="row" key=${e.id} onClick=${() => openTool("envios", e.id)}><${Icon} name="out" />
           <div class="row-main"><div class="row-title">${e.destinatario}${e.empresa ? " · " + e.empresa : ""}</div>

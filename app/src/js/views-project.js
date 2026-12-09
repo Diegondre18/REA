@@ -248,6 +248,7 @@
       { id: "licencias", label: "Licencias", count: s.tramites.filter((x) => x.project === id && x.estado === "observaciones").length || null },
       { id: "planos", label: "Planos", count: s.planos.filter((x) => x.project === id).length || null },
       { id: "obra", label: "Obra", count: s.visitas.filter((x) => x.project === id).length || null },
+      { id: "decisiones", label: "Decisiones", count: (s.decisiones || []).filter((x) => x.project === id).length || null },
       ...(q.canSeeMoney(p) ? [{ id: "finanzas", label: "Finanzas" }] : []),
     ];
     const groups = () => {
@@ -283,6 +284,7 @@
       ${cur === "licencias" && html`<${L.LicenciasTab} project=${p} />`}
       ${cur === "planos" && html`<${L.PlanosTab} project=${p} />`}
       ${cur === "obra" && html`<${L.ObraTab} project=${p} />`}
+      ${cur === "decisiones" && L.DecisionesTab && html`<${L.DecisionesTab} project=${p} />`}
       ${cur === "finanzas" && (q.canSeeMoney(p) ? (L.FinanzasProyecto ? html`<${L.FinanzasProyecto} project=${p} />` : html`<${L.FinanzasTab} project=${p} />`) : html`<div class="glass"><${Empty} small title="Solo para quien lidera, Dirección y Administración" /></div>`)}`;
   }
 
