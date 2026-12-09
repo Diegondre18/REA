@@ -33,6 +33,99 @@
     return html`<div class="note ajuste-conf"><p><b>${quien} te lo asignó como ajuste rápido${task.due === L.todayIso() ? " para hoy" : ""}.</b> ${task.urgencia ? "Motivo: «" + task.urgencia + "». " : ""}¿De verdad es un ajuste?</p>
       <div class="inline"><button type="button" class="btn sm primary" onClick=${() => responder(true)}>Sí, es un ajuste</button><button type="button" class="btn sm" onClick=${() => responder(false)}>No, es más grande</button></div></div>`;
   }
+  /* ---------- pasos dentro de la tarea ---------- */
+  const clPct = (list) => Math.round((list.filter((x) => x.ok).length / list.length) * 100);
+  function Checklist({ items, onChange }) {
+    const [txt, setTxt] = useState("");
+    const add = () => { const t = txt.trim(); if (!t) return; onChange([...items, { t: t.slice(0, 200), ok: false }]); setTxt(""); };
+    const done = items.filter((x) => x.ok).length;
+    return html`<div class="fld"><span class="lbl">Pasos${items.length ? html` <span class="muted">· ${done} de ${items.length}</span>` : ""}</span>
+      ${items.length > 0 && html`<div class="cl-bar" aria-hidden="true"><i style=${{ width: clPct(items) + "%" }}></i></div>`}
+      <div class="checklist">${items.map((x, i) => html`<label key=${i} class=${L.cx("cl-item", x.ok && "ok")}>
+        <input type="checkbox" checked=${!!x.ok} onChange=${(e) => onChange(items.map((y, j) => (j === i ? { ...y, ok: e.target.checked } : y)))} />
+        <span>${x.t}</span>
+        <button type="button" class="x" aria-label=${"Quitar " + x.t} onClick=${(e) => { e.preventDefault(); onChange(items.filter((_, j) => j !== i)); }}>✕</button></label>`)}</div>
+      <div class="cl-add"><input value=${txt} onInput=${(e) => setTxt(e.target.value)} onKeyDown=${(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} placeholder=${items.length ? "Otro paso…" : "Divide la tarea en pasos: planta, cortes, fachadas…"} aria-label="Nuevo paso" />
+        <button type="button" class="btn sm" disabled=${!txt.trim()} onClick=${add}>Agregar</button></div>
+      ${items.length > 0 && html`<span class="hint">El avance de la tarea se calcula con los pasos hechos.</span>`}
+    </div>`;
+  }
+
+  /* ---------- comentarios con @menciones ---------- */
+  function Comentarios({ task }) {
+    const s = L.useStore();
+    const [list, setList] = useState(null);
+    const [txt, setTxt] = useState("");
+    const [ment, setMent] = useState([]); // ids mencionados
+    const [pick, setPick] = useState(null); // { q, at, i }
+    const [busy, setBusy] = useState(false);
+    const ta = L.hooks.useRef(null);
+    useEffect(() => {
+      let alive = true;
+      act.comentarios(task.id).then((l) => { if (alive) setList(l); });
+      const off = act.suscribirComentarios(task.id, (ev) => setList((cur) => {
+        const c = cur || [];
+        if (ev.action === "delete") return c.filter((x) => x.id !== ev.record.id);
+        return c.some((x) => x.id === ev.record.id) ? c.map((x) => (x.id === ev.record.id ? ev.record : x)) : [...c, ev.record];
+      }));
+      return () => { alive = false; off(); };
+    }, [task.id]);
+    const people = q.staff();
+    const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const matches = pick ? people.filter((u) => norm(u.name).includes(norm(pick.q))).slice(0, 6) : [];
+    const onInput = (e) => {
+      const v = e.target.value, pos = e.target.selectionStart;
+      setTxt(v);
+      const m = /(^|\s)@([\wÁÉÍÓÚÑáéíóúñ]*)$/.exec(v.slice(0, pos));
+      setPick(m ? { q: m[2], at: pos - m[2].length - 1, i: 0 } : null);
+    };
+    const choose = (u) => {
+      const name = L.first(u.name);
+      const before = txt.slice(0, pick.at), after = txt.slice(pick.at + 1 + pick.q.length);
+      const nv = before + "@" + name + " " + after;
+      setTxt(nv); setPick(null);
+      if (!ment.includes(u.id)) setMent([...ment, u.id]);
+      setTimeout(() => { if (ta.current) { ta.current.focus(); const p = (before + "@" + name + " ").length; ta.current.setSelectionRange(p, p); } }, 0);
+    };
+    const send = async () => {
+      const t = txt.trim(); if (!t || busy) return;
+      // Solo cuenta la mención si el nombre sigue escrito en el texto.
+      const ids = ment.filter((id) => t.includes("@" + L.first(q.name(id))));
+      setBusy(true);
+      const rec = await act.comentar(task.id, t, ids);
+      setBusy(false);
+      if (rec) { setTxt(""); setMent([]); setList((c) => (c || []).some((x) => x.id === rec.id) ? c : [...(c || []), rec]); }
+    };
+    const onKey = (e) => {
+      if (pick && matches.length) {
+        if (e.key === "ArrowDown") { e.preventDefault(); setPick({ ...pick, i: (pick.i + 1) % matches.length }); return; }
+        if (e.key === "ArrowUp") { e.preventDefault(); setPick({ ...pick, i: (pick.i - 1 + matches.length) % matches.length }); return; }
+        if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); choose(matches[pick.i]); return; }
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setPick(null); return; }
+      }
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
+    };
+    // Resalta las @menciones al mostrar el comentario.
+    const body = (c) => {
+      const names = (c.menciones || []).map((id) => "@" + L.first(q.name(id))).filter((n) => n.length > 1);
+      if (!names.length) return c.texto;
+      const re = new RegExp("(" + names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "g");
+      return c.texto.split(re).map((part, i) => (names.includes(part) ? html`<span key=${i} class="mention">${part}</span>` : part));
+    };
+    return html`<div class="fld"><span class="lbl">Comentarios${list && list.length ? html` <span class="muted">· ${list.length}</span>` : ""}</span>
+      <div class="comments">
+        ${list === null ? html`<p class="muted">Cargando…</p>` : list.map((c) => html`<div class="cmt" key=${c.id}><${L.Avatar} id=${c.user} />
+          <div><div class="cmt-head"><b>${q.name(c.user)}</b><span>${L.relTime(c.created)}</span>${c.user === s.me.id && html`<button type="button" class="cmt-del" onClick=${() => act.borrarComentario(c.id).then((ok) => ok && setList((l) => l.filter((x) => x.id !== c.id)))}>Borrar</button>`}</div>
+          <div class="cmt-body">${body(c)}</div></div></div>`)}
+        <div class="cmt-new">
+          ${pick && matches.length > 0 && html`<div class="mention-pop glass" role="listbox">${matches.map((u, i) => html`<button type="button" key=${u.id} class=${i === pick.i ? "on" : ""} onMouseDown=${(e) => { e.preventDefault(); choose(u); }}><${L.Avatar} id=${u.id} /> ${u.name}</button>`)}</div>`}
+          <textarea ref=${ta} value=${txt} onInput=${onInput} onKeyDown=${onKey} placeholder="Escribe un comentario. Usa @ para avisarle a alguien." aria-label="Nuevo comentario"></textarea>
+          <div class="inline"><button type="button" class="btn sm primary" disabled=${busy || !txt.trim()} onClick=${send}>Comentar</button><span class="hint">Ctrl+Enter para enviar. Les llega aviso a quienes menciones y a los responsables.</span></div>
+        </div>
+      </div>
+    </div>`;
+  }
+
   function TaskSheet({ id, defaults }) {
     const s = L.useStore();
     const task = id ? q.task(id) : null;
@@ -86,7 +179,10 @@
         path: (f.path || "").trim(), version: (f.version || "").trim(), engine: (f.engine || "").trim(), resolution: (f.resolution || "").trim(), notes: f.notes || "",
         dependsOn: (f.dependsOn || []).filter((d) => d !== id), parent: f.parent || "",
         tamano: f.tamano || "normal", urgencia: (f.urgencia || "").trim().slice(0, 300),
+        checklist: f.checklist || [],
       };
+      // Con pasos, el avance sale solo de los pasos hechos.
+      if (body.checklist.length && body.status !== "terminado") body.progress = clPct(body.checklist);
       if (!id && f.origen) body.origen = f.origen;
       const rec = await act.saveTask(id, body);
       setSaving(false);
@@ -152,7 +248,12 @@
           ${viz && html`<${Field} label="Resolución" id="t-res"><input id="t-res" class="mono" list="dl-res" value=${f.resolution} onInput=${set("resolution")} placeholder="3840×2160" /><//>`}
         </div>
         ${f.project && html`<${L.DependsField} id=${id} project=${f.project} value=${f.dependsOn || []} onChange=${(v) => setF((p) => ({ ...p, dependsOn: v }))} />`}
+        <${Checklist} items=${f.checklist || []} disabled=${false} onChange=${(list) => {
+          setF((p) => ({ ...p, checklist: list, progress: list.length && p.status !== "terminado" ? clPct(list) : p.progress }));
+          if (id) act.saveTask(id, { checklist: list, ...(list.length && task.status !== "terminado" ? { progress: clPct(list) } : {}) });
+        }} />
         <${Field} label="Notas" id="t-notes"><textarea id="t-notes" value=${f.notes} onInput=${set("notes")} placeholder="Comentarios del cliente, referencias, pendientes"></textarea><//>
+        ${task && html`<${Comentarios} task=${task} />`}
         ${task && html`<${L.TaskExtras} task=${task} />`}
         ${task && task.parent && q.task(task.parent) && html`<p class="meta-line">Subtarea de <a href="#" onClick=${(e) => { e.preventDefault(); L.openTask(task.parent); }}>${q.task(task.parent).title}</a></p>`}
         ${task && task.origen && html`<p class="meta-line">${L.originLabel(task.origen)}</p>`}

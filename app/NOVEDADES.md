@@ -1,3 +1,4 @@
-- La app abre al instante: muestra lo último guardado en este PC y se pone al día en segundos. Sin conexión, igual ves tus datos
-- Deshacer: Ctrl+Z deshace lo último (cambios, entregas y borrados de tareas, reuniones y registros). Al borrar o entregar sale el botón «Deshacer»
-- Telegram: resumen de tu día cada mañana a las 7:40 con sonido, botón «☀️ Mi día» en el bot y «Probar el sonido» en Tu perfil
+- Varias tareas a la vez: Ctrl+clic (o la casilla) para seleccionar y abajo sale la barra para mover fechas, reasignar, cambiar estado, entregar o borrar todas juntas
+- Arrastra tareas a otro día en Mi semana, y en el cronograma arrastra las barras para moverlas (el borde derecho cambia solo la entrega)
+- Pasos dentro de cada tarea: el avance se calcula solo con los pasos hechos
+- Comentarios en las tareas con @menciones: a quien mencionas le llega aviso

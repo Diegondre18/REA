@@ -314,6 +314,7 @@
         <${L.SheetHost} />` : s.mode === "gate" ? null : html`<div class="boot"><${Sym} /><p>Conectando con el estudio…</p></div>`}
       ${s.mode === "gate" && html`<${Gate} key=${s.gate.mode} />`}
       ${live && L.BigAlert && html`<${L.BigAlert} />`}
+      ${live && L.BulkBar && html`<${L.BulkBar} />`}
       ${live && s.update && html`<${Actualizar} v=${s.update} notas=${s.updateNotas || []} />`}
       ${s.toast && html`<div class="toast" role="status">${s.toast}${s.toastAction && html` <button type="button" class="toast-btn" onClick=${() => s.toastAction.run()}>${s.toastAction.label}</button>`}</div>`}`;
   }

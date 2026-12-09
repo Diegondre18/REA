@@ -29,6 +29,9 @@
     const aus = s.ausencias.filter((x) => x.desde <= b && x.hasta >= a && q.user(x.user)).sort((x, y) => x.desde.localeCompare(y.desde));
     const byDay = {};
     for (const x of vencen) (byDay[x.due] = byDay[x.due] || []).push(x);
+    const [over, setOver] = useState("");
+    // Todos los días hábiles de la semana (y los del fin de semana que tengan algo), desde hoy si es esta semana.
+    const days = Array.from({ length: 7 }, (_, i) => L.iso(L.addDays(mon, i))).filter((d) => (offset || d >= t) && (byDay[d] || new Date(d + "T12:00").getDay() % 6 !== 0));
     const director = q.isDirector();
     const tipo = (id) => (L.AUSENCIA_TIPOS.find((x) => x.id === id) || { label: "Ausente" }).label;
     return html`
@@ -46,7 +49,8 @@
         <${Panel} title="Vence en la semana" cls="span-7" action=${html`<a class="link" href="#agenda">Mi cronograma</a>`}>
           <div class="rows">
             ${late.length > 0 && html`<div class="group-label late">Atrasadas<span class="mono">${late.length}</span></div>${late.map((x) => html`<${TaskRow} key=${x.id} task=${x} />`)}`}
-            ${Object.keys(byDay).sort().map((d) => html`<${L.Fragment} key=${d}><div class=${L.cx("group-label", d === t && "today")}>${L.cap(L.fmtLong(d))}<span class="mono">${byDay[d].length}</span></div>${byDay[d].map((x) => html`<${TaskRow} key=${x.id} task=${x} />`)}<//>`)}
+            ${days.map((d) => html`<div key=${d} class=${L.cx("day-drop", over === d && "over", !byDay[d] && "no-items")} ...${L.dropDay(d, setOver)}><div class=${L.cx("group-label", d === t && "today")}>${L.cap(L.fmtLong(d))}<span class="mono">${(byDay[d] || []).length}</span></div>${(byDay[d] || []).map((x) => html`<${TaskRow} key=${x.id} task=${x} />`)}</div>`)}
+            <p class="hint drag-hint">Arrastra una tarea a otro día para mover su entrega (conserva su duración). Ctrl+clic selecciona varias.</p>
             ${!vencen.length && !late.length && html`<p class="note">Nada vence ${offset ? "la próxima semana" : "esta semana"}. Las tareas que te asignen aparecen aquí.</p>`}
           </div>
         <//>

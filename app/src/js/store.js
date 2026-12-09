@@ -750,7 +750,47 @@
         return true;
       });
     },
-    // "Estoy trabajando en esto": lo ve todo el equipo. Una tarea por hacer pasa a En curso.
+    // Mover fechas: corre inicio y entrega N días (mode "move") o solo la entrega (mode "end").
+    async shiftTask(id, days, mode) {
+      const t = q.task(id);
+      if (!t || !days) return null;
+      const sh = (d) => (d ? L.iso(L.addDays(L.parse(d), days)) : d);
+      const data = mode === "end" ? { due: sh(t.due || t.start) } : { start: sh(t.start), due: sh(t.due) };
+      if (mode === "end" && t.start && data.due < t.start) data.due = t.start;
+      return act.saveTask(id, data);
+    },
+    // Poner la entrega en una fecha, corriendo el inicio para que la tarea dure lo mismo.
+    async moveTaskTo(id, due) {
+      const t = q.task(id);
+      if (!t || !due || t.due === due) return null;
+      if (!t.due) return act.saveTask(id, { due, start: t.start && t.start <= due ? t.start : due });
+      return act.shiftTask(id, L.diff(L.parse(t.due), L.parse(due)), "move");
+    },
+    // En lote: aplica fn a cada tarea; todo queda como un solo «deshacer».
+    async bulk(ids, label, fn) {
+      let ok = 0;
+      await undoGroup(label, async () => { for (const id of ids) { if (await fn(id)) ok++; } });
+      emit();
+      const skip = ids.length - ok;
+      toast(L.plural(ok, "tarea", "tareas") + " · " + label + (skip ? ` (${skip} no se pudo: revisa permisos, ausencias o plazos)` : ""), ok ? { label: "Deshacer", run: undoLast } : null);
+      return ok;
+    },
+    // ---- comentarios de una tarea (se cargan al abrirla) ----
+    async comentarios(taskId) {
+      if (!pb) return [];
+      try { return await pb.collection("comentarios").getFullList({ filter: pb.filter("task = {:t}", { t: taskId }), sort: "created" }); } catch (e) { return []; }
+    },
+    async comentar(taskId, texto, menciones) {
+      return run(async () => pb.collection("comentarios").create({ task: taskId, user: state.me.id, texto: texto.slice(0, 4000), menciones }));
+    },
+    async borrarComentario(id) { return run(async () => { await pb.collection("comentarios").delete(id); return true; }); },
+    suscribirComentarios(taskId, cb) {
+      if (!pb) return () => {};
+      let off = null, alive = true;
+      pb.collection("comentarios").subscribe("*", (ev) => { if (ev.record.task === taskId) cb(ev); }).then((u) => { if (alive) off = u; else u(); }).catch(() => {});
+      return () => { alive = false; if (off) off(); };
+    },
+        // "Estoy trabajando en esto": lo ve todo el equipo. Una tarea por hacer pasa a En curso.
     async setWorking(taskId) {
       return run(async () => {
         const t = now();

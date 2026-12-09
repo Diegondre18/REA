@@ -165,15 +165,44 @@
     return [p && (p.code || p.name), L.AREA[t.area] && L.AREA[t.area].label, L.KIND[t.kind] && L.KIND[t.kind].label].filter(Boolean).join(" · ");
   };
   const openTask = (id) => L.openSheet("task", id);
+
+  /* ---------- selección de varias tareas (acciones en lote) ---------- */
+  const selIds = () => L.state.sel || [];
+  const isSel = (id) => selIds().includes(id);
+  const toggleSel = (id) => { const cur = selIds(); L.set({ sel: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] }); };
+  const clearSel = () => L.set({ sel: [] });
+  // Arrastrar una tarea (o todas las seleccionadas, si es una de ellas) hacia un día.
+  const dragTask = (e, id) => {
+    const ids = isSel(id) ? selIds() : [id];
+    try { e.dataTransfer.setData("text/lap-tasks", JSON.stringify(ids)); e.dataTransfer.setData("text/plain", ids.join(",")); e.dataTransfer.effectAllowed = "move"; } catch (x) { /* ignorar */ }
+    L.state.dragTasks = ids;
+  };
+  // Zona donde se suelta: props para un elemento que representa un día.
+  const dropDay = (iso, setOver) => ({
+    onDragOver: (e) => { if (L.state.dragTasks) { e.preventDefault(); if (setOver) setOver(iso); } },
+    onDragLeave: () => { if (setOver) setOver(""); },
+    onDrop: async (e) => {
+      e.preventDefault(); if (setOver) setOver("");
+      const ids = L.state.dragTasks || []; L.state.dragTasks = null;
+      if (!ids.length) return;
+      if (ids.length === 1) { const r = await act.moveTaskTo(ids[0], iso); if (r) L.toast("Entrega movida al " + L.fmtShort(iso), { label: "Deshacer", run: act.undo }); }
+      else await act.bulk(ids, "movidas al " + L.fmtShort(iso), (id) => act.moveTaskTo(id, iso));
+    },
+  });
   function TaskRow({ task: t, showProject = true }) {
     const busy = q.workingOn(t.id).map((u) => u.id);
     const mt = t.meeting && q.event(t.meeting);
+    const sel = isSel(t.id);
+    const cl = (t.checklist || []).length ? (t.checklist || []).filter((x) => x.ok).length + "/" + t.checklist.length : "";
+    const click = (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || selIds().length) { e.preventDefault(); toggleSel(t.id); } else openTask(t.id); };
     return html`
-      <div class="row" tabindex="0" onClick=${() => openTask(t.id)} onKeyDown=${(e) => { if (e.key === "Enter") openTask(t.id); }}>
+      <div class=${L.cx("row task-row", sel && "selected")} tabindex="0" draggable="true" onDragStart=${(e) => dragTask(e, t.id)} onDragEnd=${() => { L.state.dragTasks = null; }}
+        onClick=${click} onKeyDown=${(e) => { if (e.key === "Enter") openTask(t.id); if (e.key === " ") { e.preventDefault(); toggleSel(t.id); } }}>
+        <button type="button" class="sel-box" role="checkbox" aria-checked=${sel} aria-label=${"Seleccionar " + t.title} title="Seleccionar (o Ctrl+clic en la fila)" onClick=${(e) => { e.stopPropagation(); toggleSel(t.id); }}><${Icon} name="check" size=${12} /></button>
         <${Glyph} s=${t.status} live=${busy.length > 0} />
         <div class="row-main">
           <div class="row-title">${t.title}</div>
-          <div class="row-meta"><span>${taskMeta(t, showProject)}</span>${mt && html`<span class="for-meeting" title=${"Para: " + mt.title}><${Icon} name="flag" size=${12} /> ${L.fmtShort(mt.date)}</span>`}</div>
+          <div class="row-meta"><span>${taskMeta(t, showProject)}</span>${cl && html`<span class="cl-count" title="Pasos hechos">✓ ${cl}</span>`}${mt && html`<span class="for-meeting" title=${"Para: " + mt.title}><${Icon} name="flag" size=${12} /> ${L.fmtShort(mt.date)}</span>`}</div>
         </div>
         <div class="row-side">
           <div class="inline"><${Faces} ids=${t.assignees || []} max=${3} cls=${busy.length ? "busy" : ""} /><${TaskChip} task=${t} /></div>
@@ -202,7 +231,8 @@
               <div key=${t.id} class=${L.cx("card", busy && "busy")} draggable="true" tabindex="0"
                 onDragStart=${(e) => { drag.current = t.id; try { e.dataTransfer.setData("text/plain", t.id); e.dataTransfer.effectAllowed = "move"; } catch (x) { /* ignorar */ } }}
                 onDragEnd=${() => { drag.current = ""; setOver(""); }}
-                onClick=${() => openTask(t.id)} onKeyDown=${(e) => { if (e.key === "Enter") openTask(t.id); }}>
+                onClick=${(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || selIds().length) toggleSel(t.id); else openTask(t.id); }} onKeyDown=${(e) => { if (e.key === "Enter") openTask(t.id); }}
+                data-sel=${isSel(t.id) ? "1" : null}>
                 <div class="card-title">${t.title}</div>
                 <div class="card-meta">${taskMeta(t, showProject)}</div>
                 ${t.status === "en_curso" && t.stage && html`<div><${TaskChip} task=${t} /></div>`}
@@ -238,6 +268,9 @@
     const [shift, setShift] = useState(0);
     const ref = useRef(null);
     const [width, setWidth] = useState(1000);
+    // Arrastrar una barra mueve la tarea; arrastrar su borde derecho cambia solo la entrega.
+    const [dg, setDg] = useState(null);
+    const dgRef = useRef(null);
     useLayoutEffect(() => {
       const measure = () => { if (ref.current) setWidth(ref.current.clientWidth); };
       measure();
@@ -279,9 +312,36 @@
               if (e < s) [s, e] = [e, s];
               const visible = !(e < start || s > end);
               const a = Math.max(0, pos(s)), b = Math.min(days - 1, pos(e));
+              const mv = dg && dg.id === r.id ? dg : null;
+              const offL = mv && mv.mode === "move" ? mv.days * dayW : 0, offW = mv && mv.mode === "end" ? mv.days * dayW : 0;
+              const drag = r.onMove ? {
+                onPointerDown: (ev) => {
+                  if (ev.button !== 0) return;
+                  const rect = ev.currentTarget.getBoundingClientRect();
+                  dgRef.current = { id: r.id, x0: ev.clientX, mode: rect.right - ev.clientX < 10 ? "end" : "move", moved: false, days: 0 };
+                  try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch (x) { /* ignorar */ }
+                },
+                onPointerMove: (ev) => {
+                  const d = dgRef.current; if (!d || d.id !== r.id) return;
+                  const dx = ev.clientX - d.x0;
+                  if (Math.abs(dx) > 4) d.moved = true;
+                  const days = Math.round(dx / dayW);
+                  if (d.moved && days !== d.days) { d.days = days; setDg({ id: r.id, days, mode: d.mode }); }
+                },
+                onPointerUp: () => {
+                  const d = dgRef.current; dgRef.current = null; setDg(null);
+                  if (!d || d.id !== r.id) return;
+                  if (!d.moved) r.onClick();
+                  else if (d.days) r.onMove(d.days, d.mode);
+                },
+                onPointerCancel: () => { dgRef.current = null; setDg(null); },
+                onClick: (ev) => { if (ev.detail === 0) r.onClick(); },
+              } : { onClick: r.onClick };
+              const tip = mv && mv.days ? (mv.mode === "end" ? "Entrega: " + L.fmtShort(L.addDays(e, mv.days)) : L.fmtShort(L.addDays(s, mv.days)) + " a " + L.fmtShort(L.addDays(e, mv.days))) : "";
               return html`
                 <div class="g-row" key=${r.id}><div class="g-label"><b>${r.label}</b>${r.sub && html`<small>${r.sub}</small>`}</div><div class="g-lane">
-                  ${visible && html`<button type="button" class=${L.cx("bar", r.late && "late", r.draft && "draft")} data-s=${r.status} style=${{ left: a * dayW + 2 + "px", width: Math.max(dayW - 4, (b - a + 1) * dayW - 4) + "px", "--p": (r.progress || 0) + "%" }} title=${r.label + " · " + L.fmtShort(s) + " a " + L.fmtShort(e)} onClick=${r.onClick}>
+                  ${visible && html`<button type="button" class=${L.cx("bar", r.late && "late", r.draft && "draft", r.onMove && "movable", mv && "dragging")} data-s=${r.status} style=${{ left: a * dayW + 2 + offL + "px", width: Math.max(dayW - 4, (b - a + 1) * dayW - 4 + offW) + "px", "--p": (r.progress || 0) + "%" }} title=${r.label + " · " + L.fmtShort(s) + " a " + L.fmtShort(e) + (r.onMove ? " · arrastra para mover; el borde derecho cambia la entrega" : "")} ...${drag}>
+                    ${tip && html`<em class="bar-tip">${tip}</em>`}
                     ${r.faces && r.faces.length > 0 && html`<${Faces} ids=${r.faces} max=${2} />`}<span>${r.label}</span></button>`}
                 </div></div>`;
             })}
@@ -293,7 +353,49 @@
     id: t.id, label: t.title, sub: [L.STATUS[t.status].label, (t.assignees || []).map((id) => L.first(q.name(id))).join(", ")].filter(Boolean).join(" · "),
     start: t.start, end: t.due, status: t.status, progress: t.status === "terminado" ? 100 : t.progress, late: L.dueClass(t) === "late",
     faces: q.workingOn(t.id).map((u) => u.id), onClick: () => openTask(t.id),
+    onMove: t.status === "terminado" ? null : async (days, mode) => {
+      const r = await act.shiftTask(t.id, days, mode);
+      if (r) L.toast((mode === "end" ? "Entrega: " + L.fmtShort(r.due) : "Movida: " + L.fmtShort(r.start || r.due) + " a " + L.fmtShort(r.due)), { label: "Deshacer", run: act.undo });
+    },
   });
+
+  // Barra de acciones cuando hay tareas seleccionadas.
+  function BulkBar() {
+    const s = L.useStore();
+    const ids = (s.sel || []).filter((id) => q.task(id));
+    const [menu, setMenu] = useState("");
+    const [fecha, setFecha] = useState("");
+    useEffect(() => {
+      const k = (e) => { if (e.key === "Escape" && selIds().length && !L.state.sheet) clearSel(); };
+      document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k);
+    }, []);
+    if (!ids.length) return null;
+    const done = async (n) => { if (n) clearSel(); setMenu(""); };
+    const shift = (d, label) => act.bulk(ids, label, (id) => act.shiftTask(id, d, "move")).then(done);
+    const people = q.staff().sort((a, b) => a.name.localeCompare(b.name, "es"));
+    return html`<div class="bulk-bar glass" role="toolbar" aria-label="Acciones con las tareas seleccionadas">
+      <b>${L.plural(ids.length, "tarea seleccionada", "tareas seleccionadas")}</b>
+      <div class="bulk-acts">
+        <div class="bulk-pop"><button type="button" class="btn sm" aria-expanded=${menu === "fecha"} onClick=${() => setMenu(menu === "fecha" ? "" : "fecha")}><${Icon} name="calendar" size=${14} /> Mover fechas</button>
+          ${menu === "fecha" && html`<div class="pop glass">
+            <button type="button" onClick=${() => shift(1, "corridas 1 día")}>+1 día</button>
+            <button type="button" onClick=${() => shift(7, "corridas 1 semana")}>+1 semana</button>
+            <button type="button" onClick=${() => shift(-1, "adelantadas 1 día")}>−1 día</button>
+            <div class="inline"><input type="date" value=${fecha} onInput=${(e) => setFecha(e.target.value)} aria-label="Nueva fecha de entrega" />
+              <button type="button" class="btn sm primary" disabled=${!fecha} onClick=${() => act.bulk(ids, "con entrega el " + L.fmtShort(fecha), (id) => act.moveTaskTo(id, fecha)).then(done)}>Poner</button></div>
+            <small class="muted">Cada tarea conserva su duración.</small>
+          </div>`}</div>
+        <div class="bulk-pop"><button type="button" class="btn sm" aria-expanded=${menu === "quien"} onClick=${() => setMenu(menu === "quien" ? "" : "quien")}><${Icon} name="users" size=${14} /> Reasignar</button>
+          ${menu === "quien" && html`<div class="pop glass scroll">${people.map((u) => html`<button type="button" key=${u.id} onClick=${() => act.bulk(ids, "reasignadas a " + L.first(u.name), (id) => act.saveTask(id, { assignees: [u.id] })).then(done)}><${Avatar} id=${u.id} cls="sm" /> ${u.name}</button>`)}</div>`}</div>
+        <div class="bulk-pop"><button type="button" class="btn sm" aria-expanded=${menu === "estado"} onClick=${() => setMenu(menu === "estado" ? "" : "estado")}>Estado</button>
+          ${menu === "estado" && html`<div class="pop glass">${L.STATUSES.map((st) => html`<button type="button" key=${st.id} onClick=${() => act.bulk(ids, "en " + st.label.toLowerCase(), (id) => act.saveTask(id, { status: st.id })).then(done)}><${Glyph} s=${st.id} /> ${st.label}</button>`)}</div>`}</div>
+        <button type="button" class="btn sm primary" onClick=${() => act.bulk(ids, "entregadas", (id) => act.saveTask(id, { status: "terminado" })).then(done)}><${Icon} name="check" size=${14} /> Entregar</button>
+        ${menu === "borrar" ? html`<button type="button" class="btn sm danger" onClick=${() => act.bulk(ids, "borradas", (id) => act.deleteTask(id)).then(done)}>Confirmar borrar ${ids.length}</button>`
+          : html`<button type="button" class="btn sm ghost danger" onClick=${() => setMenu("borrar")}>Borrar</button>`}
+      </div>
+      <button type="button" class="btn sm ghost" onClick=${clearSel} title="Esc">Quitar selección</button>
+    </div>`;
+  }
 
   /* ---------- reuniones ---------- */
   function EventRow({ ev, showProject = true }) {
@@ -328,6 +430,6 @@
   Object.assign(L, {
     PassInput,
     Icon, Sym, Avatar, Faces, PeoplePicker, AbsenceNote, Glyph, Chip, TaskChip, AreaTag, Progress, Due, PathBlock, Panel, Empty, Seg, Field, Sheet, DeleteButton,
-    TaskRow, Board, Archive, Gantt, taskToRow, EventRow, openTask, taskMeta, copyText, openPath,
+    TaskRow, Board, Archive, Gantt, taskToRow, BulkBar, dropDay, toggleSel, clearSel, EventRow, openTask, taskMeta, copyText, openPath,
   });
 })();
