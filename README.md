@@ -74,9 +74,12 @@ Si 3ds Max no encuentra Python, pon la ruta completa en `~/.rea/settings.json`:
 ### Escalar
 
 En el historial, con una imagen elegida, **Escalar ▾**:
-- **4K · ByteDance** — 2 créditos.
 - **×2 · Topaz Standard** — 2 créditos (una imagen 2K pasa a 4K).
-- **×4 · Topaz Standard** — 2K a 8K; el panel muestra lo que costó según el saldo antes y después.
+- **×4 · Topaz Standard** — 5 créditos (2K a 8K).
+- **×1 · Topaz** — 2 créditos: mejora nitidez y detalle sin cambiar el tamaño.
+- **4K · ByteDance** — 2 créditos.
+
+Al terminar, el panel muestra lo que costó según el saldo antes y después.
 
 La versión escalada se guarda como `nombre_x2.png` / `nombre_4k.png`, entra al historial y se compara
 **ORIGINAL / ESCALADA** con la cortina.

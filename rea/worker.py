@@ -150,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     up = sub.add_parser("upscale")
     up.add_argument("--image", required=True)
     up.add_argument("--method", choices=["bytedance", "topaz"], default="bytedance")
-    up.add_argument("--scale", type=int, choices=[2, 4], default=2, help="Solo Topaz: ×2 o ×4.")
+    up.add_argument("--scale", type=int, choices=[1, 2, 4], default=2, help="Solo Topaz: ×1 (mejora), ×2 o ×4.")
     up.add_argument("--resolution", choices=["2k", "4k"], default="4k", help="Solo ByteDance.")
     up.add_argument("--out")
     quote = sub.add_parser("quote")

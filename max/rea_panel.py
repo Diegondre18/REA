@@ -59,10 +59,12 @@ SOURCES = [
 RESOLUTIONS = ["1k", "2k", "4k", "8k"]
 THINKING = [("minimal", "Rápida"), ("medium", "Normal"), ("high", "Alta")]
 # (texto del menú, opciones del worker 'upscale')
+# Precios de Topaz confirmados en Higgsfield: ×1 = 2, ×2 = 2, ×4 = 5 créditos.
 UPSCALE_OPTIONS = [
-    ("4K · ByteDance  —  2 créditos", {"method": "bytedance", "resolution": "4k"}),
     ("×2 · Topaz Standard  —  2 créditos", {"method": "topaz", "scale": 2}),
-    ("×4 · Topaz Standard  —  precio al terminar", {"method": "topaz", "scale": 4}),
+    ("×4 · Topaz Standard  —  5 créditos", {"method": "topaz", "scale": 4}),
+    ("×1 · Topaz (mejora sin agrandar)  —  2 créditos", {"method": "topaz", "scale": 1}),
+    ("4K · ByteDance  —  2 créditos", {"method": "bytedance", "resolution": "4k"}),
 ]
 WORKER_TIMEOUT_SECONDS = 20 * 60
 CREATE_NO_WINDOW = 0x08000000  # sin ventanas negras de consola en Windows
