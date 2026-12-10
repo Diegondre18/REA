@@ -479,3 +479,13 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 ### 2.52.2
 
 - **ReteICA por tarifa:** en el contrato del cliente y en el directorio se elige la tarifa (7,66, 8,66 o 9,66 por mil) o «Otra (escribirla)» y se escribe. Ya no aparecen «Persona jurídica», «Gran contribuyente», etc. Los clientes y contratos que tenían un tipo de antes quedan en 9,66 (la tarifa que tenían). En **Gestión → Ajustes** se puede cambiar la lista de tarifas que se ofrecen.
+
+### 2.53.0 — Tablero libre con herramientas de dibujo
+
+- **Herramientas** (barra de arriba del tablero, con atajo de teclado): seleccionar (V), pincel (P), resaltador (H), línea (L), flecha (A), rectángulo (R), círculo (O), rombo (D), triángulo (G) y borrador (E, borra trazos, líneas y flechas al pasarlo por encima). Con **Mayús** la línea queda recta (cada 45°) y la forma proporcional. **Esc** vuelve a seleccionar.
+- **Estilo:** 9 colores de tinta (la «tinta» sigue el tema claro u oscuro), 4 grosores, línea punteada (a rayas) y relleno para las formas. Si hay algo seleccionado, el cambio se le aplica; si no, queda para lo próximo que se dibuje. Las flechas pueden tener punta en los dos extremos.
+- **Formas con texto:** doble clic dentro de una forma para escribirle (por ejemplo «Sala»).
+- **Iconos:** 36 iconos para marcar (✅ ❌ ⚠️ ⭐ 💡 📌 🏠 🚪 🪟 🌳…); se agrandan con la esquina.
+- **Anotación:** una tarjeta con el nombre de quien la escribe y la fecha, para comentar sobre el tablero.
+- **Ordenar:** Duplicar (Ctrl+D), Al frente y Atrás. Todo se mueve, se cambia de tamaño y se borra (Supr) como las notas, y se puede deshacer con Ctrl+Z.
+- El servidor agrega el campo `forma` a `libreta_items` (migración `1766500000_tablero_dibujo.js`).

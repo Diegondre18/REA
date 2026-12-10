@@ -1,1 +1,3 @@
-- ReteICA: se elige la tarifa 7,66, 8,66 o 9,66 por mil, o se escribe otra; ya no se pregunta el tipo de cliente
+- Tableros: pincel, resaltador, líneas, flechas, formas, iconos, anotaciones y borrador
+- Colores de tinta, grosor, líneas punteadas y formas con relleno
+- Duplicar (Ctrl+D), traer al frente o enviar atrás, y atajos de teclado para cada herramienta

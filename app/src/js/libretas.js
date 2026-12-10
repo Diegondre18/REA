@@ -497,7 +497,88 @@
   }
 
   /* ---------- tablero libre (mini Miro) ---------- */
-  const DEF = { nota: { w: 200, h: 160 }, texto: { w: 280, h: 60 }, imagen: { w: 320, h: 240 }, enlace: { w: 280, h: 90 }, marco: { w: 600, h: 420 } };
+  const DEF = { nota: { w: 200, h: 160 }, texto: { w: 280, h: 60 }, imagen: { w: 320, h: 240 }, enlace: { w: 280, h: 90 }, marco: { w: 600, h: 420 },
+    icono: { w: 72, h: 72 }, anotacion: { w: 240, h: 120 }, forma: { w: 180, h: 120 } };
+  // Colores de tinta para trazos, líneas, flechas, formas y texto. «tinta» sigue el tema (negro o blanco).
+  const INK = [
+    { id: "tinta", c: "var(--fg)", n: "Tinta" }, { id: "rojo", c: "#e5484d", n: "Rojo" }, { id: "naranja", c: "#f76b15", n: "Naranja" },
+    { id: "amarillo", c: "#f5b800", n: "Amarillo" }, { id: "verde", c: "#30a46c", n: "Verde" }, { id: "azul", c: "#0090ff", n: "Azul" },
+    { id: "morado", c: "#8e4ec6", n: "Morado" }, { id: "gris", c: "#8b8d98", n: "Gris" }, { id: "blanco", c: "#ffffff", n: "Blanco" },
+  ];
+  const inkOf = (id) => (INK.find((c) => c.id === id) || INK[0]).c;
+  const GROSORES = [{ s: 2, n: "Fino" }, { s: 4, n: "Medio" }, { s: 8, n: "Grueso" }, { s: 14, n: "Muy grueso" }];
+  const ICONOS = ["✅", "❌", "⚠️", "❓", "❗", "⭐", "❤️", "👍", "👎", "💡", "📌", "📍", "🔥", "⏰", "📅", "💰", "📐", "📏", "🏠", "🏗️", "🚪", "🪟", "🛋️", "🌳", "🚗", "☀️", "💧", "⚡", "🔒", "🎯", "✏️", "👀", "🎉", "1️⃣", "2️⃣", "3️⃣"];
+  const DIBUJO = new Set(["trazo", "linea", "flecha"]);
+  const FORMAS = { rect: "Rectángulo", elipse: "Círculo", rombo: "Rombo", triangulo: "Triángulo" };
+  const TOOLS = [
+    { id: "mano", n: "Seleccionar y mover", k: "v" }, { id: "pincel", n: "Pincel", k: "p" }, { id: "resaltador", n: "Resaltador", k: "h" },
+    { id: "linea", n: "Línea", k: "l" }, { id: "flecha", n: "Flecha", k: "a" }, { id: "rect", n: "Rectángulo", k: "r" },
+    { id: "elipse", n: "Círculo", k: "o" }, { id: "rombo", n: "Rombo", k: "d" }, { id: "triangulo", n: "Triángulo", k: "g" },
+    { id: "borrador", n: "Borrador (borra trazos, líneas y flechas)", k: "e" },
+  ];
+  const TOOL_SVG = {
+    mano: "M5 3l13 7-6 1.5L9 18z", pincel: "M4 20c3 0 4-1.5 4-3.5S9.5 13 11 13s3 1.5 3 3M14 16L20 4", resaltador: "M5 19h7M9 15l8-11 3 2-8 11-4 1z",
+    linea: "M4 20L20 4", flecha: "M4 20L20 4M11 4h9v9", rect: "M4 6h16v12H4z", elipse: "M12 5c4.5 0 8 3 8 7s-3.5 7-8 7-8-3-8-7 3.5-7 8-7z",
+    rombo: "M12 3l9 9-9 9-9-9z", triangulo: "M12 4l9 16H3z", borrador: "M8 20h12M5 15l9-9 5 5-7 7H8z",
+  };
+  const ToolIco = ({ id }) => html`<svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><path d=${TOOL_SVG[id]} /></svg>`;
+  const r1 = (v) => Math.round(v * 10) / 10;
+  // Trazo suave: curvas por los puntos medios.
+  function pathD(pts) {
+    if (!pts.length) return "";
+    if (pts.length < 3) { const a = pts[0], b = pts[1] || [a[0] + 0.01, a[1]]; return `M${a[0]} ${a[1]} L${b[0]} ${b[1]}`; }
+    let d = `M${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < pts.length - 1; i++) d += ` Q${pts[i][0]} ${pts[i][1]} ${(pts[i][0] + pts[i + 1][0]) / 2} ${(pts[i][1] + pts[i + 1][1]) / 2}`;
+    const l = pts[pts.length - 1];
+    return d + ` L${l[0]} ${l[1]}`;
+  }
+  const headLen = (s) => Math.max(12, s * 3.2);
+  function arrowHead(a, b, s) {
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), L0 = headLen(s), k = 0.45;
+    const p1 = [b[0] - L0 * Math.cos(ang - k), b[1] - L0 * Math.sin(ang - k)], p2 = [b[0] - L0 * Math.cos(ang + k), b[1] - L0 * Math.sin(ang + k)];
+    return `M${p1[0]} ${p1[1]} L${b[0]} ${b[1]} L${p2[0]} ${p2[1]}`;
+  }
+  function shapeSvg(k, w, h, s) {
+    const i = s / 2 + 1;
+    if (k === "elipse") return html`<ellipse cx=${w / 2} cy=${h / 2} rx=${Math.max(1, w / 2 - i)} ry=${Math.max(1, h / 2 - i)} />`;
+    if (k === "rombo") return html`<polygon points=${`${w / 2},${i} ${w - i},${h / 2} ${w / 2},${h - i} ${i},${h / 2}`} />`;
+    if (k === "triangulo") return html`<polygon points=${`${w / 2},${i} ${w - i},${h - i} ${i},${h - i}`} />`;
+    return html`<rect x=${i} y=${i} width=${Math.max(1, w - 2 * i)} height=${Math.max(1, h - 2 * i)} rx="8" />`;
+  }
+  const dashOf = (f, s) => (f.d ? `${s * 2.6} ${s * 2}` : null);
+  // Trazos, líneas y flechas: los puntos se guardan relativos a su caja y se escalan al cambiar el tamaño.
+  function Dibujo({ it }) {
+    const f = it.forma || {}, w = it.w || 1, h = it.h || 1, s = f.s || 4;
+    const sx = w / (f.vw || w), sy = h / (f.vh || h);
+    const pts = (f.pts || []).map(([x, y]) => [x * sx, y * sy]);
+    if (!pts.length) return null;
+    const d = it.tipo === "trazo" ? pathD(pts) : `M${pts[0][0]} ${pts[0][1]} L${pts[pts.length - 1][0]} ${pts[pts.length - 1][1]}`;
+    const st = { stroke: inkOf(f.c), strokeWidth: s, opacity: f.o || 1 };
+    return html`<svg class="bi-svg" width=${w} height=${h} viewBox=${`0 0 ${w} ${h}`}>
+      <path class="hit" d=${d} />
+      <path class="ink" d=${d} style=${st} stroke-dasharray=${dashOf(f, s)} />
+      ${it.tipo === "flecha" && pts.length > 1 && html`<path class="ink" d=${arrowHead(pts[0], pts[pts.length - 1], s)} style=${st} />`}
+      ${it.tipo === "flecha" && f.ambos && pts.length > 1 && html`<path class="ink" d=${arrowHead(pts[pts.length - 1], pts[0], s)} style=${st} />`}
+    </svg>`;
+  }
+  // Lo que se está dibujando, en coordenadas del lienzo.
+  function Borrador({ d }) {
+    if (!d || !d.pts.length) return null;
+    const { kind, pts, st } = d;
+    const sty = { stroke: inkOf(st.c), strokeWidth: st.s, opacity: st.o || 1, fill: st.f ? inkOf(st.c) : "none", fillOpacity: st.f ? 0.15 : 0 };
+    let body;
+    if (FORMAS[kind]) {
+      const [a, b] = [pts[0], pts[pts.length - 1]];
+      const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]), w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]);
+      body = html`<g transform=${`translate(${x} ${y})`} style=${sty} stroke-dasharray=${dashOf(st, st.s)}>${shapeSvg(kind, w, h, st.s)}</g>`;
+    } else {
+      const dd = kind === "pincel" || kind === "resaltador" ? pathD(pts) : `M${pts[0][0]} ${pts[0][1]} L${pts[pts.length - 1][0]} ${pts[pts.length - 1][1]}`;
+      body = html`<path class="ink" d=${dd} style=${{ ...sty, fill: "none" }} stroke-dasharray=${dashOf(st, st.s)} />
+        ${kind === "flecha" && pts.length > 1 && html`<path class="ink" d=${arrowHead(pts[0], pts[pts.length - 1], st.s)} style=${{ ...sty, fill: "none" }} />`}`;
+    }
+    return html`<svg class="board-draft" width="1" height="1">${body}</svg>`;
+  }
+
   function Tablero({ lib, edit }) {
     const s = L.useStore();
     const items = s.libretaItems.filter((i) => i.libreta === lib.id);
@@ -507,18 +588,27 @@
     const [editId, setEditId] = useState("");
     const [live, setLive] = useState({}); // posiciones mientras se arrastra
     const [color, setColor] = useState("amarillo");
+    const [tool, setTool] = useState("mano");
+    const [ink, setInk] = useState("tinta");
+    const [grosor, setGrosor] = useState(4);
+    const [rayas, setRayas] = useState(false);
+    const [relleno, setRelleno] = useState(false);
+    const [draft, setDraft] = useState(null);
+    const [iconos, setIconos] = useState(false);
     const camRef = useRef(cam); camRef.current = cam;
     useEffect(() => { try { localStorage.setItem("lap-tablero-" + lib.id, JSON.stringify(cam)); } catch (e) { /* sin espacio */ } }, [cam]);
     const maxZ = () => items.reduce((m, i) => Math.max(m, i.z || 0), 0);
+    const minZ = () => items.reduce((m, i) => Math.min(m, i.z || 0), 0);
     const center = () => {
       const r = view.current.getBoundingClientRect(), c = camRef.current;
       return { x: Math.round((r.width / 2 - c.x) / c.z), y: Math.round((r.height / 2 - c.y) / c.z) };
     };
+    const toWorld = (e) => { const r = view.current.getBoundingClientRect(), c = camRef.current; return [(e.clientX - r.left - c.x) / c.z, (e.clientY - r.top - c.y) / c.z]; };
     const create = async (tipo, extra = {}) => {
       const c = center(), d = DEF[tipo];
       const rec = await act().save("libreta_items", null, { libreta: lib.id, tipo, texto: tipo === "marco" ? "Marco" : "", by: L.state.me.id,
-        x: c.x - d.w / 2, y: c.y - d.h / 2, w: d.w, h: d.h, z: tipo === "marco" ? 1 : maxZ() + 1, color: tipo === "nota" ? color : "", ...extra });
-      if (rec) { setSel(rec.id); if (tipo !== "imagen" && tipo !== "enlace") setEditId(rec.id); }
+        x: c.x - d.w / 2, y: c.y - d.h / 2, w: d.w, h: d.h, z: tipo === "marco" ? 1 : maxZ() + 1, color: tipo === "nota" ? color : tipo === "texto" && ink !== "tinta" ? ink : "", ...extra });
+      if (rec) { setTool("mano"); setSel(rec.id); if (tipo !== "imagen" && tipo !== "enlace" && tipo !== "icono") setEditId(rec.id); }
     };
     const addImage = async (file, at) => {
       const c = at || center();
@@ -529,6 +619,100 @@
       Object.entries({ libreta: lib.id, tipo: "imagen", texto: "", by: L.state.me.id, x: c.x - w / 2, y: c.y - h / 2, w, h, z: maxZ() + 1 }).forEach(([k, v]) => fd.append(k, v));
       fd.append("imagen", img);
       const rec = await act().save("libreta_items", null, fd);
+      if (rec) setSel(rec.id);
+    };
+    const selItem = items.find((i) => i.id === sel);
+    const conEstilo = selItem && (DIBUJO.has(selItem.tipo) || selItem.tipo === "forma");
+    // Cambiar color, grosor, rayas o relleno: si hay un dibujo seleccionado, se le aplica.
+    const estilo = (patch) => {
+      if (patch.c !== undefined) setInk(patch.c);
+      if (patch.s !== undefined) setGrosor(patch.s);
+      if (patch.d !== undefined) setRayas(patch.d);
+      if (patch.f !== undefined) setRelleno(patch.f);
+      if (!selItem) return;
+      if (conEstilo) act().save("libreta_items", selItem.id, { forma: { ...(selItem.forma || {}), ...patch } });
+      else if (patch.c !== undefined && (selItem.tipo === "texto" || selItem.tipo === "anotacion")) act().save("libreta_items", selItem.id, { color: patch.c === "tinta" ? "" : patch.c });
+    };
+    const curStyle = (kind) => ({ c: ink, s: kind === "resaltador" ? Math.max(12, grosor * 3) : grosor, d: kind === "resaltador" ? false : rayas, o: kind === "resaltador" ? 0.38 : 1, f: relleno });
+    // Terminar un dibujo: se guarda con su caja y los puntos relativos a ella.
+    const terminar = async (kind, pts, st) => {
+      if (!pts.length) return;
+      if (FORMAS[kind]) {
+        const [a, b] = [pts[0], pts[pts.length - 1]];
+        let x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]), w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]);
+        if (w < 8 && h < 8) { w = DEF.forma.w; h = DEF.forma.h; x = a[0] - w / 2; y = a[1] - h / 2; }
+        const rec = await act().save("libreta_items", null, { libreta: lib.id, tipo: "forma", texto: "", by: L.state.me.id, x: Math.round(x), y: Math.round(y), w: Math.round(Math.max(w, 10)), h: Math.round(Math.max(h, 10)), z: maxZ() + 1,
+          forma: { k: kind, c: st.c, s: st.s, d: st.d, f: st.f } });
+        if (rec) { setTool("mano"); setSel(rec.id); }
+        return;
+      }
+      const tipo = kind === "pincel" || kind === "resaltador" ? "trazo" : kind;
+      let p = tipo === "trazo" ? pts : [pts[0], pts[pts.length - 1]];
+      if (tipo !== "trazo" && Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]) < 6) return;
+      if (p.length === 1) p = [p[0], [p[0][0] + 0.1, p[0][1]]];
+      const pad = st.s / 2 + 4 + (tipo === "flecha" ? headLen(st.s) : 0);
+      const xs = p.map((q0) => q0[0]), ys = p.map((q0) => q0[1]);
+      const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;
+      const w = r1(Math.max(...xs) + pad - x0), h = r1(Math.max(...ys) + pad - y0);
+      const rel = p.map(([x, y]) => [r1(x - x0), r1(y - y0)]);
+      const rec = await act().save("libreta_items", null, { libreta: lib.id, tipo, texto: "", by: L.state.me.id, x: r1(x0), y: r1(y0), w, h, z: maxZ() + 1,
+        forma: { pts: rel, vw: w, vh: h, c: st.c, s: st.s, d: st.d, o: st.o } });
+      if (rec && tipo !== "trazo") { setTool("mano"); setSel(rec.id); }
+    };
+    const borrarEn = (ev, hechos) => {
+      for (const el of document.elementsFromPoint(ev.clientX, ev.clientY)) {
+        const b = el.closest && el.closest("[data-bid]");
+        if (!b || hechos.has(b.dataset.bid)) continue;
+        if (DIBUJO.has(b.dataset.tipo) && el.classList.contains("hit")) { hechos.add(b.dataset.bid); act().remove("libreta_items", b.dataset.bid); }
+      }
+    };
+    // Dibujar sobre el lienzo con la herramienta elegida.
+    const onDrawDown = (e) => {
+      if (e.button === 1) { onBgDown(e); return; }
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      try { window.getSelection().removeAllRanges(); } catch (er) { /* nada */ }
+      setSel(""); setEditId(""); setIconos(false);
+      const kind = tool;
+      if (kind === "borrador") {
+        const hechos = new Set();
+        borrarEn(e, hechos);
+        const move = (ev) => borrarEn(ev, hechos);
+        const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+        window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+        return;
+      }
+      const st = curStyle(kind);
+      const p0 = toWorld(e);
+      let pts = [p0];
+      setDraft({ kind, pts, st });
+      const move = (ev) => {
+        let p = toWorld(ev);
+        if (kind === "pincel" || kind === "resaltador") {
+          const l = pts[pts.length - 1];
+          if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 2 / camRef.current.z) return;
+          pts = [...pts, p];
+        } else {
+          if (ev.shiftKey) {
+            const dx = p[0] - p0[0], dy = p[1] - p0[1];
+            if (FORMAS[kind]) { const m = Math.max(Math.abs(dx), Math.abs(dy)); p = [p0[0] + Math.sign(dx || 1) * m, p0[1] + Math.sign(dy || 1) * m]; }
+            else { const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4), len = Math.hypot(dx, dy); p = [p0[0] + Math.cos(a) * len, p0[1] + Math.sin(a) * len]; }
+          }
+          pts = [p0, p];
+        }
+        setDraft({ kind, pts, st });
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+        setDraft(null);
+        terminar(kind, pts, st);
+      };
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+    };
+    const duplicar = async () => {
+      if (!selItem || selItem.tipo === "imagen") return;
+      const { id, created, updated, collectionId, collectionName, expand, imagen, ...rest } = selItem;
+      const rec = await act().save("libreta_items", null, { ...rest, by: L.state.me.id, x: (selItem.x || 0) + 24, y: (selItem.y || 0) + 24, z: selItem.tipo === "marco" ? selItem.z : maxZ() + 1 });
       if (rec) setSel(rec.id);
     };
     // Pegar imágenes o enlaces, y soltar archivos sobre el tablero.
@@ -544,16 +728,22 @@
       };
       document.addEventListener("paste", onPaste);
       return () => document.removeEventListener("paste", onPaste);
-    }, [edit, items.length, color]);
+    }, [edit, items.length, color, ink]);
     useEffect(() => {
       const onKey = (e) => {
-        if (!edit || !sel || editId) return;
-        if (e.target && /textarea|input|select/i.test(e.target.tagName)) return;
-        if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); act().remove("libreta_items", sel); setSel(""); }
+        if (!edit || editId) return;
+        if (e.target && (e.target.isContentEditable || /textarea|input|select/i.test(e.target.tagName))) return;
+        if (document.querySelector(".sheet-wrap, .sheet")) return;
+        if (sel && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); act().remove("libreta_items", sel); setSel(""); return; }
+        if (sel && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); duplicar(); return; }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === "Escape") { setTool("mano"); setSel(""); setIconos(false); return; }
+        const t = TOOLS.find((x) => x.k === e.key.toLowerCase());
+        if (t) { e.preventDefault(); setTool(t.id); if (t.id !== "mano") setSel(""); }
       };
       document.addEventListener("keydown", onKey);
       return () => document.removeEventListener("keydown", onKey);
-    }, [sel, editId, edit]);
+    }, [sel, editId, edit, items.length]);
     // Zoom con la rueda, alrededor del mouse.
     const onWheel = (e) => {
       e.preventDefault();
@@ -572,7 +762,7 @@
     // Mover el lienzo arrastrando el fondo.
     const onBgDown = (e) => {
       if (e.button !== 0 && e.button !== 1) return;
-      setSel(""); setEditId("");
+      setSel(""); setEditId(""); setIconos(false);
       const start = { x: e.clientX, y: e.clientY, cx: camRef.current.x, cy: camRef.current.y };
       const move = (ev) => setCam({ ...camRef.current, x: start.cx + ev.clientX - start.x, y: start.cy + ev.clientY - start.y });
       const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
@@ -582,20 +772,26 @@
     const startDrag = (e, it, mode) => {
       if (!edit || e.button !== 0) return;
       e.stopPropagation();
-      setSel(it.id);
+      setSel(it.id); setIconos(false);
       if (editId === it.id && mode === "move") return;
       const z = camRef.current.z;
+      const fino = DIBUJO.has(it.tipo) || it.tipo === "icono" || it.tipo === "forma";
+      const mw = fino ? 10 : 60, mh = fino ? 10 : 40;
       const st = { x: e.clientX, y: e.clientY, ix: it.x || 0, iy: it.y || 0, w: it.w || 200, h: it.h || 150 };
       let moved = false;
-      const move = (ev) => {
+      const calc = (ev) => {
         const dx = (ev.clientX - st.x) / z, dy = (ev.clientY - st.y) / z;
-        if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
-        setLive((l) => ({ ...l, [it.id]: mode === "move" ? { x: Math.round(st.ix + dx), y: Math.round(st.iy + dy) } : { w: Math.max(60, Math.round(st.w + dx)), h: Math.max(40, Math.round(st.h + dy)) } }));
+        if (mode === "move") return { x: Math.round(st.ix + dx), y: Math.round(st.iy + dy) };
+        if (it.tipo === "icono") { const k = Math.max(mw, Math.round(Math.max(st.w + dx, st.h + dy))); return { w: k, h: k }; }
+        return { w: Math.max(mw, Math.round(st.w + dx)), h: Math.max(mh, Math.round(st.h + dy)) };
+      };
+      const move = (ev) => {
+        if (Math.abs(ev.clientX - st.x) + Math.abs(ev.clientY - st.y) > 2) moved = true;
+        setLive((l) => ({ ...l, [it.id]: calc(ev) }));
       };
       const up = (ev) => {
         window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
-        const dx = (ev.clientX - st.x) / z, dy = (ev.clientY - st.y) / z;
-        const patch = mode === "move" ? { x: Math.round(st.ix + dx), y: Math.round(st.iy + dy) } : { w: Math.max(60, Math.round(st.w + dx)), h: Math.max(40, Math.round(st.h + dy)) };
+        const patch = calc(ev);
         if (moved) {
           if (it.tipo !== "marco" && mode === "move") patch.z = Math.max(it.z || 0, maxZ() + 1);
           act().save("libreta_items", it.id, patch).finally(() => setLive((l) => { const n = { ...l }; delete n[it.id]; return n; }));
@@ -619,25 +815,55 @@
       setCam({ z, x: 40 - x0 * z + (r.width - 80 - (x1 - x0) * z) / 2, y: 40 - y0 * z + (r.height - 80 - (y1 - y0) * z) / 2 });
     };
     const zoomBy = (k) => { const r = view.current.getBoundingClientRect(), c = camRef.current; const z = Math.max(0.15, Math.min(3, c.z * k)); const mx = r.width / 2, my = r.height / 2; setCam({ z, x: mx - ((mx - c.x) / c.z) * z, y: my - ((my - c.y) / c.z) * z }); };
-    const selItem = items.find((i) => i.id === sel);
     const sorted = [...items].sort((a, b) => (a.z || 0) - (b.z || 0));
+    // Lo que muestran los controles de estilo: el del dibujo seleccionado, o el actual.
+    const fs = conEstilo ? selItem.forma || {} : null;
+    const vInk = fs ? fs.c || "tinta" : selItem && (selItem.tipo === "texto" || selItem.tipo === "anotacion") ? selItem.color || "tinta" : ink;
+    const vGrosor = fs ? fs.s || 4 : grosor, vRayas = fs ? !!fs.d : rayas, vRelleno = fs ? !!fs.f : relleno;
+    const draw = edit && tool !== "mano";
     return html`<div class="board-wrap">
-      <div class="board-tools glass">
-        ${edit && html`
-          <button type="button" class="btn sm" onClick=${() => create("nota")} title="Nota adhesiva"><span class="swatch" style=${{ background: colorOf(color) }}></span> Nota</button>
-          <span class="swatches">${NOTE_COLORS.map((c) => html`<button type="button" key=${c.id} class="swatch" aria-pressed=${color === c.id} title=${c.id} style=${{ background: c.c }} onClick=${() => { setColor(c.id); if (selItem && selItem.tipo === "nota") act().save("libreta_items", selItem.id, { color: c.id }); }}></button>`)}</span>
-          <button type="button" class="btn sm" onClick=${() => create("texto")}>Texto</button>
-          <button type="button" class="btn sm" onClick=${async () => { const f = await pickFile(); if (f) addImage(f); }}><${Icon} name="image" /> Imagen</button>
-          <button type="button" class="btn sm" onClick=${() => create("enlace")}><${Icon} name="link" /> Enlace</button>
-          <button type="button" class="btn sm" onClick=${() => create("marco")}>Marco</button>
-          ${selItem && html`<span class="sep"></span><button type="button" class="btn sm ghost danger" onClick=${() => { act().remove("libreta_items", selItem.id); setSel(""); }}><${Icon} name="trash" /> Borrar</button>`}`}
+      ${edit && html`<div class="board-tools glass">
+        <div class="tool-group" role="group" aria-label="Herramientas">
+          ${TOOLS.map((t) => html`<button type="button" key=${t.id} class="tool-btn" aria-pressed=${tool === t.id} title=${t.n + " (" + t.k.toUpperCase() + ")"} aria-label=${t.n}
+            onClick=${() => { setTool(t.id); if (t.id !== "mano") setSel(""); setIconos(false); }}><${ToolIco} id=${t.id} /></button>`)}
+        </div>
+        <span class="sep"></span>
+        <span class="swatches ink" role="group" aria-label="Color de tinta">${INK.map((c) => html`<button type="button" key=${c.id} class="swatch" aria-pressed=${vInk === c.id} title=${c.n} aria-label=${c.n} style=${{ background: c.c }} onClick=${() => estilo({ c: c.id })}></button>`)}</span>
+        <span class="tool-group" role="group" aria-label="Grosor">
+          ${GROSORES.map((g) => html`<button type="button" key=${g.s} class="tool-btn" aria-pressed=${vGrosor === g.s} title=${g.n} aria-label=${"Grosor " + g.n.toLowerCase()} onClick=${() => estilo({ s: g.s })}><span class="grosor" style=${{ height: Math.min(g.s, 10) + "px" }}></span></button>`)}
+        </span>
+        <button type="button" class="tool-btn" aria-pressed=${vRayas} title="Línea punteada (a rayas)" aria-label="Línea punteada" onClick=${() => estilo({ d: !vRayas })}><svg class="tool-ico" viewBox="0 0 24 24"><path d="M3 12h4M10 12h4M17 12h4" /></svg></button>
+        <button type="button" class="tool-btn" aria-pressed=${vRelleno} title="Relleno de las formas" aria-label="Relleno de las formas" onClick=${() => estilo({ f: !vRelleno })}><svg class="tool-ico" viewBox="0 0 24 24"><path d="M4 6h16v12H4z" style=${{ fill: "currentColor", fillOpacity: vRelleno ? 0.45 : 0 }} /></svg></button>
+        ${selItem && selItem.tipo === "flecha" && html`<button type="button" class="tool-btn" aria-pressed=${!!(selItem.forma || {}).ambos} title="Punta en los dos extremos" aria-label="Punta en los dos extremos" onClick=${() => estilo({ ambos: !(selItem.forma || {}).ambos })}><svg class="tool-ico" viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" /></svg></button>`}
+        <span class="sep"></span>
+        <button type="button" class="btn sm" onClick=${() => create("nota")} title="Nota adhesiva"><span class="swatch" style=${{ background: colorOf(color) }}></span> Nota</button>
+        <span class="swatches">${NOTE_COLORS.map((c) => html`<button type="button" key=${c.id} class="swatch" aria-pressed=${color === c.id} title=${"Nota " + c.id} style=${{ background: c.c }} onClick=${() => { setColor(c.id); if (selItem && selItem.tipo === "nota") act().save("libreta_items", selItem.id, { color: c.id }); }}></button>`)}</span>
+        <button type="button" class="btn sm" onClick=${() => create("texto")} title="Texto (T)">Texto</button>
+        <button type="button" class="btn sm" onClick=${() => create("anotacion")} title="Anotación con tu nombre y la fecha"><${Icon} name="chat" /> Anotación</button>
+        <span class="icon-pick">
+          <button type="button" class="btn sm" aria-expanded=${iconos} onClick=${() => setIconos(!iconos)}>☺ Iconos</button>
+          ${iconos && html`<div class="icon-pop glass" role="menu">${ICONOS.map((ic) => html`<button type="button" key=${ic} role="menuitem" onClick=${() => { setIconos(false); create("icono", { texto: ic }); }}>${ic}</button>`)}</div>`}
+        </span>
+        <button type="button" class="btn sm" onClick=${async () => { const f = await pickFile(); if (f) addImage(f); }}><${Icon} name="image" /> Imagen</button>
+        <button type="button" class="btn sm" onClick=${() => create("enlace")}><${Icon} name="link" /> Enlace</button>
+        <button type="button" class="btn sm" onClick=${() => create("marco")}>Marco</button>
+        ${selItem && html`<span class="sep"></span>
+          ${selItem.tipo !== "imagen" && html`<button type="button" class="btn sm ghost" onClick=${duplicar} title="Duplicar (Ctrl+D)"><${Icon} name="copy" /> Duplicar</button>`}
+          ${selItem.tipo !== "marco" && html`<button type="button" class="btn sm ghost" onClick=${() => act().save("libreta_items", selItem.id, { z: maxZ() + 1 })} title="Traer al frente">Al frente</button>
+          <button type="button" class="btn sm ghost" onClick=${() => act().save("libreta_items", selItem.id, { z: minZ() - 1 })} title="Enviar atrás">Atrás</button>`}
+          <button type="button" class="btn sm ghost danger" onClick=${() => { act().remove("libreta_items", selItem.id); setSel(""); }}><${Icon} name="trash" /> Borrar</button>`}
         <span class="spacer"></span>
         <button type="button" class="btn sm ghost" onClick=${() => zoomBy(1 / 1.2)} aria-label="Alejar">−</button>
         <span class="mono zoom-pct">${Math.round(cam.z * 100)}%</span>
         <button type="button" class="btn sm ghost" onClick=${() => zoomBy(1.2)} aria-label="Acercar">+</button>
         <button type="button" class="btn sm ghost" onClick=${fit}>Ver todo</button>
-      </div>
-      <div class="board-view" ref=${view} onPointerDown=${onBgDown} onDragOver=${(e) => edit && e.preventDefault()} onDrop=${onDropFiles}
+      </div>`}
+      ${!edit && html`<div class="board-tools glass"><span class="spacer"></span>
+        <button type="button" class="btn sm ghost" onClick=${() => zoomBy(1 / 1.2)} aria-label="Alejar">−</button>
+        <span class="mono zoom-pct">${Math.round(cam.z * 100)}%</span>
+        <button type="button" class="btn sm ghost" onClick=${() => zoomBy(1.2)} aria-label="Acercar">+</button>
+        <button type="button" class="btn sm ghost" onClick=${fit}>Ver todo</button></div>`}
+      <div class=${L.cx("board-view", draw && "drawing", draw && "tool-" + tool)} ref=${view} onPointerDown=${onBgDown} onDragOver=${(e) => edit && e.preventDefault()} onDrop=${onDropFiles}
         style=${{ backgroundSize: `${24 * cam.z}px ${24 * cam.z}px`, backgroundPosition: `${cam.x}px ${cam.y}px` }}>
         <div class="board-world" style=${{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` }}>
           ${sorted.map((it) => {
@@ -646,10 +872,14 @@
               onDown=${(e) => startDrag(e, it, "move")} onResize=${(e) => startDrag(e, it, "resize")}
               onEdit=${() => edit && setEditId(it.id)} onDone=${() => setEditId("")} />`;
           })}
+          <${Borrador} d=${draft} />
         </div>
-        ${!items.length && html`<div class="board-empty"><b>Tablero vacío</b><span>${edit ? "Agrega notas, imágenes, enlaces o marcos desde la barra. También puedes pegar (Ctrl+V) o soltar imágenes aquí." : "Todavía no hay nada aquí."}</span></div>`}
+        ${draw && html`<div class="board-draw" onPointerDown=${onDrawDown} onMouseDown=${(e) => e.preventDefault()}></div>`}
+        ${!items.length && !draft && html`<div class="board-empty"><b>Tablero vacío</b><span>${edit ? "Dibuja con el pincel, traza líneas y flechas, o agrega notas, formas, iconos e imágenes desde la barra. También puedes pegar (Ctrl+V) o soltar imágenes aquí." : "Todavía no hay nada aquí."}</span></div>`}
       </div>
-      <p class="board-hint muted">Rueda del mouse: acercar o alejar · Arrastra el fondo para moverte · Doble clic para escribir · Supr para borrar lo seleccionado</p>
+      <p class="board-hint muted">${edit
+        ? "Atajos: V seleccionar · P pincel · H resaltador · L línea · A flecha · R rectángulo · O círculo · E borrador · Mayús: recto o proporcional · Esc: volver a seleccionar · Rueda: acercar · Doble clic para escribir · Supr borra · Ctrl+D duplica"
+        : "Rueda del mouse: acercar o alejar · Arrastra el fondo para moverte"}</p>
     </div>`;
   }
 
@@ -657,18 +887,30 @@
     const [val, setVal] = useState(it.texto || "");
     useEffect(() => { if (!editing) setVal(it.texto || ""); }, [it.texto, editing]);
     const done = () => { if (val !== (it.texto || "")) act().save("libreta_items", it.id, { texto: val }); onDone(); };
-    const style = { left: (it.x || 0) + "px", top: (it.y || 0) + "px", width: (it.w || 200) + "px", height: (it.h || 150) + "px", zIndex: it.z || 0, background: it.tipo === "nota" ? colorOf(it.color) : null };
+    const dib = DIBUJO.has(it.tipo);
+    const style = { left: (it.x || 0) + "px", top: (it.y || 0) + "px", width: (it.w || 200) + "px", height: (it.h || 150) + "px", zIndex: it.z || 0,
+      background: it.tipo === "nota" ? colorOf(it.color) : null, color: (it.tipo === "texto" || it.tipo === "anotacion") && it.color ? inkOf(it.color) : null };
     const text = editing
       ? html`<${MentionArea} cls="bi-edit" value=${val} onInput=${setVal} onBlur=${done} autoFocus=${true} onKeyDown=${(e) => { if (e.key === "Escape") e.target.blur(); e.stopPropagation(); }} placeholder="Escribe…" />`
-      : html`<div class="bi-text">${val ? html`<${Rich} text=${val} />` : edit ? html`<span class="ph">Doble clic para escribir</span>` : ""}</div>`;
+      : html`<div class="bi-text">${val ? html`<${Rich} text=${val} />` : edit && it.tipo !== "forma" ? html`<span class="ph">Doble clic para escribir</span>` : ""}</div>`;
     let inner;
-    if (it.tipo === "imagen") inner = it.imagen ? html`<img src=${L.pbFile(it, it.imagen, (it.w || 0) <= 480 ? "480x0" : "")} alt="" draggable="false" />` : html`<span class="muted">Imagen</span>`;
+    if (dib) inner = html`<${Dibujo} it=${it} />`;
+    else if (it.tipo === "forma") {
+      const f = it.forma || {}, s = f.s || 4, col = inkOf(f.c);
+      inner = html`<svg class="bi-svg" width=${it.w || 1} height=${it.h || 1}><g style=${{ stroke: col, strokeWidth: s, fill: f.f ? col : "transparent", fillOpacity: f.f ? 0.15 : 0 }} stroke-dasharray=${dashOf(f, s)}>${shapeSvg(f.k, it.w || 1, it.h || 1, s)}</g></svg>
+        <div class="bi-forma-text" style=${{ color: f.c && f.c !== "blanco" ? col : null }}>${text}</div>`;
+    } else if (it.tipo === "icono") inner = html`<span class="bi-icono" style=${{ fontSize: Math.round(Math.min(it.w || 72, it.h || 72) * 0.78) + "px" }}>${it.texto || "⭐"}</span>`;
+    else if (it.tipo === "anotacion") {
+      const u = q().user(it.by);
+      const f = it.created ? new Date(String(it.created).replace(" ", "T")) : null;
+      inner = html`<div class="bi-anot-head"><${L.Avatar} id=${it.by} /><b>${u ? u.name : "Alguien"}</b>${f && !isNaN(f) && html`<small>${f.toLocaleDateString("es-CO", { day: "numeric", month: "short" })}</small>`}</div>${text}`;
+    } else if (it.tipo === "imagen") inner = it.imagen ? html`<img src=${L.pbFile(it, it.imagen, (it.w || 0) <= 480 ? "480x0" : "")} alt="" draggable="false" />` : html`<span class="muted">Imagen</span>`;
     else if (it.tipo === "enlace") inner = html`<div class="bi-link">${edit && (editing || !it.url) ? html`<input value=${it.url || ""} placeholder="https://…" onPointerDown=${(e) => e.stopPropagation()} onChange=${(e) => act().save("libreta_items", it.id, { url: e.target.value.trim() })} onBlur=${onDone} />` : ""}
       ${/^https?:\/\//.test(it.url || "") && html`<a href=${it.url} target="_blank" rel="noopener" onPointerDown=${(e) => e.stopPropagation()}><${Icon} name="link" /><span><b>${(it.url || "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0]}</b><small>${(it.url || "").replace(/^https?:\/\/(www\.)?[^/]+/, "").slice(0, 60) || "/"}</small></span></a>`}</div>`;
     else if (it.tipo === "marco") inner = html`<div class="bi-frame-title" onDblClick=${(e) => { e.stopPropagation(); onEdit(); }}>${editing ? html`<input value=${val} onInput=${(e) => setVal(e.target.value)} onBlur=${done} onKeyDown=${(e) => { if (e.key === "Enter" || e.key === "Escape") e.target.blur(); e.stopPropagation(); }} autoFocus onPointerDown=${(e) => e.stopPropagation()} />` : val || "Marco"}</div>`;
     else inner = text;
-    return html`<div class=${L.cx("bi", "bi-" + it.tipo, sel && "sel", editing && "editing")} style=${style}
-      onPointerDown=${onDown} onDblClick=${(e) => { e.stopPropagation(); if (it.tipo !== "imagen") onEdit(); }}>
+    return html`<div class=${L.cx("bi", "bi-" + it.tipo, dib && "bi-draw", sel && "sel", editing && "editing")} style=${style} data-bid=${it.id} data-tipo=${it.tipo}
+      onPointerDown=${onDown} onDblClick=${(e) => { e.stopPropagation(); if (it.tipo !== "imagen" && it.tipo !== "icono" && !dib) onEdit(); }}>
       ${inner}
       ${edit && sel && html`<span class="bi-resize" onPointerDown=${(e) => { e.stopPropagation(); onResize(e); }} aria-hidden="true"></span>`}
     </div>`;
