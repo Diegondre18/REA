@@ -76,6 +76,19 @@ async def run(args: argparse.Namespace) -> int:
             emit("done", msg="Conectado a Higgsfield.", balance=await hf.balance())
         elif args.cmd == "balance":
             emit("done", balance=await hf.balance())
+        elif args.cmd == "upscale":
+            image = Path(args.image)
+            if not image.exists():
+                raise hf_client.HiggsfieldError(f"No existe la imagen {image}")
+            tag = f"x{args.scale}" if args.method == "topaz" else args.resolution
+            dest = Path(args.out or image.parent) / f"{image.stem}_{tag}.png"
+            result = await hf.upscale(image, args.method, dest, image_size(image), scale=args.scale,
+                                      resolution=args.resolution)
+            try:
+                bal = await hf.balance()
+            except Exception:
+                bal = None
+            emit("done", path=str(result), paths=[str(result)], msg=f"Escalada: {result.name}", balance=bal)
         elif args.cmd == "quote":
             emit("done", quote={"model": args.model, "costs": await hf.quote_all(args.model)})
         elif args.cmd == "models":
@@ -134,6 +147,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("login", "logout", "balance", "models"):
         sub.add_parser(name)
+    up = sub.add_parser("upscale")
+    up.add_argument("--image", required=True)
+    up.add_argument("--method", choices=["bytedance", "topaz"], default="bytedance")
+    up.add_argument("--scale", type=int, choices=[2, 4], default=2, help="Solo Topaz: ×2 o ×4.")
+    up.add_argument("--resolution", choices=["2k", "4k"], default="4k", help="Solo ByteDance.")
+    up.add_argument("--out")
     quote = sub.add_parser("quote")
     quote.add_argument("--model", required=True)
     gen = sub.add_parser("generate")

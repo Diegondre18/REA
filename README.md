@@ -71,6 +71,23 @@ Si 3ds Max no encuentra Python, pon la ruta completa en `~/.rea/settings.json`:
   - **Reusar ajustes:** carga su modelo, preset, prompt y resolución.
   - **Quitar:** la saca del historial sin borrar tu imagen.
 
+### Escalar
+
+En el historial, con una imagen elegida, **Escalar ▾**:
+- **4K · ByteDance** — 2 créditos.
+- **×2 · Topaz Standard** — 2 créditos (una imagen 2K pasa a 4K).
+- **×4 · Topaz Standard** — 2K a 8K; el panel muestra lo que costó según el saldo antes y después.
+
+La versión escalada se guarda como `nombre_x2.png` / `nombre_4k.png`, entra al historial y se compara
+**ORIGINAL / ESCALADA** con la cortina.
+
+### Zoom en el visor
+
+- **Rueda del mouse:** acerca o aleja hacia donde apuntas (hasta 400 %).
+- **Doble clic:** alterna entre 100 % (un píxel por píxel) y ajustar a la pantalla.
+- **Botón derecho o rueda presionada + arrastrar:** mover la imagen. El botón izquierdo sigue moviendo
+  la cortina.
+
 ### Región (como el Region render de Corona)
 
 1. Con un resultado de la IA en el visor, activa **Región** y arrastra un rectángulo sobre la imagen

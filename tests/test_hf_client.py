@@ -266,3 +266,24 @@ def test_options_ignored_when_model_lacks_them(tmp_path):
     paths = asyncio.run(go())
     params = [c for c in calls if c[0] == "generate_image_batch"][0][1][0]["params"]
     assert "batch_size" not in params and "thinking_level" not in params and len(paths) == 1
+
+
+def test_upscale_topaz_and_bytedance(tmp_path):
+    src = tmp_path / "img.png"
+    src.write_bytes(b"\x89PNG")
+    for method, expected in (("topaz", {"model": "topaz_image", "output_width": 4096, "output_height": 2304,
+                                         "variant": "Standard V2"}),
+                             ("bytedance", {"model": "bytedance_image_upscale", "resolution": "4k"})):
+        calls: list = []
+
+        async def go():
+            async with Client(make_fake_server(calls)) as mcp_client:
+                hf = HiggsfieldClient(mcp_client, http=fake_http([]))
+                return await hf.upscale(src, method, tmp_path / f"out_{method}.png", (2048, 1152), scale=2)
+
+        out = asyncio.run(go())
+        params = [c for c in calls if c[0] == "generate_image_batch"][0][1][0]["params"]
+        for k, v in expected.items():
+            assert params[k] == v, (method, k)
+        assert params["medias"][0]["role"] == "image_references" and params["use_unlim"] is False
+        assert out.exists()

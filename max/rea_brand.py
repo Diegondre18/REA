@@ -14,7 +14,7 @@ PLUGIN_NAME = "REALIZE"
 TAGLINE = "RENDER  →  PHOTO"
 AUTHOR = "Elaborada por Diego Alejandro Herrera"
 STUDIO_LINE = "@scene.arch  ·  scenearch.com"
-VERSION = "0.10"
+VERSION = "0.11"
 
 # --- Paleta de marca (CLAUDE.md §2) -----------------------------------------------------
 ORANGE = "#FF551E"
@@ -119,6 +119,10 @@ def stylesheet() -> str:
     QListWidget#Refs {{ background: #141414; border: 1px dashed {LINE}; border-radius: 6px; padding: 3px; outline: none; }}
     QListWidget#Refs::item {{ border: 1px solid transparent; border-radius: 3px; }}
     QListWidget#Refs::item:selected {{ border-color: {ORANGE}; background: transparent; }}
+    QPushButton::menu-indicator {{ image: none; width: 0; }}
+    QMenu {{ background: {GRAY}; color: {WHITE}; border: 1px solid {LINE}; padding: 4px; }}
+    QMenu::item {{ padding: 6px 14px; border-radius: 4px; }}
+    QMenu::item:selected {{ background: {ORANGE}; color: {BLACK}; }}
     QFrame#Card {{ background: {GRAY}; border: 1px solid {GRAY2}; border-radius: 8px; }}
     QFrame#Divider {{ background: {GRAY2}; max-height: 1px; min-height: 1px; border: none; }}
     QLabel {{ background: transparent; }}

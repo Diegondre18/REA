@@ -58,6 +58,12 @@ SOURCES = [
 ]
 RESOLUTIONS = ["1k", "2k", "4k", "8k"]
 THINKING = [("minimal", "Rápida"), ("medium", "Normal"), ("high", "Alta")]
+# (texto del menú, opciones del worker 'upscale')
+UPSCALE_OPTIONS = [
+    ("4K · ByteDance  —  2 créditos", {"method": "bytedance", "resolution": "4k"}),
+    ("×2 · Topaz Standard  —  2 créditos", {"method": "topaz", "scale": 2}),
+    ("×4 · Topaz Standard  —  precio al terminar", {"method": "topaz", "scale": 4}),
+]
 WORKER_TIMEOUT_SECONDS = 20 * 60
 CREATE_NO_WINDOW = 0x08000000  # sin ventanas negras de consola en Windows
 NO_RESPONSE_SECONDS = 45  # si Python no dice nada en este tiempo, algo está mal
@@ -214,6 +220,9 @@ class CompareView(QtWidgets.QFrame):
         self.source_file: str | None = None
         self.result_file: str | None = None
         self.labels = ("RENDER", "IA")
+        self.zoom = 1.0                          # 1 = ajustado a la pantalla
+        self.center = QtCore.QPointF(0.5, 0.5)   # centro visible, en coordenadas normalizadas de la imagen
+        self._pan = None
         self.region_tool = False
         self.region_on = "result"  # "result" (IA) o "source" (render)
         self.region: QtCore.QRectF | None = None  # en coordenadas normalizadas de la imagen (0..1)
@@ -244,6 +253,7 @@ class CompareView(QtWidgets.QFrame):
 
     def clear(self):
         self.labels = ("RENDER", "IA")
+        self.reset_zoom()
         self.source = self.result = None
         self.source_file = self.result_file = None
         self._cache_key = None
@@ -252,6 +262,7 @@ class CompareView(QtWidgets.QFrame):
     # -- herramienta región (sobre el resultado de la IA)
     def set_region_tool(self, on: bool):
         self.region_tool = on
+        self.reset_zoom()  # la región se marca sobre la imagen completa
         self._region_drag = None
         self.setCursor(QtCore.Qt.CrossCursor if on else
                        (QtCore.Qt.SplitHCursor if self.mode == self.WIPE else QtCore.Qt.ArrowCursor))
@@ -384,6 +395,79 @@ class CompareView(QtWidgets.QFrame):
         y = area.y() + (area.height() - size.height()) // 2
         return QtCore.QRect(x, y, size.width(), size.height())
 
+    # -- zoom (rueda), 100% (doble clic) y desplazamiento (botón derecho o rueda presionada)
+    def reset_zoom(self):
+        self.zoom = 1.0
+        self.center = QtCore.QPointF(0.5, 0.5)
+        self.update()
+
+    def _view_norm(self) -> QtCore.QRectF:
+        """Parte visible de la imagen, en coordenadas normalizadas (0..1)."""
+        size = 1.0 / self.zoom
+        cx = min(max(self.center.x(), size / 2), 1 - size / 2)
+        cy = min(max(self.center.y(), size / 2), 1 - size / 2)
+        self.center = QtCore.QPointF(cx, cy)
+        return QtCore.QRectF(cx - size / 2, cy - size / 2, size, size)
+
+    def _max_zoom(self, rect: QtCore.QRect) -> float:
+        base = self._base()
+        if base is None or rect.width() <= 0:
+            return 1.0
+        return max(1.0, 4.0 * base.width() / rect.width())  # hasta 400% de la imagen real
+
+    def _set_zoom(self, zoom: float, anchor: QtCore.QPointF | None = None):
+        rect = self._target_rect()
+        zoom = min(max(1.0, zoom), self._max_zoom(rect))
+        if anchor is not None and rect.width() > 0:
+            v = self._view_norm()
+            fx = (anchor.x() - rect.x()) / rect.width()
+            fy = (anchor.y() - rect.y()) / rect.height()
+            px, py = v.x() + fx * v.width(), v.y() + fy * v.height()  # punto de la imagen bajo el cursor
+            size = 1.0 / zoom
+            self.center = QtCore.QPointF(px - (fx - 0.5) * size, py - (fy - 0.5) * size)
+        self.zoom = zoom
+        self.update()
+
+    def wheelEvent(self, event):  # noqa: N802
+        if self.region_tool or self._base() is None:
+            return
+        steps = event.angleDelta().y() / 120.0
+        pos = QtCore.QPointF(event.position()) if hasattr(event, "position") else QtCore.QPointF(event.pos())
+        self._set_zoom(self.zoom * (1.25 ** steps), pos)
+
+    def mouseDoubleClickEvent(self, event):  # noqa: N802
+        if self.region_tool or self._base() is None:
+            return
+        rect = self._target_rect()
+        if self.zoom > 1.01:
+            self.reset_zoom()
+        else:  # 100%: un píxel de la imagen por píxel de pantalla
+            self._set_zoom(self._base().width() / max(1, rect.width()), self._pos(event))
+
+    def _blit(self, painter, rect: QtCore.QRect, pix, scaled):
+        """Dibuja una imagen ajustada (caché) o la parte visible si hay zoom."""
+        if self.zoom <= 1.001:
+            painter.drawPixmap(rect.topLeft(), scaled)
+            return
+        v = self._view_norm()
+        src = QtCore.QRectF(v.x() * pix.width(), v.y() * pix.height(), v.width() * pix.width(), v.height() * pix.height())
+        painter.drawPixmap(QtCore.QRectF(rect), pix, src)
+
+    def _draw_zoom_badge(self, painter, rect: QtCore.QRect):
+        base = self._base()
+        if self.zoom <= 1.001 or base is None:
+            return
+        pct = round(100 * rect.width() * self.zoom / base.width())
+        text = f"{pct}%  ·  doble clic para ajustar"
+        painter.setFont(brand.inter(7.5, QtGui.QFont.DemiBold, spacing=0.6))
+        w = painter.fontMetrics().horizontalAdvance(text) + 16
+        box = QtCore.QRectF(rect.right() - w - 10, rect.bottom() - 30, w, 20)
+        painter.setPen(QtCore.Qt.NoPen)
+        painter.setBrush(QtGui.QColor(26, 26, 26, 200))
+        painter.drawRoundedRect(box, 4, 4)
+        painter.setPen(QtGui.QColor(brand.WHITE))
+        painter.drawText(box, QtCore.Qt.AlignCenter, text)
+
     def _scaled_pixmaps(self, rect: QtCore.QRect):
         key = (rect.size().width(), rect.size().height(), id(self.source), id(self.result))
         if key != self._cache_key:
@@ -400,6 +484,7 @@ class CompareView(QtWidgets.QFrame):
         super().paintEvent(event)
         painter = QtGui.QPainter(self)
         painter.setRenderHint(QtGui.QPainter.Antialiasing)
+        painter.setRenderHint(QtGui.QPainter.SmoothPixmapTransform)
         rect = self._target_rect()
         src, res = self._scaled_pixmaps(rect) if self._base() else (None, None)
         if src is None and res is None:
@@ -414,19 +499,21 @@ class CompareView(QtWidgets.QFrame):
             self._draw_region(painter, rect)
         elif self.mode == self.WIPE and src is not None and res is not None:
             cut = rect.x() + round(rect.width() * self.split)
-            painter.drawPixmap(rect.topLeft(), src)
+            self._blit(painter, rect, self.source, src)
             painter.save()
             painter.setClipRect(QtCore.QRect(cut, rect.y(), rect.right() - cut + 1, rect.height()))
-            painter.drawPixmap(rect.topLeft(), res)
+            self._blit(painter, rect, self.result, res)
             painter.restore()
             self._draw_wipe_line(painter, rect, cut)
+            self._draw_zoom_badge(painter, rect)
         else:
             if src is not None:
-                painter.drawPixmap(rect.topLeft(), src)
+                self._blit(painter, rect, self.source, src)
             if res is not None:
                 painter.setOpacity(self.mix if src is not None else 1.0)
-                painter.drawPixmap(rect.topLeft(), res)
+                self._blit(painter, rect, self.result, res)
                 painter.setOpacity(1.0)
+            self._draw_zoom_badge(painter, rect)
         painter.end()
 
     def _draw_region(self, painter, rect):
@@ -504,6 +591,10 @@ class CompareView(QtWidgets.QFrame):
         return QtCore.QPointF(event.position()) if hasattr(event, "position") else QtCore.QPointF(event.pos())
 
     def mousePressEvent(self, event):  # noqa: N802
+        if event.button() in (QtCore.Qt.RightButton, QtCore.Qt.MiddleButton) and self.zoom > 1.001:
+            self._pan = (self._pos(event), QtCore.QPointF(self.center))
+            self.setCursor(QtCore.Qt.ClosedHandCursor)
+            return
         if self.region_tool and event.button() == QtCore.Qt.LeftButton and self.region_pixmap() is not None:
             self._region_press(self._pos(event))
             return
@@ -512,6 +603,15 @@ class CompareView(QtWidgets.QFrame):
             self._split_from(int(event.position().x() if hasattr(event, "position") else event.x()))
 
     def mouseMoveEvent(self, event):  # noqa: N802
+        if self._pan is not None:
+            start, center = self._pan
+            rect = self._target_rect()
+            d = self._pos(event) - start
+            size = 1.0 / self.zoom
+            self.center = QtCore.QPointF(center.x() - d.x() / max(1, rect.width()) * size,
+                                         center.y() - d.y() / max(1, rect.height()) * size)
+            self.update()
+            return
         if self.region_tool:
             self._region_move(self._pos(event))
             return
@@ -519,6 +619,10 @@ class CompareView(QtWidgets.QFrame):
             self._split_from(int(event.position().x() if hasattr(event, "position") else event.x()))
 
     def mouseReleaseEvent(self, event):  # noqa: N802
+        if self._pan is not None:
+            self._pan = None
+            self.setCursor(QtCore.Qt.SplitHCursor if self.mode == self.WIPE else QtCore.Qt.ArrowCursor)
+            return
         if self.region_tool and self._region_drag:
             self._region_release()
             return
@@ -616,6 +720,7 @@ class ReaPanel(QtWidgets.QWidget):
         self._models_count = 0
         self._pending_job: dict | None = None
         self._pending_region: dict | None = None
+        self._pending_upscale: dict | None = None
         self._build_ui()
         self._reload_presets()
         self._quiet_job = False
@@ -816,11 +921,18 @@ class ReaPanel(QtWidgets.QWidget):
         hist_head.addStretch(1)
         self.btn_use_source = self._ghost("Usar render", "Volver a generar desde el render original de esta imagen", height=26)
         self.btn_use_result = self._ghost("Iterar sobre IA", "Usar el resultado de la IA como nueva fuente", height=26)
+        self.btn_upscale = self._ghost("Escalar ▾", "Agrandar la imagen elegida sin reinventarla (ByteDance o Topaz)", height=26)
+        up_menu = QtWidgets.QMenu(self.btn_upscale)
+        for text, opts in UPSCALE_OPTIONS:
+            act = up_menu.addAction(text)
+            act.triggered.connect(lambda _=False, o=opts, t=text: self._history_upscale(o, t))
+        self.btn_upscale.setMenu(up_menu)
         self.btn_reuse = self._ghost("Reusar ajustes", "Cargar el modelo, el prompt y la resolución de esta imagen", height=26)
         self.btn_open_item = self._ghost("Abrir", "Abrir la imagen generada", height=26)
         self.btn_remove_item = self._ghost("Quitar", "Quitar del historial (no borra tu imagen)", height=26)
         self.btn_open = self._ghost("Carpeta", "Abrir la carpeta de resultados", height=26)
-        self.history_actions = (self.btn_use_source, self.btn_use_result, self.btn_reuse, self.btn_open_item, self.btn_remove_item)
+        self.history_actions = (self.btn_use_source, self.btn_use_result, self.btn_upscale, self.btn_reuse,
+                                self.btn_open_item, self.btn_remove_item)
         for b in (*self.history_actions, self.btn_open):
             b.setFont(brand.inter(8))
             hist_head.addWidget(b)
@@ -1230,6 +1342,10 @@ class ReaPanel(QtWidgets.QWidget):
             item.setIcon(QtGui.QIcon(self._thumb(e)))
             when = e.get("created", "")[5:16].replace("T", "  ")  # MM-DD  HH:MM
             variant = f"  ·  v{e['variant']}" if e.get("variant") else ""
+            if e.get("kind") == "upscale":
+                variant = "  ·  escalada"
+            elif e.get("kind") == "region":
+                variant = "  ·  región"
             item.setText(f"{self._model_short(e.get('model'))}{variant}\n{when}")
             item.setToolTip(
                 f"{e.get('model', '')}  ·  {e.get('resolution', '').upper()}\n"
@@ -1278,6 +1394,7 @@ class ReaPanel(QtWidgets.QWidget):
             b.setEnabled(has)
         if has:
             self.btn_use_result.setEnabled(Path(entry["result"]).exists())
+            self.btn_upscale.setEnabled(Path(entry["result"]).exists() and not (self._busy_now() and not self._quiet_job))
             self.btn_open_item.setEnabled(Path(entry["result"]).exists())
             self.btn_use_source.setEnabled(Path(entry["source"]).exists())
 
@@ -1291,6 +1408,8 @@ class ReaPanel(QtWidgets.QWidget):
         res = entry["result"] if Path(entry["result"]).exists() else None
         if entry.get("kind") == "region":
             self.view.labels = ("ANTES", "DESPUÉS")
+        elif entry.get("kind") == "upscale":
+            self.view.labels = ("ORIGINAL", "ESCALADA")
         self.view.set_images(source=src, result=res)
         if res:
             self._show_file_info(res)
@@ -1307,6 +1426,50 @@ class ReaPanel(QtWidgets.QWidget):
             self._status("Ese archivo ya no existe.")
             return
         self._set_source(path, "render original del historial" if which == "source" else "resultado IA del historial (iterar)")
+
+    def _history_upscale(self, opts: dict, label: str):
+        entry = self._selected_entry()
+        if entry is None or not Path(entry["result"]).exists():
+            self._status("Elige en el historial la imagen que quieres escalar.")
+            return
+        out_dir = self.txt_out.text().strip() or self.cfg["output_dir"]
+        Path(out_dir).mkdir(parents=True, exist_ok=True)
+        args = ["upscale", "--image", entry["result"], "--method", opts["method"], "--out", out_dir]
+        if opts["method"] == "topaz":
+            args += ["--scale", str(opts["scale"])]
+        else:
+            args += ["--resolution", opts.get("resolution", "4k")]
+        self._pending_upscale = {"entry": entry, "label": label.split("  —  ")[0],
+                                 "credits_before": getattr(self, "_credits", None)}
+        self._run_worker(args)
+        if not self._busy_now():
+            self._pending_upscale = None
+
+    def _finish_upscale(self, ev: dict):
+        job, self._pending_upscale = self._pending_upscale or {}, None
+        out = ev["path"]
+        entry = job.get("entry") or {}
+        if ev.get("balance"):
+            self._show_balance(ev["balance"])
+        cost_note = ""
+        before, after = job.get("credits_before"), getattr(self, "_credits", None)
+        if before is not None and after is not None and before >= after:
+            cost_note = f"  ·  costó {_num(before - after)} créditos"
+        pix = QtGui.QPixmap(out)
+        size = f"{pix.width()} × {pix.height()} px" if not pix.isNull() else ""
+        self.history.add(entry.get("result", out), out, model=entry.get("model"), resolution=entry.get("resolution"),
+                         prompt=entry.get("prompt"), preset=f"Escalado {job.get('label', '')}".strip(), kind="upscale")
+        self.last_result = out
+        self.view.clear()
+        self.view.labels = ("ORIGINAL", "ESCALADA")
+        self.view.set_images(source=entry.get("result", out), result=out)
+        self._show_file_info(out)
+        self._refresh_history()
+        self.history_list.blockSignals(True)
+        self.history_list.setCurrentRow(0)
+        self.history_list.blockSignals(False)
+        self._update_history_actions()
+        self._status(f"Escalada lista: {Path(out).name}  ·  {size}{cost_note}")
 
     def _history_reuse_settings(self):
         entry = self._selected_entry()
@@ -1645,6 +1808,7 @@ class ReaPanel(QtWidgets.QWidget):
         if code != 0:
             self._pending_region = None  # una región fallida no debe afectar la siguiente generación
             self._pending_job = None
+            self._pending_upscale = None
         quiet, self._quiet_job = self._quiet_job, False
         if quiet:
             QtCore.QTimer.singleShot(100, self._update_cost)  # por si cambiaron modelo/resolución mientras cotizaba
@@ -1680,6 +1844,7 @@ class ReaPanel(QtWidgets.QWidget):
         if not was_quiet:
             self._pending_region = None
             self._pending_job = None
+            self._pending_upscale = None
         popen, self.popen = self.popen, None
         if popen is not None and popen.poll() is None:
             try:
@@ -1724,6 +1889,8 @@ class ReaPanel(QtWidgets.QWidget):
                 self._apply_model_capabilities()
                 if not self._quiet_job:
                     self._status(f"Lista de modelos actualizada: {self._models_count} modelos disponibles.")
+            elif "path" in ev and getattr(self, "_current_cmd", "") == "upscale":
+                self._finish_upscale(ev)
             elif "path" in ev and getattr(self, "_current_cmd", "") == "generate":
                 if ev.get("balance"):
                     self._show_balance(ev["balance"])

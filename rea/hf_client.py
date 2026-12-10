@@ -258,6 +258,30 @@ class HiggsfieldClient:
     async def balance(self) -> Any:
         return await self.call("balance", {})
 
+    async def upscale(self, image: Path, method: str, dest: Path, size: tuple[int, int] | None,
+                      scale: int = 2, resolution: str = "4k") -> Path:
+        """Escala una imagen sin reinventarla.
+
+        method 'bytedance': ByteDance Image Upscale a 2K o 4K.
+        method 'topaz': Topaz Standard V2 a ×scale del tamaño original (necesita el tamaño de la imagen).
+        """
+        media_id = await self.upload_image(image)
+        medias = [{"role": "image_references", "value": media_id}]
+        if method == "topaz":
+            if not size:
+                raise HiggsfieldError("No pude leer el tamaño de la imagen para escalarla con Topaz.")
+            params = {"model": "topaz_image", "medias": medias, "variant": "Standard V2",
+                      "output_width": int(size[0] * scale), "output_height": int(size[1] * scale)}
+        else:
+            params = {"model": "bytedance_image_upscale", "medias": medias, "resolution": resolution}
+        params["use_unlim"] = False
+        job_id = await self.submit(params)
+        self.status(f"Escalando ({job_id[:8]})...")
+        urls = await self.wait(job_id)
+        self.status("Descargando imagen escalada...")
+        suffix = Path(urls[0].split("?")[0]).suffix or ".png"
+        return await self.download(urls[0], dest.with_suffix(suffix))
+
     async def estimate(self, model_id: str, resolution: str | None = None, info: dict | None = None) -> float | None:
         """Créditos que cuesta una imagen con ese modelo y resolución. No genera nada."""
         info = info or await self.get_model(model_id)
