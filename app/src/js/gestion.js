@@ -10,11 +10,16 @@
 
   /* ---------- ajustes de gestión (horario, recargo, caja) ---------- */
   const DEFAULTS = { inicio: "08:45", fin: "18:00", viernesInicio: "07:30", viernesFin: "16:30", almuerzoIni: "13:15", almuerzoFin: "14:00", recargoExtra: null, saldoInicial: 0, saldoFecha: "", margenObjetivo: 20, incluirFijos: true };
+  // Lista de tarifas ReteICA: la guardada en Ajustes (sin repetir) o 7,66 / 8,66 / 9,66.
+  const icaLista = (l) => {
+    const ns = [...new Set((l || []).map((c) => Math.round(num(c.porMil) * 100) / 100).filter((n) => n > 0))].sort((a, b) => a - b);
+    return (ns.length > 1 ? ns : [7.66, 8.66, 9.66]).map((n) => ({ id: String(n), label: "", porMil: n }));
+  };
   const cfg = () => {
     const r = st().ajustes.find((a) => a.clave === "gestion");
     const v = (r && r.valor) || {};
     return { ...DEFAULTS, ...RETCFG, ...v, nomina: { ...NOMINA, ...(v.nomina || {}) },
-      retConceptos: v.retConceptos && v.retConceptos.length ? v.retConceptos : RET_CONCEPTOS, icaTipos: v.icaTipos && v.icaTipos.length ? v.icaTipos : ICA_TIPOS };
+      retConceptos: v.retConceptos && v.retConceptos.length ? v.retConceptos : RET_CONCEPTOS, icaTipos: icaLista(v.icaTipos) };
   };
   const hm = (s) => { const [h, m] = String(s || "0:0").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
 
@@ -107,21 +112,34 @@
     { id: "transporte_carga", label: "Transporte de carga", pct: 1, uvt: 2 },
     { id: "aseo_vigilancia", label: "Aseo y vigilancia", pct: 2, uvt: 2 },
   ];
-  // ReteICA (SHD, Bogotá): solo la practican los clientes inscritos en Bogotá; la tarifa (por mil) depende del tipo de cliente.
-  const ICA_TIPOS = [
-    { id: "pj", label: "Persona jurídica", porMil: 9.66 },
-    { id: "gran", label: "Gran contribuyente", porMil: 9.66 },
-    { id: "publica", label: "Entidad pública", porMil: 9.66 },
-    { id: "pn", label: "Persona natural (agente retenedor)", porMil: 9.66 },
-  ];
+  // ReteICA (SHD, Bogotá): solo la practican los clientes inscritos en Bogotá. Se elige la tarifa (por mil)
+  // de la lista o se escribe otra. Los tipos de cliente de antes (persona jurídica, gran contribuyente…) iban a 9,66.
+  const ICA_TIPOS = [7.66, 8.66, 9.66].map((n) => ({ id: String(n), label: "", porMil: n }));
+  const ICA_VIEJOS = { pj: 9.66, gran: 9.66, publica: 9.66, pn: 9.66 };
+  const porMilTxt = (n) => String(Math.round(num(n) * 100) / 100).replace(".", ",");
   const RETCFG = { uvt: 52374, iva: 19, reteIva: 15 };
   const conceptoRet = (id) => (cfg().retConceptos || RET_CONCEPTOS).find((c) => c.id === id) || null;
-  const icaTipo = (id) => (cfg().icaTipos || ICA_TIPOS).find((c) => c.id === id) || null;
+  // Tarifa ReteICA (por mil) de lo elegido: { icaTipo: "7.66" | "otra" | id de antes, icaPorMil: número escrito }.
+  function tarifaIca(x) {
+    x = x || {};
+    const t = String(x.icaTipo || "");
+    if (t === "otra" || (!t && num(x.icaPorMil))) return num(x.icaPorMil);
+    if (/^\d+(\.\d+)?$/.test(t)) return Number(t);
+    const viejo = (cfg().icaTipos || []).find((c) => c.id === t);
+    if (viejo) return num(viejo.porMil);
+    return ICA_VIEJOS[t] || 9.66;
+  }
+  // Valor del selector: la tarifa como texto si está en la lista; si no, "otra".
+  const icaSel = (x) => {
+    const n = tarifaIca(x);
+    return String(x && x.icaTipo) === "otra" || !(cfg().icaTipos || []).some((c) => num(c.porMil) === n) ? "otra" : String(n);
+  };
+  const icaTipo = (id, porMil) => { const n = tarifaIca({ icaTipo: id, icaPorMil: porMil }); return n > 0 ? { id: String(n), label: porMilTxt(n) + " por mil", porMil: n } : null; };
   const clienteDe = (pid) => { const p = pid && q().project(pid); return p && p.cliente ? st().contactos.find((c) => c.id === p.cliente) || null : null; };
   // Qué retenciones aplica una parte del contrato: lo marcado en ella o, si no se ha marcado, lo que dice el cliente.
   function retencionesDe(part, tipo, cli) {
     const r = (part && part.retenciones) || {};
-    const def = { fuente: tipo === "obra" ? "construccion" : "honorarios_pj", iva: !!(cli && cli.reteIva), ica: !!(cli && cli.icaBogota), icaTipo: (cli && cli.icaTipo) || "pj" };
+    const def = { fuente: tipo === "obra" ? "construccion" : "honorarios_pj", iva: !!(cli && cli.reteIva), ica: !!(cli && cli.icaBogota), icaTipo: (cli && cli.icaTipo) || "9.66", icaPorMil: (cli && cli.icaPorMil) || 0 };
     return { ...def, ...r };
   }
   // Las dos partes posibles del contrato (diseño y obra). Los contratos de antes (un solo tipo) se leen igual.
@@ -140,7 +158,7 @@
     const c = cfg();
     const sel = retencionesDe(part, tipo, cli);
     const concepto = sel.fuente ? conceptoRet(sel.fuente) : null;
-    const tipoIca = sel.ica ? icaTipo(sel.icaTipo) : null;
+    const tipoIca = sel.ica ? icaTipo(sel.icaTipo, sel.icaPorMil) : null;
     const r = { iva: num(c.iva), reteIva: num(c.reteIva), concepto, tipoIca, sel, uvt: num(c.uvt), cli };
     const pc = (v, p) => Math.round((num(v) * num(p)) / 100);
     const ret = (base, iva, efectivo) => {
@@ -426,6 +444,6 @@
   setInterval(() => { const t = st().me && st().me.taskId || ""; if (t !== lastTask) { lastTask = t; flush(); } }, 5e3);
   window.addEventListener("beforeunload", () => { flush(); });
 
-  L.G = { cfg, NOMINA, RET_CONCEPTOS, ICA_TIPOS, conceptoRet, icaTipo, clienteDe, retencionesDe, partesDe, calcParte, nomina, nominaMes, salarioDe, contratoCliente, enHorario, horasDia, horasMes, tarifa, recargo, tiemposDe, costoHoras, fijosMes, tasaFijos, finOf, cliente, proveedores, presupuestoDe, rentabilidad, semaforo, flujoMeses, flushTiempos: flush, DEFAULTS };
+  L.G = { cfg, NOMINA, RET_CONCEPTOS, ICA_TIPOS, conceptoRet, icaTipo, tarifaIca, icaSel, porMilTxt, clienteDe, retencionesDe, partesDe, calcParte, nomina, nominaMes, salarioDe, contratoCliente, enHorario, horasDia, horasMes, tarifa, recargo, tiemposDe, costoHoras, fijosMes, tasaFijos, finOf, cliente, proveedores, presupuestoDe, rentabilidad, semaforo, flujoMeses, flushTiempos: flush, DEFAULTS };
   L.gestionFindings = findings;
 })();

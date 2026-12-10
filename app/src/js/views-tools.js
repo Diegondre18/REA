@@ -78,7 +78,7 @@
     },
     contactos: {
       title: "Contacto",
-      initial: (d) => ({ tipo: "cliente", proyectos: [], icaBogota: false, icaTipo: "pj", reteIva: false, ...d }),
+      initial: (d) => { const f = { tipo: "cliente", proyectos: [], icaBogota: false, icaTipo: "9.66", icaPorMil: 0, reteIva: false, ...d }; return L.G ? { ...f, icaTipo: L.G.icaSel(f), icaPorMil: L.G.tarifaIca(f) } : f; },
       fields: [
         { k: "tipo", label: "Tipo", type: "pills", options: () => L.CONTACTO_TIPOS },
         // De los clientes solo se guarda el nombre o la razón social, la identificación y sus proyectos.
@@ -90,7 +90,8 @@
         { row: [{ k: "especialidad", label: "Especialidad", placeholder: "Estructura, carpintería, iluminación…" }, { k: "ciudad", label: "Ciudad" }], when: (f) => f.tipo !== "cliente" },
         { k: "proyectos", label: "Proyectos asociados", type: "projects" },
         { k: "icaBogota", label: "ReteICA", type: "bool", text: "Inscrito en Bogotá (SHD): practica ReteICA", when: (f) => f.tipo === "cliente" },
-        { k: "icaTipo", label: "Tipo de cliente (tarifa ReteICA)", type: "select", options: () => (L.G ? L.G.cfg().icaTipos : []).map((x) => ({ id: x.id, label: x.label + " · " + x.porMil + " por mil" })), when: (f) => f.tipo === "cliente" && f.icaBogota },
+        { row: [{ k: "icaTipo", label: "Tarifa ReteICA", type: "select", options: () => [...(L.G ? L.G.cfg().icaTipos : []).map((x) => ({ id: x.id, label: L.G.porMilTxt(x.porMil) + " por mil" })), { id: "otra", label: "Otra (escribirla)" }] },
+          { k: "icaPorMil", label: "Tarifa (por mil)", type: "number", step: 0.01, min: 0, when: (f) => f.icaTipo === "otra" }], when: (f) => f.tipo === "cliente" && f.icaBogota },
         { k: "reteIva", label: "ReteIVA", type: "bool", text: "Practica ReteIVA (gran contribuyente, entidad pública…)", when: (f) => f.tipo === "cliente" },
         { k: "carpeta", label: "Carpeta de documentos (RUT, cámara de comercio…)", type: "path", hint: "Una carpeta de la red o de Dropbox, o un enlace que empiece por https://", when: (f) => f.tipo === "cliente" },
         { k: "notas", label: "Notas", type: "textarea", when: (f) => f.tipo !== "cliente" },
@@ -150,7 +151,7 @@
     const [busy, setBusy] = useState(false);
     const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
     const project = q.project(f.project);
-    const flat = sc.fields.flatMap((x) => (x.row ? x.row.map((y) => ({ ...y, when: x.when })) : [x]));
+    const flat = sc.fields.flatMap((x) => (x.row ? x.row.map((y) => ({ ...y, when: y.when && x.when ? (g) => x.when(g) && y.when(g) : y.when || x.when })) : [x]));
     const all = flat.filter((x, i) => flat.findIndex((y) => y.k === x.k) === i);
     const save = async () => {
       const missing = flat.find((x) => x.required && (!x.when || x.when(f)) && (f[x.k] === "" || f[x.k] == null));
@@ -219,7 +220,7 @@
     const footer = html`${id && html`<${DeleteButton} onConfirm=${remove} />`}<span class="spacer"></span>
       <button type="button" class="btn ghost" onClick=${L.closeSheet}>Cancelar</button><button type="submit" class="btn primary" disabled=${busy}>${id ? "Guardar" : "Agregar"}</button>`;
     return html`<${Sheet} title=${sc.title} onClose=${L.closeSheet} onSubmit=${save} footer=${footer}>
-      ${sc.fields.filter((x) => !x.when || x.when(f)).map((x) => (x.row ? html`<div class="two">${x.row.map(field)}</div>` : field(x)))}
+      ${sc.fields.filter((x) => !x.when || x.when(f)).map((x) => (x.row ? html`<div class="two">${x.row.filter((y) => !y.when || y.when(f)).map(field)}</div>` : field(x)))}
       ${err && html`<p class="err">${err}</p>`}
     <//>`;
   }

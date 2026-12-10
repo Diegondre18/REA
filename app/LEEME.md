@@ -475,3 +475,7 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 
 - Arreglo: en el Inicio salía cortado un bloque «Tu primera semana»; vuelve a salir la bienvenida al Cerebro de siempre.
 - El menú lateral se desplaza y la tarjeta de tu perfil queda siempre abajo, en cualquier tamaño de ventana.
+
+### 2.52.2
+
+- **ReteICA por tarifa:** en el contrato del cliente y en el directorio se elige la tarifa (7,66, 8,66 o 9,66 por mil) o «Otra (escribirla)» y se escribe. Ya no aparecen «Persona jurídica», «Gran contribuyente», etc. Los clientes y contratos que tenían un tipo de antes quedan en 9,66 (la tarifa que tenían). En **Gestión → Ajustes** se puede cambiar la lista de tarifas que se ofrecen.

@@ -600,7 +600,7 @@
       const nomina = Object.fromEntries(Object.entries(f.nomina).map(([k, v]) => [k, typeof v === "boolean" ? v : num(v)]));
       const slug = (t, i) => (String(t || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "item") + (i ? "" : "");
       const retConceptos = f.retConceptos.filter((x) => (x.label || "").trim()).map((x, i) => ({ id: x.id || slug(x.label) + "_" + i, label: x.label.trim(), pct: num(x.pct), uvt: num(x.uvt) }));
-      const icaTipos = f.icaTipos.filter((x) => (x.label || "").trim()).map((x, i) => ({ id: x.id || slug(x.label) + "_" + i, label: x.label.trim(), porMil: num(x.porMil) }));
+      const icaTipos = f.icaTipos.filter((x) => num(x.porMil) > 0).map((x) => ({ id: String(num(x.porMil)), label: "", porMil: num(x.porMil) }));
       const { retenciones: _viejo, ...resto } = f;
       const valor = { ...resto, nomina, retConceptos, icaTipos, uvt: num(f.uvt), iva: num(f.iva), reteIva: num(f.reteIva), recargoExtra: f.recargoExtra === "" || f.recargoExtra === null ? null : num(f.recargoExtra), saldoInicial: num(f.saldoInicial), margenObjetivo: num(f.margenObjetivo) };
       if (await act().save("ajustes", rec ? rec.id : null, { clave: "gestion", valor })) L.toast("Ajustes guardados");
@@ -641,12 +641,12 @@
             <span class="mono muted">${num(x.uvt) ? $(num(x.uvt) * num(f.uvt)) : "Sin base"}</span>
             <button type="button" class="btn ghost sm" aria-label="Quitar concepto" onClick=${() => delL("retConceptos", i)}>✕</button></div>`)}
           <button type="button" class="btn ghost sm mas-apoyo" onClick=${() => addL("retConceptos", { id: "", label: "", pct: "", uvt: "" })}>＋ Agregar concepto</button></div>
-        <h4 class="ret-h">ReteICA (SHD, Bogotá): tarifa según el tipo de cliente</h4>
-        <div class="ret-tabla"><div class="ret-fila ica head"><span>Tipo de cliente</span><span>Tarifa (por mil)</span><span></span></div>
-          ${f.icaTipos.map((x, i) => html`<div class="ret-fila ica" key=${i}><input aria-label="Tipo de cliente" value=${x.label} onInput=${setL("icaTipos", i, "label")} />
-            <input aria-label="Tarifa por mil" type="number" step="0.01" min="0" value=${x.porMil} onInput=${setL("icaTipos", i, "porMil")} />
-            <button type="button" class="btn ghost sm" aria-label="Quitar tipo" onClick=${() => delL("icaTipos", i)}>✕</button></div>`)}
-          <button type="button" class="btn ghost sm mas-apoyo" onClick=${() => addL("icaTipos", { id: "", label: "", porMil: "" })}>＋ Agregar tipo de cliente</button></div>
+        <h4 class="ret-h">ReteICA (SHD, Bogotá): tarifas por mil que se ofrecen</h4>
+        <div class="ret-tabla"><div class="ret-fila ica head"><span>Tarifa (por mil)</span><span></span><span></span></div>
+          ${f.icaTipos.map((x, i) => html`<div class="ret-fila ica" key=${i}><input aria-label="Tarifa por mil" type="number" step="0.01" min="0" value=${x.porMil} onInput=${setL("icaTipos", i, "porMil")} /><span class="muted">por mil</span>
+            <button type="button" class="btn ghost sm" aria-label="Quitar tarifa" onClick=${() => delL("icaTipos", i)}>✕</button></div>`)}
+          <button type="button" class="btn ghost sm mas-apoyo" onClick=${() => addL("icaTipos", { id: "", label: "", porMil: "" })}>＋ Agregar tarifa</button>
+          <p class="hint">En cada contrato también se puede escribir otra tarifa.</p></div>
         <p class="note">La retención en la fuente y el ReteICA van sobre el valor antes de IVA (en obra, costo directo + A + I + U, sin el IVA de la utilidad); el ReteIVA, sobre el IVA. Si un pago es menor que la base mínima del concepto, no se retiene. El ReteICA solo aplica si el cliente está inscrito en Bogotá. Las tarifas y bases vienen con los valores más comunes (UVT 2026: $52.374); confírmalas con el contador.</p>
       <//>
       <${L.Panel} title="Caja" cls="span-6">
@@ -754,7 +754,7 @@
     const line = (label, v, cls) => html`<div class=${cls || ""}><span>${label}</span><b class="mono">${v}</b></div>`;
     const R = p.r;
     const rets = (x) => x.efectivo ? line("En efectivo: sin IVA ni retenciones", "", "sm")
-      : html`${R.concepto ? (x.ret.bajoMinimo ? line("Retención en la fuente: no aplica (" + $(x.ret.base) + " es menos que la base mínima de " + $(x.ret.minimo) + ")", "$ 0", "sm") : line("− Retención en la fuente: " + R.concepto.label + " " + R.concepto.pct + "% sobre " + $(x.ret.base), $(x.ret.fuente), "sm")) : ""}${x.ret.iva ? line("− ReteIVA " + R.reteIva + "% del IVA", $(x.ret.iva), "sm") : ""}${x.ret.ica ? line("− ReteICA " + R.tipoIca.porMil + " por mil (" + R.tipoIca.label + ") sobre " + $(x.ret.base), $(x.ret.ica), "sm") : ""}`;
+      : html`${R.concepto ? (x.ret.bajoMinimo ? line("Retención en la fuente: no aplica (" + $(x.ret.base) + " es menos que la base mínima de " + $(x.ret.minimo) + ")", "$ 0", "sm") : line("− Retención en la fuente: " + R.concepto.label + " " + R.concepto.pct + "% sobre " + $(x.ret.base), $(x.ret.fuente), "sm")) : ""}${x.ret.iva ? line("− ReteIVA " + R.reteIva + "% del IVA", $(x.ret.iva), "sm") : ""}${x.ret.ica ? line("− ReteICA " + G().porMilTxt(R.tipoIca.porMil) + " por mil sobre " + $(x.ret.base), $(x.ret.ica), "sm") : ""}`;
     const bloque = (x, titulo, adicional) => p.tipo === "obra"
       ? html`${line(titulo + (adicional ? " · costo directo" : ""), $(x.cd))}${line("Administración", $(x.a), "sm")}${line("Imprevistos", $(x.i), "sm")}${line("Utilidad", $(x.u), "sm")}
         ${line("Subtotal AIU (antes de IVA)", $(x.antesIva), "sub")}${!x.efectivo ? line("IVA sobre la utilidad (" + R.iva + "%)", $(x.iva), "sm") : ""}${line(adicional ? "Total del adicional" : "Valor total", $(x.total), "sub")}${rets(x)}`
@@ -789,7 +789,8 @@
           <option value="">No practica retención en la fuente</option>${G().cfg().retConceptos.map((x) => html`<option key=${x.id} value=${x.id}>${x.label} · ${x.pct}%${num(x.uvt) ? " · desde " + x.uvt + " UVT" : ""}</option>`)}</select><//>
         <label class="check"><input type="checkbox" checked=${!!sel.iva} onChange=${(e) => setSel("iva", e.target.checked)} /><span><b>ReteIVA (${G().cfg().reteIva}% del IVA)</b><small>Solo si el cliente lo practica (grandes contribuyentes, entidades públicas…).</small></span></label>
         <label class="check"><input type="checkbox" checked=${!!sel.ica} onChange=${(e) => setSel("ica", e.target.checked)} /><span><b>ReteICA (SHD)</b><small>Aplica si el cliente está inscrito en Bogotá${cli ? (cli.icaBogota ? ": en el directorio dice que sí." : ": en el directorio dice que no.") : "."}</small></span></label>
-        ${sel.ica && html`<${L.Field} label="Tipo de cliente (tarifa ReteICA)" id=${id("ica")}><select id=${id("ica")} value=${sel.icaTipo || ""} onChange=${(e) => setSel("icaTipo", e.target.value)}>${G().cfg().icaTipos.map((x) => html`<option key=${x.id} value=${x.id}>${x.label} · ${x.porMil} por mil</option>`)}</select><//>`}
+        ${sel.ica && html`<div class="ica-tarifa"><${L.Field} label="Tarifa ReteICA" id=${id("ica")}><select id=${id("ica")} value=${G().icaSel(sel)} onChange=${(e) => setSel("icaTipo", e.target.value)}>${G().cfg().icaTipos.map((x) => html`<option key=${x.id} value=${x.id}>${G().porMilTxt(x.porMil)} por mil</option>`)}<option value="otra">Otra (escribirla)</option></select><//>
+          ${G().icaSel(sel) === "otra" && html`<${L.Field} label="Tarifa (por mil)" id=${id("icap")}><input id=${id("icap")} type="number" step="0.01" min="0" class="mono" placeholder="Ej.: 11,04" value=${sel.icaPorMil || (sel.icaTipo !== "otra" ? G().tarifaIca(sel) : "") || ""} onInput=${(e) => setSel("icaPorMil", e.target.value)} /><//>`}</div>`}
       </div>
     </div>`;
   }

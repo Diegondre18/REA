@@ -1,2 +1,1 @@
-- El Inicio vuelve a verse completo (la bienvenida al Cerebro ya no sale cortada)
-- Menú lateral: tu perfil queda siempre visible abajo, aunque la ventana no esté en pantalla completa; el menú se desplaza
+- ReteICA: se elige la tarifa 7,66, 8,66 o 9,66 por mil, o se escribe otra; ya no se pregunta el tipo de cliente
