@@ -71,7 +71,7 @@ ol{margin:0;padding-inline-start:20px;font-size:14px}
     <h1>Visor C4D</h1>
     <p>Arrastra un archivo de Cinema 4D o su exportación 3D sobre el visor. Todo se procesa en tu navegador; nada se sube.</p>
   </div>
-  <label class="btn primary">Abrir archivo<input id="file" type="file" accept=".c4d,.glb,.gltf,.fbx,.obj,.stl,.dae"></label>
+  <label class="btn primary">Abrir archivo<input id="file" type="file" accept=".c4d,.glb,.gltf,.fbx,.obj,.stl,.dae" multiple></label>
 </header>
 <main>
   <div id="stage" aria-label="Visor 3D">
@@ -310,7 +310,7 @@ function readFile(file) {
 async function load(file) {
   const name = file.name, ext = name.split('.').pop().toLowerCase();
   if (!['c4d','glb','gltf','fbx','obj','stl','dae'].includes(ext)) {
-    $('#err').textContent = `«${name}» no es un formato compatible. Usa .c4d, .glb, .gltf, .fbx, .obj, .stl o .dae.`;
+    $('#err').textContent = `«${name}» es una imagen u otro archivo que el visor no abre. Para ver el .c4d en 3D, conviértelo antes a .glb con c4d2glb (ver «Archivo Cinema 4D»).`;
     return;
   }
   $('#err').textContent = '';
@@ -419,12 +419,14 @@ $('#previews').onclick = e => { const img = e.target.closest('figure')?.querySel
 $('#big').onclick = () => $('#big').classList.remove('on');
 addEventListener('keydown', e => { if (e.key === 'Escape') $('#big').classList.remove('on'); });
 
-$('#file').onchange = e => { const f = e.target.files[0]; if (f) load(f); e.target.value = ''; };
+const OK = /\.(c4d|glb|gltf|fbx|obj|stl|dae)$/i;
+const pick = list => { const a = [...(list || [])]; return a.find(f => OK.test(f.name)) || a[0]; };
+$('#file').onchange = e => { const f = pick(e.target.files); if (f) load(f); e.target.value = ''; };
 ['dragenter', 'dragover'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); stage.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); stage.classList.remove('over'); }));
-stage.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) load(f); });
+stage.addEventListener('drop', e => { const f = pick(e.dataTransfer.files); if (f) load(f); });
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer?.files[0]; if (f && !stage.contains(e.target)) load(f); });
+addEventListener('drop', e => { e.preventDefault(); const f = pick(e.dataTransfer?.files); if (f && !stage.contains(e.target)) load(f); });
 
 demo();
 </script>
