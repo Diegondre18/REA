@@ -240,7 +240,7 @@
     return html`
       <${PageHead} eyebrow=${html`<a href=${p ? "#proyecto/" + p.id + "/reuniones" : "#reuniones"}>${p ? p.name : "Reuniones"}</a> · ${L.EVENT_KIND[ev.kind].label}`} title=${ev.title}
         sub=${`${L.cap(L.fmtLong(ev.date))}${ev.time ? " · " + ev.time : ""}${ev.duration ? " · " + ev.duration + " min" : ""}${ev.place ? " · " + ev.place : ""}`}>
-        ${ev.meetUrl && html`<a class="btn primary" href=${ev.meetUrl} target="_blank" rel="noreferrer"><${Icon} name="meet" /> Unirse a Meet</a>`}
+        ${ev.meetUrl && html`<a class="btn primary" href=${ev.meetUrl} target="_blank" rel="noreferrer"><${Icon} name="meet" /> ${/meet\.google\.com/.test(ev.meetUrl) ? "Unirse a Meet" : /zoom\.us/.test(ev.meetUrl) ? "Unirse a Zoom" : /teams\./.test(ev.meetUrl) ? "Unirse a Teams" : "Unirse a la reunión"}</a>`}
         ${!ev.gId && html`<a class="btn" href=${L.calendarLink(ev, emails, details)} target="_blank" rel="noreferrer" title="Abre Google Calendar con la reunión ya llenada. Al guardarla, Google le agrega el enlace de Meet."><${Icon} name="calendar" /> Agendar en Google Calendar</a>`}
         <button type="button" class="btn" onClick=${() => L.openSheet("event", ev.id)}><${Icon} name="edit" /> Editar</button>
       <//>

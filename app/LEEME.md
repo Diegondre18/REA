@@ -536,3 +536,10 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - Tu perfil → Google Calendar → «Conectar Google Calendar»: cada persona conecta su cuenta @laparq.com una vez.
 - Las reuniones que agenda una persona conectada se crean en su Google Calendar con enlace de Meet e invitan a los asistentes por correo. Moverlas o cancelarlas en el Cerebro las actualiza en Google; los cambios hechos en Google vuelven al Cerebro cada 5 minutos.
 - Dirección carga una vez el archivo JSON del cliente OAuth («LAP Cerebro Escritorio») en la misma sección; el secreto queda solo en el servidor.
+
+### 2.58.0 — Reuniones de Google Calendar dentro del Cerebro
+
+- Al conectar Google (y una vez al día) se traen todas las reuniones de hoy a 90 días del calendario de la persona; cada 5 minutos, lo que cambió. No se traen la ubicación de trabajo, «fuera de la oficina», «tiempo de concentración» ni las reuniones rechazadas.
+- Las que la persona organiza se pueden mover desde el Cerebro (solo título, hora y lugar; invitados y descripción no se tocan). Las que organiza otra persona solo se cambian desde Google.
+- Una reunión con varias personas del equipo queda una sola vez. Las que tienen invitados de fuera de LAP quedan como «cliente».
+- «Sincronizar ahora» en Tu perfil → Google Calendar envía y trae en el momento.

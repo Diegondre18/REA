@@ -1,4 +1,6 @@
-- Google Calendar: conecta tu cuenta @laparq.com en Tu perfil → Google Calendar y las reuniones que agendes en el Cerebro (o con /reunion en el chat) quedan en tu calendario con su enlace de Meet, e invitan a los asistentes.
-- Si mueves o cancelas la reunión en el Cerebro, se actualiza en Google; si la cambian en Google, el Cerebro la toma en unos minutos.
-- «Enviar mis próximas reuniones» lleva a Google las reuniones que ya tenías agendadas.
-- Dirección carga una sola vez el archivo de Google del estudio; la clave queda solo en el servidor.
+- Google Calendar → Cerebro: al conectar tu cuenta, todas tus reuniones de Google (de hoy a 90 días) entran al Cerebro, con su enlace de Meet, Zoom o Teams, sus invitados del equipo y su descripción.
+- Lo que muevas, cambies o canceles en Google se refleja en el Cerebro en unos minutos. Las reuniones repetitivas entran una por una.
+- Si una reunión la organiza otra persona, aparece en el Cerebro pero los cambios hechos aquí no llegan a Google (Google no lo permite); muévela desde Google.
+- Una misma reunión con varias personas del equipo aparece una sola vez, con todos como asistentes.
+- Si el título trae el código de un proyecto (por ejemplo CP-01), la reunión queda amarrada a ese proyecto.
+- El botón de la reunión dice «Unirse a Meet», «Unirse a Zoom» o «Unirse a Teams» según el enlace.
