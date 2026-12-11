@@ -526,3 +526,7 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - **Chat fijo:** el chat ocupa lo que queda de la ventana; la página ya no se desplaza, solo la conversación, la lista y el panel de detalles por dentro.
 - **＋ de la columna de proyectos:** muestra en la lista tus proyectos activos sin chat para abrir su #general (antes se abría un menú que quedaba escondido).
 - Modo oscuro: la columna de proyectos, el buscador y las tarjetas ya no salen en blanco; la columna no muestra barra de desplazamiento.
+
+### 2.56.2 — Contador sin cortar en la columna de proyectos
+
+- El globito rojo con los mensajes sin leer (en «Todos los chats» y en cada proyecto) se veía cortado; ahora se ve completo.
