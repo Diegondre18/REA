@@ -1,0 +1,44 @@
+name: c4d2glb (Windows)
+
+on:
+  push:
+    paths:
+      - "c4d-viewer/converter/**"
+      - ".github/workflows/c4d2glb.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descargar Cineware SDK (Maxon, gratuito)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://developers.maxon.net/downloads/Cineware_22_008.zip -OutFile cw.zip
+          Expand-Archive cw.zip -DestinationPath cw
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Compilar
+        shell: cmd
+        run: |
+          cl /nologo /O2 /MT /EHsc /std:c++17 /utf-8 /W1 /I cw\includes c4d-viewer\converter\c4d2glb.cpp ^
+            /Fe:c4d2glb.exe /link cw\libraries\win\cinewarelib_2019_MT\cinewarelib_release.lib ^
+            cw\libraries\win\jpeglib_2019_MT\jpeglib_release.lib ws2_32.lib winmm.lib
+
+      - name: Probar con el cubo de ejemplo del SDK
+        shell: pwsh
+        run: |
+          Copy-Item cw\examples\commandline\cube.c4d cube.c4d
+          .\c4d2glb.exe cube.c4d --no-pause -v
+          if (!(Test-Path cube.glb)) { throw "No se generó cube.glb" }
+          python -c "import struct,json;d=open('cube.glb','rb').read();m,v,l=struct.unpack('<III',d[:12]);assert m==0x46546C67 and l==len(d);n=struct.unpack('<I',d[12:16])[0];j=json.loads(d[20:20+n]);print('meshes',len(j['meshes']),'accessors',len(j['accessors']))"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c4d2glb-windows
+          path: |
+            c4d2glb.exe
+            c4d-viewer/converter/LEEME.txt

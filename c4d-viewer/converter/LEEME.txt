@@ -1,0 +1,15 @@
+c4d2glb - Convierte archivos de Cinema 4D (.c4d) a .glb sin tener Cinema 4D
+============================================================================
+
+1. Arrastra tu archivo .c4d encima de c4d2glb.exe.
+2. Espera a que termine (con archivos grandes puede tardar unos minutos).
+3. Aparecerá un archivo .glb con el mismo nombre al lado del .c4d.
+4. Abre el Visor C4D y arrastra ese .glb para verlo en 3D.
+
+Texturas: si el archivo usa imágenes JPG o PNG, ponlas junto al .c4d o en una
+carpeta "tex" a su lado para que se incluyan en el .glb.
+
+Windows puede mostrar un aviso de SmartScreen la primera vez porque el programa
+no está firmado: pulsa "Más información" > "Ejecutar de todas formas".
+
+Usa Cineware SDK, la librería gratuita de Maxon para leer archivos .c4d.
