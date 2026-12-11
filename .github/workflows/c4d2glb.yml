@@ -26,7 +26,7 @@ jobs:
         run: |
           cl /nologo /O2 /MT /EHsc /std:c++17 /utf-8 /W1 /I cw\includes c4d-viewer\converter\c4d2glb.cpp ^
             /Fe:c4d2glb.exe /link cw\libraries\win\cinewarelib_2019_MT\cinewarelib_release.lib ^
-            cw\libraries\win\jpeglib_2019_MT\jpeglib_release.lib ws2_32.lib winmm.lib
+            cw\libraries\win\jpeglib_2019_MT\jpeglib_release.lib ws2_32.lib winmm.lib ole32.lib rpcrt4.lib advapi32.lib user32.lib shell32.lib
 
       - name: Probar con el cubo de ejemplo del SDK
         shell: pwsh
