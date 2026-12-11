@@ -489,3 +489,14 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - **Anotación:** una tarjeta con el nombre de quien la escribe y la fecha, para comentar sobre el tablero.
 - **Ordenar:** Duplicar (Ctrl+D), Al frente y Atrás. Todo se mueve, se cambia de tamaño y se borra (Supr) como las notas, y se puede deshacer con Ctrl+Z.
 - El servidor agrega el campo `forma` a `libreta_items` (migración `1766500000_tablero_dibujo.js`).
+
+### 2.54.0 — Chat en burbujas con notas de voz (parte 1 del chat nuevo)
+
+- **Burbujas:** tus mensajes van a la derecha en azul y los de los demás a la izquierda; los seguidos de la misma persona se agrupan. En los grupos sale el nombre de quien escribe, cada persona con su color.
+- **Al pasar el mouse por un mensaje:** 😀 reaccionar (6 rápidas o ＋ para más; una reacción por persona y se quita tocándola de nuevo), ↩ responder citando, 📌 fijar, y ⋯ para copiar, editar o borrar.
+- **Responder citando:** el mensaje nuevo lleva la cita; al tocarla se va al mensaje original.
+- **Fijados:** quedan en una franja arriba de la conversación (hasta 10; con «Siguiente» se pasan). Cualquiera de la conversación puede fijar o quitar.
+- **Notas de voz:** con el campo vacío, el botón redondo es un micrófono: se toca, se habla y se envía con ➤ (o Cancelar). Máximo 5 minutos. Se escuchan en la misma burbuja y se puede adelantar tocando las barras. Windows tiene que permitir el micrófono a las apps de escritorio (Configuración → Privacidad → Micrófono).
+- **✓ y ✓✓:** ✓ enviado; ✓✓ cuando ya lo leyeron (en grupos, cuando lo leyeron todos).
+- **Lista de chats:** filtros Todos, No leídos, Proyectos, Grupos y Directos (recuerda el último que usaste).
+- Servidor: campos nuevos en `mensajes` (respondeA, reacciones, fijado, voz, duracion) y las rutas `/api/lap/chat/reaccion` y `/api/lap/chat/fijar`, que revisan que la persona esté en la conversación. Migración `1766600000_chat_burbujas.js`.

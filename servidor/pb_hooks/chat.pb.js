@@ -48,11 +48,17 @@ onRecordUpdateRequest((e) => {
 onRecordCreateRequest((e) => {
   const r = e.record;
   if (!r.getString("texto").trim() && !r.getString("adjunto") && !r.get("enlace")) throw new BadRequestError("El mensaje está vacío.");
-  r.set("editado", false); r.set("borrado", false);
+  r.set("editado", false); r.set("borrado", false); r.set("fijado", false); r.set("fijadoPor", ""); r.set("reacciones", null);
+  let conArchivo = !!r.getString("adjunto");
+  try { conArchivo = conArchivo || r.getUnsavedFiles("adjunto").length > 0; } catch (err) { /* versión sin ese método */ }
+  if (!conArchivo) { r.set("voz", false); r.set("duracion", 0); }
+  // Solo se puede citar un mensaje de la misma conversación.
+  const cita = r.getString("respondeA");
+  if (cita) { try { const o = e.app.findRecordById("mensajes", cita); if (o.getString("chat") !== r.getString("chat")) r.set("respondeA", ""); } catch (err) { r.set("respondeA", ""); } }
   e.next();
   try {
     const c = e.app.findRecordById("chats", r.getString("chat"));
-    const txt = r.getString("texto").trim() || (r.getString("adjunto") ? "📎 Archivo" : "🔗 Enlace");
+    const txt = r.getBool("voz") ? "🎤 Nota de voz" + (r.getString("texto").trim() ? ": " + r.getString("texto").trim() : "") : r.getString("texto").trim() || (r.getString("adjunto") ? "📎 Archivo" : "🔗 Enlace");
     c.set("ultimo", txt.slice(0, 200));
     c.set("ultimoAt", new Date().toISOString());
     c.set("ultimoAutor", r.getString("autor"));
@@ -64,7 +70,7 @@ onRecordCreateRequest((e) => {
 onRecordUpdateRequest((e) => {
   const r = e.record, antes = r.original();
   if (antes.getBool("borrado")) throw new BadRequestError("Ese mensaje ya se borró.");
-  if (r.getBool("borrado")) { r.set("texto", ""); r.set("adjunto", null); r.set("enlace", null); r.set("editado", false); }
+  if (r.getBool("borrado")) { r.set("texto", ""); r.set("adjunto", null); r.set("enlace", null); r.set("editado", false); r.set("fijado", false); r.set("reacciones", null); r.set("voz", false); }
   else if (r.getString("texto") !== antes.getString("texto")) r.set("editado", true);
   e.next();
   try {
@@ -85,3 +91,36 @@ onRecordUpdateRequest((e) => {
     if (nuevos.length) { c.set("miembros", actuales.concat(nuevos)); c.set("nombre", e.record.getString("name")); e.app.save(c); }
   } catch (err) { /* el proyecto no tiene grupo */ }
 }, "proyectos");
+
+// Reaccionar a un mensaje (o quitar la reacción) y fijarlo arriba de la conversación: lo puede hacer
+// cualquiera de la conversación, así que lo cambia el servidor después de revisar que la persona está en ella.
+routerAdd("POST", "/api/lap/chat/reaccion", (e) => {
+  const b = e.requestInfo().body || {};
+  const emoji = String(b.emoji || "").slice(0, 16);
+  if (!emoji) throw new BadRequestError("Falta la reacción.");
+  const m = require(`${__hooks}/lib.js`).mensajeDeMiChat(e, b.mensaje);
+  let rx = {};
+  try { rx = JSON.parse(JSON.stringify(m.get("reacciones") || {})) || {}; } catch (err) { rx = {}; }
+  if (typeof rx !== "object" || Array.isArray(rx)) rx = {};
+  const yo = e.auth.id;
+  const ya = (rx[emoji] || []).indexOf(yo) >= 0;
+  // Una reacción por persona: al elegir otra se quita la anterior.
+  for (const k of Object.keys(rx)) { rx[k] = (rx[k] || []).filter((u) => u !== yo); if (!rx[k].length) delete rx[k]; }
+  if (!ya) { if (Object.keys(rx).length >= 20 && !rx[emoji]) throw new BadRequestError("Demasiadas reacciones distintas."); rx[emoji] = (rx[emoji] || []).concat([yo]); }
+  m.set("reacciones", Object.keys(rx).length ? rx : null);
+  e.app.save(m);
+  return e.json(200, m);
+}, $apis.requireAuth("users"));
+routerAdd("POST", "/api/lap/chat/fijar", (e) => {
+  const b = e.requestInfo().body || {};
+  const m = require(`${__hooks}/lib.js`).mensajeDeMiChat(e, b.mensaje);
+  const fijar = !!b.fijar;
+  if (fijar) {
+    const ya = e.app.findRecordsByFilter("mensajes", "chat = {:c} && fijado = true", "", 50, 0, { c: m.getString("chat") });
+    if (ya.length >= 10) throw new BadRequestError("Ya hay 10 mensajes fijados en esta conversación. Quita uno primero.");
+  }
+  m.set("fijado", fijar);
+  m.set("fijadoPor", fijar ? e.auth.id : "");
+  e.app.save(m);
+  return e.json(200, m);
+}, $apis.requireAuth("users"));

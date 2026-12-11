@@ -1,3 +1,4 @@
-- Tableros: pincel, resaltador, líneas, flechas, formas, iconos, anotaciones y borrador
-- Colores de tinta, grosor, líneas punteadas y formas con relleno
-- Duplicar (Ctrl+D), traer al frente o enviar atrás, y atajos de teclado para cada herramienta
+- Chat nuevo en burbujas: tus mensajes a la derecha en azul y los del equipo a la izquierda
+- Notas de voz: toca el micrófono, habla y envía
+- Responder citando un mensaje, reacciones con emoji y mensajes fijados arriba
+- ✓✓ cuando ya leyeron tu mensaje, y filtros: No leídos, Proyectos, Grupos y Directos

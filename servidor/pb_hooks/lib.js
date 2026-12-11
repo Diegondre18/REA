@@ -631,7 +631,18 @@ function recordarPremio(app) {
   for (const u of gente) notificar(app, u.id, "premio", "Falta el premio del ranking de " + cuando, "Ponlo en Inicio o en el ranking: el equipo ve por qué compite.", "#inicio");
 }
 
+// Un mensaje de una conversación en la que está quien pregunta (para reaccionar o fijar).
+function mensajeDeMiChat(e, id) {
+  let m;
+  try { m = e.app.findRecordById("mensajes", String(id || "")); } catch (err) { throw new NotFoundError("Ese mensaje ya no existe."); }
+  const c = e.app.findRecordById("chats", m.getString("chat"));
+  if (c.getStringSlice("miembros").indexOf(e.auth.id) < 0) throw new ForbiddenError("No estás en esa conversación.");
+  if (m.getBool("borrado")) throw new BadRequestError("Ese mensaje se borró.");
+  return m;
+}
+
 module.exports = {
+  mensajeDeMiChat,
   aCargo, estaACargo, integrantesTodos, necesitaConfirmar,
   validarCargo, cumpleanos, conflictoAusencia, validarMuneco, aviso, toque, responderToque, resumenSemana,
   avisarRevision, validarPersona, avisarVisto, recordatorios, limpiar,
