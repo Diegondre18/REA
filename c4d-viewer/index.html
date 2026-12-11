@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visor C4D</title>
+<meta name="claude:search" content="Visor en el navegador para archivos de Cinema 4D (.c4d) y sus exportaciones 3D. Arrastra un archivo: de un .c4d muestra la información del archivo y las vistas previas incrustadas; de un .glb, .gltf, .fbx, .obj, .stl o .dae muestra el modelo en 3D con órbita, malla de alambre, lista de objetos y animaciones. Interfaz oscura tipo sala de control con un gran visor 3D.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#ffffff,#202428);--ink:light-dark(#0b0d0f,#eef1f3);--mute:light-dark(#4b545c,#9aa4ad);--line:light-dark(#b9c1c8,#2f353b);--red:#e8251a;--view:#0f1113}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(28px,4vw,40px)}h2{font-size:18px;margin-bottom:10px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:20px clamp(16px,3vw,32px) 14px;max-width:1400px;margin:auto}
+header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:0 clamp(16px,3vw,32px) 32px;max-width:1400px;margin:auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+#stage{position:relative;background:var(--view);border-radius:6px;overflow:hidden;height:min(72vh,760px);min-height:380px;outline:3px dashed transparent;outline-offset:-10px;transition:outline-color .15s}
+#stage.over{outline-color:var(--red)}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;left:12px;top:12px;right:12px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+#hud>*{pointer-events:auto}
+.chip{background:rgba(15,17,19,.78);color:#eef1f3;border:1px solid #2f353b;border-radius:4px;padding:6px 10px;font-size:13px}
+#name{font-weight:600}
+#tools{position:absolute;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px;justify-content:end}
+button,.btn{font:500 14px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:4px;border:1px solid #2f353b;background:#1b1f23;color:#eef1f3;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button[aria-pressed=true]{background:var(--red);border-color:var(--red)}
+button:focus-visible,.btn:focus-within{outline:2px solid var(--red);outline-offset:2px}
+.btn.primary{background:var(--red);border-color:var(--red)}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+#overlay{position:absolute;inset:0;display:none;place-items:center;background:rgba(15,17,19,.82);color:#eef1f3;text-align:center;padding:24px}
+#overlay.on{display:grid}
+#bar{width:min(320px,70vw);height:6px;background:#2f353b;border-radius:3px;margin:12px auto 0;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--red)}
+aside{display:flex;flex-direction:column;gap:16px}
+section.card{background:var(--panel);border-radius:6px;padding:16px;border:1px solid var(--line)}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0;font-size:14px}
+dt{color:var(--mute)}dd{margin:0;font-weight:500;overflow-wrap:anywhere;text-align:end}
+#tree{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto;font-size:14px}
+#tree li{display:flex;align-items:center;gap:8px;padding:2px 0;border-bottom:1px solid var(--line)}
+#tree label{display:flex;align-items:center;gap:8px;flex:1;min-height:36px;cursor:pointer;overflow:hidden}
+#tree span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tree small{color:var(--mute);margin-inline-start:auto;flex:none}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--red);flex:none}
+.empty{color:var(--mute);font-size:14px;margin:0}
+#c4d{display:none}
+#c4d.on{display:block}
+#c4d p{font-size:14px;margin:0 0 10px}
+#previews{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:10px 0}
+#previews figure{margin:0;background:var(--view);border-radius:4px;overflow:hidden;cursor:zoom-in}
+#previews img{display:block;width:100%;height:auto}
+#previews figcaption{font-size:12px;color:#9aa4ad;padding:4px 6px}
+ol{margin:0;padding-inline-start:20px;font-size:14px}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+#big{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;place-items:center;padding:20px;z-index:9;cursor:zoom-out}
+#big.on{display:grid}#big img{max-width:100%;max-height:100%}
+#err{color:var(--red);font-size:14px;font-weight:500;margin:0}
+[hidden]{display:none!important}
+#pv{position:absolute;inset:0;background:var(--view);color:#eef1f3;display:grid;place-items:center;padding:64px 16px 72px;text-align:center}
+#pv img{max-width:100%;max-height:100%;object-fit:contain;border-radius:4px}
+#pv p{max-width:44ch;color:#9aa4ad;margin:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Visor C4D</h1>
+    <p>Arrastra un archivo de Cinema 4D o su exportación 3D sobre el visor. Todo se procesa en tu navegador; nada se sube.</p>
+  </div>
+  <label class="btn primary">Abrir archivo<input id="file" type="file" accept=".c4d,.glb,.gltf,.fbx,.obj,.stl,.dae"></label>
+</header>
+<main>
+  <div id="stage" aria-label="Visor 3D">
+    <div id="pv" hidden></div>
+    <div id="hud"><span class="chip" id="name">Cargando visor…</span><span class="chip" id="stats"></span></div>
+    <div id="tools">
+      <button id="bWire" aria-pressed="false">Alambre</button>
+      <button id="bGrid" aria-pressed="true">Rejilla</button>
+      <button id="bSpin" aria-pressed="false">Girar</button>
+      <button id="bAnim" aria-pressed="false" hidden>Animación</button>
+      <button id="bFit">Encuadrar</button>
+    </div>
+    <div id="overlay"><div><div id="ovText">Leyendo archivo…</div><div id="bar"><i></i></div></div></div>
+  </div>
+  <aside>
+    <section class="card" id="c4d" aria-live="polite">
+      <h2>Archivo Cinema 4D</h2>
+      <p>El formato .c4d es cerrado: ningún navegador puede reconstruir su geometría. Esto es lo que se pudo leer del archivo:</p>
+      <dl id="c4dInfo"></dl>
+      <div id="previews"></div>
+      <p class="note" id="prevNote"></p>
+      <h2 style="margin-top:14px">Para verlo en 3D</h2>
+      <ol>
+        <li>Abre el archivo en Cinema 4D.</li>
+        <li>Archivo › Exportar › <b>glTF (.glb)</b> o <b>FBX</b>.</li>
+        <li>Arrastra el archivo exportado aquí.</li>
+      </ol>
+      <p class="note">glTF conserva mejor materiales y animación; FBX es la opción más compatible.</p>
+    </section>
+    <section class="card">
+      <h2>Información</h2>
+      <dl id="info"></dl>
+      <p id="err"></p>
+    </section>
+    <section class="card">
+      <h2>Objetos</h2>
+      <ul id="tree"></ul>
+    </section>
+    <section class="card">
+      <h2>Controles</h2>
+      <dl>
+        <dt>Orbitar</dt><dd>Arrastrar / un dedo</dd>
+        <dt>Desplazar</dt><dd>Clic derecho / dos dedos</dd>
+        <dt>Zoom</dt><dd>Rueda / pellizcar</dd>
+        <dt>Formatos</dt><dd>.c4d .glb .gltf .fbx .obj .stl .dae</dd>
+      </dl>
+    </section>
+  </aside>
+</main>
+<div id="big"><img alt="Vista previa ampliada"></div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtBytes = n => n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1) + ' KB' : (n/1048576).toFixed(1) + ' MB';
+const fmtNum = n => n.toLocaleString('es');
+
+const stage = $('#stage');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f1113);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(5, 10, 7);
+scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x334455, 0.6));
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+let grid = null, root = null, mixer = null, actions = [];
+const clock = new THREE.Clock();
+
+const ro = new ResizeObserver(() => {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+});
+ro.observe(stage);
+
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  if (mixer) mixer.update(dt);
+  controls.update();
+  renderer.render(scene, camera);
+});
+
+function overlay(on, text) {
+  $('#overlay').classList.toggle('on', on);
+  if (text) $('#ovText').textContent = text;
+  if (!on) $('#bar i').style.width = '0';
+}
+function progress(p) { $('#bar i').style.width = Math.round(p * 100) + '%'; }
+
+function setInfo(rows) {
+  $('#info').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+}
+
+function clearModel() {
+  if (root) {
+    scene.remove(root);
+    root.traverse(o => {
+      o.geometry?.dispose();
+      [].concat(o.material || []).forEach(m => { for (const k in m) m[k]?.isTexture && m[k].dispose(); m.dispose(); });
+    });
+  }
+  root = null; mixer = null; actions = [];
+  $('#bAnim').hidden = true;
+  $('#tree').innerHTML = '';
+  $('#err').textContent = '';
+}
+
+function frame() {
+  if (!root) return;
+  const box = new THREE.Box3().setFromObject(root);
+  if (box.isEmpty()) return;
+  const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+  const r = size.length() / 2 || 1;
+  const d = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
+  camera.near = d / 1000; camera.far = d * 100; camera.updateProjectionMatrix();
+  camera.position.copy(center).add(new THREE.Vector3(1, 0.7, 1.2).normalize().multiplyScalar(d));
+  controls.target.copy(center);
+  controls.update();
+  if (grid) scene.remove(grid);
+  const g = Math.pow(10, Math.ceil(Math.log10(Math.max(size.x, size.z) * 2 || 1)));
+  grid = new THREE.GridHelper(g, 20, 0xe8251a, 0x2f353b);
+  grid.position.set(center.x, box.min.y, center.z);
+  grid.visible = $('#bGrid').getAttribute('aria-pressed') === 'true';
+  scene.add(grid);
+}
+
+function showModel(obj, name, ext, bytes, clips) {
+  clearModel();
+  root = obj;
+  $('#pv').hidden = true;
+  $('#tools').hidden = false;
+  scene.add(root);
+  let meshes = 0, tris = 0, verts = 0;
+  const mats = new Set();
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    meshes++;
+    const g = o.geometry;
+    const v = g.attributes.position?.count || 0;
+    verts += v;
+    tris += g.index ? g.index.count / 3 : v / 3;
+    [].concat(o.material).forEach(m => mats.add(m));
+  });
+  applyWire();
+  frame();
+  $('#name').textContent = name;
+  $('#stats').textContent = `${fmtNum(meshes)} mallas · ${fmtNum(Math.round(tris))} triángulos`;
+  setInfo([['Archivo', name], ['Formato', ext.toUpperCase()], ['Tamaño', bytes ? fmtBytes(bytes) : '—'], ['Mallas', fmtNum(meshes)], ['Triángulos', fmtNum(Math.round(tris))], ['Vértices', fmtNum(verts)], ['Materiales', fmtNum(mats.size)], ['Animaciones', fmtNum(clips?.length || 0)]]);
+  buildTree();
+  if (clips?.length) {
+    mixer = new THREE.AnimationMixer(root);
+    actions = clips.map(c => mixer.clipAction(c));
+    actions.forEach(a => a.play());
+    $('#bAnim').hidden = false;
+    $('#bAnim').setAttribute('aria-pressed', 'true');
+  }
+}
+
+function buildTree() {
+  const items = [];
+  root.traverse(o => { if (o !== root && (o.isMesh || (o.children.length && o.parent === root))) items.push(o); });
+  const list = items.slice(0, 400);
+  $('#tree').innerHTML = list.length ? list.map((o, i) => {
+    const t = o.isMesh ? fmtNum(Math.round((o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3)) + ' tri' : 'grupo';
+    return `<li><label><input type="checkbox" checked data-i="${i}"><span>${esc(o.name || (o.isMesh ? 'Malla' : 'Grupo') + ' ' + (i + 1))}</span><small>${t}</small></label></li>`;
+  }).join('') + (items.length > 400 ? `<li class="empty">… y ${fmtNum(items.length - 400)} más</li>` : '') : '<li class="empty">Sin objetos</li>';
+  $('#tree').onchange = e => { const o = list[e.target.dataset.i]; if (o) o.visible = e.target.checked; };
+}
+
+function applyWire() {
+  const on = $('#bWire').getAttribute('aria-pressed') === 'true';
+  root?.traverse(o => o.isMesh && [].concat(o.material).forEach(m => { m.wireframe = on; }));
+}
+
+function toggle(btn, fn) {
+  btn.onclick = () => { const on = btn.getAttribute('aria-pressed') !== 'true'; btn.setAttribute('aria-pressed', on); fn(on); };
+}
+toggle($('#bWire'), applyWire);
+toggle($('#bGrid'), on => { if (grid) grid.visible = on; });
+toggle($('#bSpin'), on => { controls.autoRotate = on; });
+toggle($('#bAnim'), on => actions.forEach(a => { a.paused = !on; }));
+$('#bFit').onclick = frame;
+
+/* ---------- demo scene ---------- */
+function demo() {
+  const g = new THREE.Group();
+  const conc = new THREE.MeshStandardMaterial({color: 0xcfd3d6, roughness: 0.85});
+  const dark = new THREE.MeshStandardMaterial({color: 0x2a2e33, roughness: 0.6});
+  const glass = new THREE.MeshPhysicalMaterial({color: 0x9fb8c8, roughness: 0.05, transmission: 0.6, transparent: true, opacity: 0.55});
+  const red = new THREE.MeshStandardMaterial({color: 0xe8251a, roughness: 0.5});
+  const add = (geo, mat, x, y, z, name) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.name = name; g.add(m); return m; };
+  add(new THREE.BoxGeometry(12, 0.4, 8), conc, 0, 0.2, 0, 'Plataforma');
+  add(new THREE.BoxGeometry(10, 0.3, 6.4), conc, 0, 3.55, 0, 'Losa de cubierta');
+  for (const [x, z] of [[-4.6, -2.8], [4.6, -2.8], [-4.6, 2.8], [4.6, 2.8], [0, -2.8], [0, 2.8]])
+    add(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 24), dark, x, 2, z, 'Pilar');
+  add(new THREE.BoxGeometry(6, 3, 0.05), glass, -1.4, 1.9, 1.6, 'Muro de vidrio');
+  add(new THREE.BoxGeometry(0.3, 3, 4), conc, 2.6, 1.9, -0.4, 'Muro de hormigón');
+  add(new THREE.BoxGeometry(2.4, 0.9, 0.9), red, -2.5, 0.85, -1.2, 'Banco');
+  const t = add(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshStandardMaterial({color: 0x5c7a5a, roughness: 0.9}), 5.2, 1.6, 2.6, 'Árbol');
+  add(new THREE.CylinderGeometry(0.08, 0.1, 1, 12), dark, 5.2, 0.9, 2.6, 'Tronco');
+  t.scale.set(1, 1.2, 1);
+  showModel(g, 'Escena de ejemplo', 'demo', 0, []);
+  setInfo([['Escena', 'Pabellón de ejemplo'], ['Estado', 'Abre un archivo para empezar']]);
+}
+
+/* ---------- file reading ---------- */
+function readFile(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onprogress = e => e.lengthComputable && progress(e.loaded / e.total * 0.6);
+    r.onload = () => res(r.result);
+    r.onerror = () => rej(r.error);
+    r.readAsArrayBuffer(file);
+  });
+}
+
+async function load(file) {
+  const name = file.name, ext = name.split('.').pop().toLowerCase();
+  $('#c4d').classList.remove('on');
+  overlay(true, `Leyendo ${name}…`);
+  try {
+    const buf = await readFile(file);
+    if (ext === 'c4d') { await inspectC4D(buf, name); return; }
+    overlay(true, 'Construyendo el modelo…');
+    progress(0.75);
+    let obj, clips = [];
+    if (ext === 'glb' || ext === 'gltf') {
+      const {GLTFLoader} = await import('three/addons/loaders/GLTFLoader.js');
+      const gltf = await new GLTFLoader().parseAsync(buf, '');
+      obj = gltf.scene; clips = gltf.animations;
+    } else if (ext === 'fbx') {
+      const {FBXLoader} = await import('three/addons/loaders/FBXLoader.js');
+      obj = new FBXLoader().parse(buf, ''); clips = obj.animations;
+    } else if (ext === 'obj') {
+      const {OBJLoader} = await import('three/addons/loaders/OBJLoader.js');
+      obj = new OBJLoader().parse(new TextDecoder().decode(buf));
+    } else if (ext === 'stl') {
+      const {STLLoader} = await import('three/addons/loaders/STLLoader.js');
+      const geo = new STLLoader().parse(buf); geo.computeVertexNormals();
+      obj = new THREE.Group(); obj.add(Object.assign(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color: 0xcfd3d6, roughness: 0.6})), {name: 'STL'}));
+    } else if (ext === 'dae') {
+      const {ColladaLoader} = await import('three/addons/loaders/ColladaLoader.js');
+      const dae = new ColladaLoader().parse(new TextDecoder().decode(buf), '');
+      obj = dae.scene; clips = dae.animations || obj.animations;
+    } else throw new Error('Formato no compatible: .' + ext);
+    // FBX/OBJ from C4D are often in cm and materials without normals look flat; normalise a little
+    obj.traverse(o => { if (o.isMesh && !o.geometry.attributes.normal) o.geometry.computeVertexNormals(); });
+    const holder = new THREE.Group(); holder.add(obj);
+    showModel(holder, name, ext, buf.byteLength, clips);
+  } catch (e) {
+    console.error(e);
+    $('#err').textContent = 'No se pudo abrir el archivo: ' + (e.message || e);
+  } finally { overlay(false); }
+}
+
+/* ---------- .c4d inspection ---------- */
+function findSeq(u8, seq, from) {
+  outer: for (let i = from; i <= u8.length - seq.length; i++) {
+    if (u8[i] !== seq[0]) continue;
+    for (let j = 1; j < seq.length; j++) if (u8[i + j] !== seq[j]) continue outer;
+    return i;
+  }
+  return -1;
+}
+
+function decodeImg(blob) {
+  return new Promise(res => {
+    const url = URL.createObjectURL(blob), img = new Image();
+    img.onload = () => res(img.naturalWidth >= 32 && img.naturalHeight >= 32 ? {url, w: img.naturalWidth, h: img.naturalHeight, size: blob.size} : (URL.revokeObjectURL(url), null));
+    img.onerror = () => { URL.revokeObjectURL(url); res(null); };
+    img.src = url;
+  });
+}
+
+async function inspectC4D(buf, name) {
+  const u8 = new Uint8Array(buf);
+  overlay(true, 'Buscando vistas previas incrustadas…');
+  const head = Array.from(u8.slice(0, 16)).map(b => b >= 32 && b < 127 ? String.fromCharCode(b) : '·').join('');
+  const isC4D = /C4D/.test(head);
+  const candidates = [];
+  const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], IEND = [0x49, 0x45, 0x4e, 0x44];
+  for (let i = findSeq(u8, PNG, 0); i >= 0 && candidates.length < 40; i = findSeq(u8, PNG, i + 8)) {
+    const e = findSeq(u8, IEND, i + 8);
+    if (e < 0) break;
+    candidates.push(new Blob([u8.subarray(i, e + 8)], {type: 'image/png'}));
+    progress(0.6 + 0.2 * i / u8.length);
+  }
+  const SOI = [0xff, 0xd8, 0xff], EOI = [0xff, 0xd9];
+  for (let i = findSeq(u8, SOI, 0); i >= 0 && candidates.length < 80; ) {
+    const e = findSeq(u8, EOI, i + 3);
+    if (e < 0) break;
+    candidates.push(new Blob([u8.subarray(i, e + 2)], {type: 'image/jpeg'}));
+    i = findSeq(u8, SOI, e + 2);
+    progress(0.8 + 0.2 * i / u8.length);
+  }
+  const imgs = (await Promise.all(candidates.map(decodeImg))).filter(Boolean).sort((a, b) => b.w * b.h - a.w * a.h);
+
+  $('#c4dInfo').innerHTML = [
+    ['Archivo', name], ['Tamaño', fmtBytes(u8.length)],
+    ['Cabecera', head], ['Firma Cinema 4D', isC4D ? 'Válida' : 'No reconocida'],
+    ['Imágenes incrustadas', fmtNum(imgs.length)]
+  ].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  $('#previews').innerHTML = imgs.map(m => `<figure><img src="${m.url}" alt="Vista previa incrustada"><figcaption>${m.w}×${m.h} · ${fmtBytes(m.size)}</figcaption></figure>`).join('');
+  $('#prevNote').textContent = imgs.length
+    ? 'Incluye la miniatura que guarda Cinema 4D y las texturas empaquetadas en el archivo. Toca una para ampliarla.'
+    : 'Este archivo no tiene vistas previas ni texturas incrustadas legibles.';
+  $('#c4d').classList.add('on');
+  $('#c4d').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest'});
+  $('#pv').innerHTML = imgs.length ? `<img src="${imgs[0].url}" alt="Vista previa incrustada en el archivo">` : '<p>Este .c4d no trae vista previa. Exporta a glTF o FBX desde Cinema 4D para verlo en 3D.</p>';
+  $('#pv').hidden = false;
+  $('#tools').hidden = true;
+  $('#name').textContent = name;
+  $('#stats').textContent = imgs.length ? 'Vista previa incrustada' : 'Sin vista previa';
+  setInfo([['Archivo', name], ['Formato', 'Cinema 4D (.c4d)'], ['Tamaño', fmtBytes(u8.length)], ['Geometría 3D', 'No legible fuera de Cinema 4D']]);
+  if (!isC4D) $('#err').textContent = 'La cabecera no parece de Cinema 4D; puede que el archivo esté dañado o no sea un .c4d.';
+  else $('#err').textContent = '';
+}
+
+$('#previews').onclick = e => { const img = e.target.closest('figure')?.querySelector('img'); if (img) { $('#big img').src = img.src; $('#big').classList.add('on'); } };
+$('#big').onclick = () => $('#big').classList.remove('on');
+addEventListener('keydown', e => { if (e.key === 'Escape') $('#big').classList.remove('on'); });
+
+$('#file').onchange = e => { const f = e.target.files[0]; if (f) load(f); e.target.value = ''; };
+['dragenter', 'dragover'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); stage.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); stage.classList.remove('over'); }));
+stage.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) load(f); });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer?.files[0]; if (f && !stage.contains(e.target)) load(f); });
+
+demo();
+</script>
+</body>
+</html>
