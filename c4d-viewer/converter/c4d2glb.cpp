@@ -13,6 +13,9 @@
 //    texturas de color en JPG/PNG (incrustadas en el .glb si se encuentran).
 // Qué no: luces, cámaras, animación, materiales procedurales.
 
+#ifdef _WIN32
+#define NOMINMAX
+#endif
 #include "c4d.h"
 #include "c4d_browsecontainer.h"
 #include "parameter_ids/material/mbase.h"
@@ -28,6 +31,8 @@
 #include <algorithm>
 
 #ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif
 
