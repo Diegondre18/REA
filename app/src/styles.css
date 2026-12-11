@@ -2001,3 +2001,4 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; margin: 0 0.04
 .ma-rx { color: var(--fg); }
 .msg-acciones .ma-rx { display: grid; place-items: center; }
 .con-chat { padding-bottom: 14px !important; }
+.g-ok { color: #30a46c; font-weight: 600; }

@@ -1,1 +1,4 @@
-- El número de mensajes sin leer en la columna de proyectos del chat ya no sale cortado
+- Google Calendar: conecta tu cuenta @laparq.com en Tu perfil → Google Calendar y las reuniones que agendes en el Cerebro (o con /reunion en el chat) quedan en tu calendario con su enlace de Meet, e invitan a los asistentes.
+- Si mueves o cancelas la reunión en el Cerebro, se actualiza en Google; si la cambian en Google, el Cerebro la toma en unos minutos.
+- «Enviar mis próximas reuniones» lleva a Google las reuniones que ya tenías agendadas.
+- Dirección carga una sola vez el archivo de Google del estudio; la clave queda solo en el servidor.

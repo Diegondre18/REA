@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("lap", {
+  googleOAuth: (clientId, loginHint) => ipcRenderer.invoke("google-oauth", clientId, loginHint),
   openPath: (p) => ipcRenderer.invoke("open-path", p),
   pathExists: (p) => ipcRenderer.invoke("path-exists", p),
   pickFolder: (start) => ipcRenderer.invoke("pick-folder", start),

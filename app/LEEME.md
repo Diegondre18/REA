@@ -530,3 +530,9 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 ### 2.56.2 — Contador sin cortar en la columna de proyectos
 
 - El globito rojo con los mensajes sin leer (en «Todos los chats» y en cada proyecto) se veía cortado; ahora se ve completo.
+
+### 2.57.0 — Google Calendar
+
+- Tu perfil → Google Calendar → «Conectar Google Calendar»: cada persona conecta su cuenta @laparq.com una vez.
+- Las reuniones que agenda una persona conectada se crean en su Google Calendar con enlace de Meet e invitan a los asistentes por correo. Moverlas o cancelarlas en el Cerebro las actualiza en Google; los cambios hechos en Google vuelven al Cerebro cada 5 minutos.
+- Dirección carga una vez el archivo JSON del cliente OAuth («LAP Cerebro Escritorio») en la misma sección; el secreto queda solo en el servidor.

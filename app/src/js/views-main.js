@@ -241,12 +241,13 @@
       <${PageHead} eyebrow=${html`<a href=${p ? "#proyecto/" + p.id + "/reuniones" : "#reuniones"}>${p ? p.name : "Reuniones"}</a> · ${L.EVENT_KIND[ev.kind].label}`} title=${ev.title}
         sub=${`${L.cap(L.fmtLong(ev.date))}${ev.time ? " · " + ev.time : ""}${ev.duration ? " · " + ev.duration + " min" : ""}${ev.place ? " · " + ev.place : ""}`}>
         ${ev.meetUrl && html`<a class="btn primary" href=${ev.meetUrl} target="_blank" rel="noreferrer"><${Icon} name="meet" /> Unirse a Meet</a>`}
-        <a class="btn" href=${L.calendarLink(ev, emails, details)} target="_blank" rel="noreferrer" title="Abre Google Calendar con la reunión ya llenada. Al guardarla, Google le agrega el enlace de Meet."><${Icon} name="calendar" /> Agendar en Google Calendar</a>
+        ${!ev.gId && html`<a class="btn" href=${L.calendarLink(ev, emails, details)} target="_blank" rel="noreferrer" title="Abre Google Calendar con la reunión ya llenada. Al guardarla, Google le agrega el enlace de Meet."><${Icon} name="calendar" /> Agendar en Google Calendar</a>`}
         <button type="button" class="btn" onClick=${() => L.openSheet("event", ev.id)}><${Icon} name="edit" /> Editar</button>
       <//>
       <div class="grid">
         <${Panel} title="Asisten" cls="span-12" action=${html`<span class="tag">${attendees.length}</span>`}>
           <div class="people static">${attendees.map((a) => html`<span class="pill" key=${a}><${Avatar} id=${a} /> ${q.name(a)}</span>`)}</div>
+          ${L.GoogleEstado && html`<${L.GoogleEstado} ev=${ev} />`}
           ${ev.agenda && html`<p class="agenda">${ev.agenda}</p>`}
         <//>
         ${!isComite && html`<${Panel} title="Contenido para esta reunión" cls="span-12" action=${html`<div class="inline"><span class="tag">${tasks.length ? `${done} de ${tasks.length} listos` : ""}</span><button type="button" class="btn sm" onClick=${() => L.openSheet("task", null, { project: ev.project, meeting: ev.id, due: ev.date })}>Agregar tarea</button></div>`}>

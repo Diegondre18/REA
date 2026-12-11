@@ -339,6 +339,36 @@ ipcMain.handle("pick-folder", async (_e, start) => {
 });
 
 ipcMain.handle("app-info", () => ({ version: app.getVersion(), platform: process.platform }));
+// Google Calendar: abre la página de permiso de Google en el navegador y recibe la respuesta en este PC
+// (127.0.0.1). El código se manda al servidor del estudio, que es quien guarda el permiso.
+ipcMain.handle("google-oauth", (_e, clientId, loginHint) => new Promise((resolve, reject) => {
+  const http = require("http"), crypto = require("crypto");
+  if (!/\.apps\.googleusercontent\.com$/.test(String(clientId || ""))) { reject(new Error("Google Calendar no está configurado.")); return; }
+  const b64 = (buf) => buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const verifier = b64(crypto.randomBytes(48));
+  const challenge = b64(crypto.createHash("sha256").update(verifier).digest());
+  const state = b64(crypto.randomBytes(16));
+  let listo = false;
+  const fin = (fn) => { if (listo) return; listo = true; clearTimeout(reloj); setTimeout(() => srv.close(), 500); fn(); };
+  const srv = http.createServer((req, res) => {
+    const u = new URL(req.url, "http://127.0.0.1");
+    if (u.pathname !== "/") { res.writeHead(404); res.end(); return; }
+    const ok = u.searchParams.get("code") && u.searchParams.get("state") === state;
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end('<!doctype html><meta charset="utf-8"><title>LAP Cerebro</title><body style="font:16px system-ui;display:grid;place-items:center;height:90vh;background:#0a0f1c;color:#eceeef"><div style="text-align:center"><h2>' + (ok ? "Listo, Google Calendar quedó conectado" : "No se pudo conectar") + '</h2><p>Ya puedes cerrar esta pestaña y volver al Cerebro.</p></div></body>');
+    if (ok) fin(() => resolve({ code: u.searchParams.get("code"), verifier, redirect: "http://127.0.0.1:" + srv.address().port }));
+    else fin(() => reject(new Error(u.searchParams.get("error") === "access_denied" ? "No diste el permiso en Google." : "Google no devolvió el permiso.")));
+  });
+  const reloj = setTimeout(() => fin(() => reject(new Error("Se acabó el tiempo para dar el permiso en Google."))), 5 * 60 * 1000);
+  srv.on("error", (err) => fin(() => reject(err)));
+  srv.listen(0, "127.0.0.1", () => {
+    const q = new URLSearchParams({ client_id: clientId, redirect_uri: "http://127.0.0.1:" + srv.address().port, response_type: "code",
+      scope: "openid email https://www.googleapis.com/auth/calendar.events", code_challenge: challenge, code_challenge_method: "S256",
+      access_type: "offline", prompt: "consent", state, hd: "laparq.com" });
+    if (loginHint) q.set("login_hint", loginHint);
+    shell.openExternal("https://accounts.google.com/o/oauth2/v2/auth?" + q.toString());
+  });
+}));
 
 // Modo claro u oscuro elegido en la app ("system", "light" o "dark"); también cambia la barra de título de Windows.
 ipcMain.on("set-theme", (_e, mode) => {

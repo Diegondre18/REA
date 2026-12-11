@@ -957,6 +957,11 @@
         return r;
       });
     },
+    // Google Calendar: estado, conexión y configuración. Lanza el error al llamador.
+    google(path, method, body) {
+      if (!pb) return Promise.reject(new Error("Sin conexión"));
+      return pb.send("/api/lap/google" + (path || ""), { method: method || "GET", body });
+    },
     // Telegram: rutas del bot (estado, código para vincular, configuración de Dirección). Lanza el error al llamador.
     telegram(path, method, body) {
       if (!pb) return Promise.reject(new Error("Sin conexión"));
