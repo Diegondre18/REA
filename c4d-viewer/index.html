@@ -309,6 +309,11 @@ function readFile(file) {
 
 async function load(file) {
   const name = file.name, ext = name.split('.').pop().toLowerCase();
+  if (!['c4d','glb','gltf','fbx','obj','stl','dae'].includes(ext)) {
+    $('#err').textContent = `«${name}» no es un formato compatible. Usa .c4d, .glb, .gltf, .fbx, .obj, .stl o .dae.`;
+    return;
+  }
+  $('#err').textContent = '';
   $('#c4d').classList.remove('on');
   overlay(true, `Leyendo ${name}…`);
   try {
@@ -404,6 +409,7 @@ async function inspectC4D(buf, name) {
   $('#tools').hidden = true;
   $('#name').textContent = name;
   $('#stats').textContent = imgs.length ? 'Vista previa incrustada' : 'Sin vista previa';
+  $('#tree').innerHTML = '<li class="empty">La lista de objetos de un .c4d solo se puede leer en Cinema 4D. Exporta a glTF o FBX para verla.</li>';
   setInfo([['Archivo', name], ['Formato', 'Cinema 4D (.c4d)'], ['Tamaño', fmtBytes(u8.length)], ['Geometría 3D', 'No legible fuera de Cinema 4D']]);
   if (!isC4D) $('#err').textContent = 'La cabecera no parece de Cinema 4D; puede que el archivo esté dañado o no sea un .c4d.';
   else $('#err').textContent = '';
