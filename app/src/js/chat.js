@@ -95,10 +95,10 @@
     if (!e || !e.id) return null;
     if (e.tipo === "tarea") {
       const t = q().task(e.id);
-      if (!t) return html`<div class="tj"><div class="tj-h">📋 Tarea</div><p class="muted">Esta tarea ya no existe o no la puedes ver.</p></div>`;
+      if (!t) return html`<div class="tj"><div class="tj-h"><${L.Emo} e="📋" /> Tarea</div><p class="muted">Esta tarea ya no existe o no la puedes ver.</p></div>`;
       const mia = (t.assignees || []).includes(me);
       return html`<div class="tj">
-        <div class="tj-h">📋 Tarea <span class=${"tj-est e-" + t.status}>${ESTADO_T[t.status] || t.status}</span></div>
+        <div class="tj-h"><${L.Emo} e="📋" /> Tarea <span class=${"tj-est e-" + t.status}>${ESTADO_T[t.status] || t.status}</span></div>
         <b class="tj-t">${t.title}</b>
         <small>${(t.assignees || []).map((u) => (u === me ? "Tú" : L.first(q().name(u)))).join(", ") || "Sin asignar"}${t.due ? " · entrega " + L.fmtShort(t.due) : ""}</small>
         <div class="tj-acc"><button type="button" class="btn sm" onClick=${() => L.openTask(t.id)}>Abrir</button>
@@ -107,9 +107,9 @@
     }
     if (e.tipo === "decision") {
       const d = (s.decisiones || []).find((x) => x.id === e.id);
-      if (!d) return html`<div class="tj"><div class="tj-h">🧾 Decisión del cliente</div><p class="muted">Esta decisión se borró de la bitácora.</p></div>`;
+      if (!d) return html`<div class="tj"><div class="tj-h"><${L.Emo} e="🧾" /> Decisión del cliente</div><p class="muted">Esta decisión se borró de la bitácora.</p></div>`;
       return html`<div class="tj tj-dec">
-        <div class="tj-h">🧾 Decisión del cliente</div>
+        <div class="tj-h"><${L.Emo} e="🧾" /> Decisión del cliente</div>
         ${d.tema && html`<b class="tj-t">${d.tema}</b>`}
         <p class="tj-p">${d.decision}</p>
         <small>${d.aprobo ? "Aprobó " + d.aprobo + " · " : ""}${L.fmtShort(d.fecha)} · ${(FUENTES_D.find((f) => f.id === d.fuente) || {}).label || "Otro"}</small>
@@ -118,10 +118,10 @@
     }
     if (e.tipo === "evento") {
       const ev = q().event(e.id);
-      if (!ev) return html`<div class="tj"><div class="tj-h">📅 Reunión</div><p class="muted">Esta reunión se canceló.</p></div>`;
+      if (!ev) return html`<div class="tj"><div class="tj-h"><${L.Emo} e="📅" /> Reunión</div><p class="muted">Esta reunión se canceló.</p></div>`;
       const voy = (ev.attendees || []).includes(me);
       return html`<div class="tj">
-        <div class="tj-h">📅 ${ev.kind === "cliente" ? "Reunión con cliente" : "Reunión"}</div>
+        <div class="tj-h"><${L.Emo} e="📅" /> ${ev.kind === "cliente" ? "Reunión con cliente" : "Reunión"}</div>
         <b class="tj-t">${ev.title}</b>
         <small>${L.fmtShort(ev.date)}${ev.time ? " · " + L.hora12(ev.time) : ""}${ev.duration ? " · " + ev.duration + " min" : ""} · ${L.plural((ev.attendees || []).length, "persona", "personas")}${voy ? " · vas tú" : ""}</small>
         <div class="tj-acc"><a class="btn sm" href=${"#evento/" + ev.id}>Abrir</a></div>
@@ -145,7 +145,7 @@
       if (r) { setCambios(false); setNota(""); }
     };
     return html`<div class=${"tj tj-ap a-" + a.estado}>
-      <div class="tj-h">🙋 Pide aprobación ${a.estado === "pendiente" ? html`<span class="tj-est e-revision">Pendiente</span>` : a.estado === "aprobado" ? html`<span class="tj-est e-terminado">Aprobado</span>` : html`<span class="tj-est e-cambios">Con cambios</span>`}</div>
+      <div class="tj-h"><${L.Emo} e="🙋" /> Pide aprobación ${a.estado === "pendiente" ? html`<span class="tj-est e-revision">Pendiente</span>` : a.estado === "aprobado" ? html`<span class="tj-est e-terminado">Aprobado</span>` : html`<span class="tj-est e-cambios">Con cambios</span>`}</div>
       <b class="tj-t">${a.que}</b>
       ${pedido.length > 0 && html`<small>Se le pidió a ${pedido.map((u) => (u === me ? "ti" : L.first(q().name(u)))).join(", ")}</small>`}
       ${a.estado !== "pendiente" && html`<small class="tj-res">${a.estado === "aprobado" ? "✅ Aprobó " : "✏️ Pidió cambios "}${a.por === me ? "tú" : q().name(a.por)} · ${horaDe(a.at)}${a.nota ? html`<br />«${a.nota}»` : ""}</small>`}
@@ -318,25 +318,25 @@
             ${m.respondeA && html`<${Cita} id=${m.respondeA} onIr=${onIr} mia=${mio} />`}
             ${m.voz && m.adjunto ? html`<${Voz} m=${m} mio=${mio} />` : m.adjunto && (esImg ? html`<a href=${act().chatFile(m)} target="_blank" rel="noopener"><img class="msg-img" src=${act().chatFile(m, "480x0")} alt=${m.adjunto} /></a>`
               : html`<a class="msg-archivo" href=${act().chatFile(m)} download=${m.adjunto} target="_blank" rel="noopener"><${Icon} name="out" size=${13} /> ${m.adjunto.replace(/_[a-z0-9]{10}(\.\w+)$/i, "$1")}</a>`)}
-            ${m.texto && !(m.enlace && m.enlace.tarjeta) && !(m.aprobacion && m.aprobacion.que) && html`<div class="msg-texto">${m.texto}</div>`}
+            ${m.texto && !(m.enlace && m.enlace.tarjeta) && !(m.aprobacion && m.aprobacion.que) && html`<div class="msg-texto">${L.conEmoji(m.texto)}</div>`}
             ${m.enlace && m.enlace.tarjeta ? html`<${Tarjeta} e=${m.enlace} />` : html`<${Enlace} e=${m.enlace} />`}
             <${Aprobacion} m=${m} />`}
           <span class="msg-meta">${m.fijado ? "📌 " : ""}${horaDe(m.created)}${m.editado ? " · editado" : ""}${mio && !m.borrado ? html` <span class=${L.cx("tick", ticks === 2 && "leido")} title=${ticks === 2 ? "Leído" : "Enviado"}>${ticks === 2 ? "✓✓" : "✓"}</span>` : ""}</span>
         </div>
-        ${rx.length > 0 && html`<div class="msg-rx">${rx.map(([e, us]) => html`<button type="button" key=${e} class=${L.cx("rx", us.includes(yo) && "mia")} title=${us.map((u) => (u === yo ? "Tú" : L.first(q().name(u)))).join(", ")} onClick=${() => act().chatReaccion(m.id, e)}>${e} ${us.length > 1 ? us.length : ""}</button>`)}</div>`}
+        ${rx.length > 0 && html`<div class="msg-rx">${rx.map(([e, us]) => html`<button type="button" key=${e} class=${L.cx("rx", us.includes(yo) && "mia")} title=${us.map((u) => (u === yo ? "Tú" : L.first(q().name(u)))).join(", ")} onClick=${() => act().chatReaccion(m.id, e)}><${L.Emo} e=${e} />${us.length > 1 ? " " + us.length : ""}</button>`)}</div>`}
       </div>
       ${!m.borrado && html`<div class=${L.cx("msg-acciones glass", menu && "abierta")} role="toolbar" aria-label="Acciones del mensaje">
         ${pregunta ? html`<span>¿Borrar?</span><button type="button" class="link danger" onClick=${() => { setPregunta(false); setMenu(""); act().chatBorrar(m.id); }}>Sí</button><button type="button" class="link" onClick=${() => setPregunta(false)}>No</button>`
-          : menu === "rx" ? html`${(masRx ? EMOJIS.slice(0, 18) : RAPIDAS).map((e) => html`<button type="button" key=${e} class="ma-rx" title=${"Reaccionar " + e} onClick=${() => { setMenu(""); setMasRx(false); act().chatReaccion(m.id, e); }}>${e}</button>`)}
+          : menu === "rx" ? html`${(masRx ? EMOJIS.slice(0, 18) : RAPIDAS).map((e) => html`<button type="button" key=${e} class="ma-rx" title=${"Reaccionar " + e} onClick=${() => { setMenu(""); setMasRx(false); act().chatReaccion(m.id, e); }}><${L.Emo} e=${e} /></button>`)}
             ${!masRx && html`<button type="button" class="ma-rx" title="Más reacciones" aria-label="Más reacciones" onClick=${() => setMasRx(true)}>＋</button>`}<button type="button" class="ma-rx" aria-label="Cerrar" onClick=${() => { setMenu(""); setMasRx(false); }}>✕</button>`
           : menu === "mas" ? html`${m.texto && html`<button type="button" class="ma-b" onClick=${() => { setMenu(""); try { navigator.clipboard.writeText(m.texto); L.toast("Texto copiado"); } catch (e) { /* sin portapapeles */ } }}>Copiar</button>`}
             ${mio && m.texto && !m.voz && html`<button type="button" class="ma-b" onClick=${() => { setMenu(""); onEditar(m); }}>Editar</button>`}
             ${mio && html`<button type="button" class="ma-b danger" onClick=${() => setPregunta(true)}>Borrar</button>`}
             <button type="button" class="ma-rx" aria-label="Cerrar" onClick=${() => setMenu("")}>✕</button>`
-          : html`<button type="button" class="ma-rx" title="Reaccionar" aria-label="Reaccionar" onClick=${() => setMenu("rx")}>😀</button>
-            <button type="button" class="ma-rx" title="Responder citando" aria-label="Responder citando" onClick=${() => onResponder(m)}>↩</button>
+          : html`<button type="button" class="ma-rx" title="Reaccionar" aria-label="Reaccionar" onClick=${() => setMenu("rx")}><${Icon} name="smile" size=${16} /></button>
+            <button type="button" class="ma-rx" title="Responder citando" aria-label="Responder citando" onClick=${() => onResponder(m)}><${Icon} name="reply" size=${16} /></button>
             <button type="button" class=${L.cx("ma-rx", m.fijado && "on")} title=${m.fijado ? "Quitar de fijados" : "Fijar arriba de la conversación"} aria-label=${m.fijado ? "Quitar de fijados" : "Fijar"} onClick=${() => act().chatFijar(m.id, !m.fijado)}>📌</button>
-            ${(m.texto || mio) && html`<button type="button" class="ma-rx" title="Más" aria-label="Más acciones" onClick=${() => setMenu("mas")}>⋯</button>`}`}
+            ${(m.texto || mio) && html`<button type="button" class="ma-rx" title="Más" aria-label="Más acciones" onClick=${() => setMenu("mas")}><${Icon} name="more" size=${16} /></button>`}`}
       </div>`}
     </div>`;
   }
@@ -481,7 +481,7 @@
       ${ajustes && html`<${AjustesGrupo} c=${c} onClose=${() => setAjustes(false)} />`}
       ${pin && html`<div class="chat-pin">
         <span aria-hidden="true">📌</span>
-        <button type="button" class="chat-pin-t" onClick=${() => irA(pin.id)}><b>Fijado${fijados.length > 1 ? " " + ((pinIx % fijados.length) + 1) + " de " + fijados.length : ""}</b> · ${resumen(pin)}</button>
+        <button type="button" class="chat-pin-t" onClick=${() => irA(pin.id)}><b>Fijado${fijados.length > 1 ? " " + ((pinIx % fijados.length) + 1) + " de " + fijados.length : ""}</b> · ${L.conEmoji(resumen(pin))}</button>
         ${fijados.length > 1 && html`<button type="button" class="link" onClick=${() => setPinIx(pinIx + 1)} aria-label="Ver el siguiente fijado">Siguiente</button>`}
         <button type="button" class="link" onClick=${() => act().chatFijar(pin.id, false)}>Quitar</button>
       </div>`}
@@ -501,7 +501,7 @@
       </div>
       ${escriben.length > 0 && html`<div class="chat-escribe">${escriben.join(", ")} ${escriben.length > 1 ? "están" : "está"} escribiendo…</div>`}
       ${enlazar && html`<${Enlazar} onElegir=${(e) => { setEnlace(e); setEnlazar(false); }} onCerrar=${() => setEnlazar(false)} />`}
-      ${respondiendo && html`<div class="chat-respondiendo"><div class="msg-cita" style=${{ "--tono": tonoDe(respondiendo.autor) }}><b>Respondiendo a ${respondiendo.autor === me ? "ti" : L.first(q().name(respondiendo.autor))}</b><span>${resumen(respondiendo)}</span></div><button type="button" class="btn ghost sm" aria-label="No responder" onClick=${() => setRespondiendo(null)}>✕</button></div>`}
+      ${respondiendo && html`<div class="chat-respondiendo"><div class="msg-cita" style=${{ "--tono": tonoDe(respondiendo.autor) }}><b>Respondiendo a ${respondiendo.autor === me ? "ti" : L.first(q().name(respondiendo.autor))}</b><span>${L.conEmoji(resumen(respondiendo))}</span></div><button type="button" class="btn ghost sm" aria-label="No responder" onClick=${() => setRespondiendo(null)}>✕</button></div>`}
       ${(archivo || enlace || editando) && html`<div class="chat-adjuntos">
         ${editando && html`<span class="tag">Editando un mensaje <button type="button" class="link" onClick=${() => { setEditando(null); setTexto(""); }}>Cancelar</button></span>`}
         ${archivo && html`<span class="tag">📎 ${archivo.name} <button type="button" class="link" onClick=${() => setArchivo(null)}>Quitar</button></span>`}
@@ -509,23 +509,23 @@
       </div>`}
       ${cmd && html`<${ComandoForm} key=${cmd.id} c=${c} cmd=${cmd} onCerrar=${() => { setCmd(null); enfocar(); }} />`}
       ${sugeridos.length > 0 && html`<div class="chat-cmds glass" role="listbox" aria-label="Comandos">${sugeridos.map((x, i) => html`<button type="button" key=${x.id} role="option" aria-selected=${i === cmdIx % sugeridos.length} class=${L.cx(i === cmdIx % sugeridos.length && "on")} onMouseDown=${(e) => e.preventDefault()} onClick=${() => abrirCmd({ id: x.id, txt: "" })}><b>/${x.id}</b><span>${x.d}</span><small>${x.ej}</small></button>`)}</div>`}
-      ${emojis && html`<div class="chat-emojis glass" role="menu">${EMOJIS.map((e) => html`<button type="button" key=${e} role="menuitem" onClick=${() => { setTexto(texto + e); setEmojis(false); enfocar(); }}>${e}</button>`)}</div>`}
+      ${emojis && html`<div class="chat-emojis glass" role="menu">${EMOJIS.map((e) => html`<button type="button" key=${e} role="menuitem" onClick=${() => { setTexto(texto + e); setEmojis(false); enfocar(); }}><${L.Emo} e=${e} /></button>`)}</div>`}
       ${grab.grabando ? html`<div class="chat-input grabando">
           <button type="button" class="btn ghost sm" onClick=${grab.cancelar}>Cancelar</button>
           <span class="rec-punto" aria-hidden="true"></span><span class="rec-t">Grabando nota de voz · ${mmss(grab.seg)}</span>
           <span class="spacer"></span>
-          <button type="button" class="chat-redondo" aria-label="Enviar nota de voz" title="Enviar nota de voz" onClick=${grab.enviar}>➤</button>
+          <button type="button" class="chat-redondo" aria-label="Enviar nota de voz" title="Enviar nota de voz" onClick=${grab.enviar}><${Icon} name="send" size=${18} /></button>
         </div>`
       : html`<form class="chat-input" onSubmit=${(e) => { e.preventDefault(); enviar(); }}>
-        ${!editando && html`<button type="button" class="btn icon ghost" title="Emojis" aria-label="Emojis" aria-expanded=${emojis} onClick=${() => setEmojis(!emojis)}>😀</button>
-        <button type="button" class="btn icon ghost" title="Adjuntar archivo o imagen" aria-label="Adjuntar archivo" onClick=${() => fileIn.current && fileIn.current.click()}>📎</button>
+        ${!editando && html`<button type="button" class="btn icon ghost" title="Emojis" aria-label="Emojis" aria-expanded=${emojis} onClick=${() => setEmojis(!emojis)}><${Icon} name="smile" size=${18} /></button>
+        <button type="button" class="btn icon ghost" title="Adjuntar archivo o imagen" aria-label="Adjuntar archivo" onClick=${() => fileIn.current && fileIn.current.click()}><${Icon} name="clip" size=${18} /></button>
         <input type="file" ref=${fileIn} hidden onChange=${(e) => { const f = e.target.files && e.target.files[0]; if (f && f.size > 25 * 1024 * 1024) { L.toast("El archivo pasa de 25 MB: compártelo por Dropbox."); return; } setArchivo(f || null); e.target.value = ""; }} />`}
         <textarea ref=${input} rows="1" placeholder=${editando ? "Edita tu mensaje…" : "Escribe un mensaje… ( / para tarea, aprobación, decisión o reunión)"} value=${texto}
           onInput=${(e) => alEscribir(e.target.value)} onKeyDown=${(e) => { if (sugeridos.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); setCmdIx((cmdIx + (e.key === "ArrowDown" ? 1 : sugeridos.length - 1)) % sugeridos.length); return; } if (sugeridos.length && e.key === "Tab") { e.preventDefault(); setTexto("/" + sugeridos[cmdIx % sugeridos.length].id + " "); return; } if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); } if (e.key === "Escape") { if (editando) { setEditando(null); setTexto(""); } else if (respondiendo) setRespondiendo(null); } }}
           onPaste=${(e) => { const f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0]; if (f) { e.preventDefault(); setArchivo(f); } }}></textarea>
-        ${!editando && html`<button type="button" class="btn icon ghost" title="Enlazar una tarea, un proyecto o una reunión" aria-label="Enlazar" onClick=${() => setEnlazar(!enlazar)}>🔗</button>`}
-        ${vacio ? html`<button type="button" class="chat-redondo" title="Grabar nota de voz" aria-label="Grabar nota de voz" disabled=${enviando} onClick=${grab.empezar}>🎤</button>`
-          : html`<button type="submit" class="chat-redondo" title=${editando ? "Guardar" : "Enviar"} aria-label=${editando ? "Guardar" : "Enviar"} disabled=${enviando}>${editando ? "✓" : "➤"}</button>`}
+        ${!editando && html`<button type="button" class="btn icon ghost" title="Enlazar una tarea, un proyecto o una reunión" aria-label="Enlazar" onClick=${() => setEnlazar(!enlazar)}><${Icon} name="link" size=${18} /></button>`}
+        ${vacio ? html`<button type="button" class="chat-redondo" title="Grabar nota de voz" aria-label="Grabar nota de voz" disabled=${enviando} onClick=${grab.empezar}><${Icon} name="mic" size=${19} /></button>`
+          : html`<button type="submit" class="chat-redondo" title=${editando ? "Guardar" : "Enviar"} aria-label=${editando ? "Guardar" : "Enviar"} disabled=${enviando}>${editando ? html`<${Icon} name="check" size=${18} />` : html`<${Icon} name="send" size=${18} />`}</button>`}
       </form>`}
     </section>`;
   }
@@ -594,7 +594,7 @@
       ${cabeza}
       <div class="ctx-bloque">
         <h4>Fijados</h4>
-        ${fijados.length ? fijados.slice(0, 5).map((m) => html`<button type="button" key=${m.id} class="ctx-fila" onClick=${() => ir(m.id)}>📌 <span class="ctx-t">${resumen(m)}</span></button>`)
+        ${fijados.length ? fijados.slice(0, 5).map((m) => html`<button type="button" key=${m.id} class="ctx-fila" onClick=${() => ir(m.id)}>📌 <span class="ctx-t">${L.conEmoji(resumen(m))}</span></button>`)
           : html`<p class="muted ctx-vacio">Fija un mensaje con 📌 para tenerlo a la mano.</p>`}
       </div>
       <div class="ctx-bloque">
@@ -654,12 +654,17 @@
     const filtrada = lista.filter((x) => fil.f(x) && (!buscar || norm(nombreChat(x)).includes(norm(buscar))));
     const item = (x, corto) => html`<a key=${x.id} href=${"#chat/" + x.id} class=${L.cx("chat-item", c && c.id === x.id && "on", noLeido(x) && "nuevo")}>
       ${x.tipo === "directo" ? html`<${L.Avatar} id=${otro(x)} dot />` : html`<span class="chat-ico">${x.tipo === "proyecto" ? (corto ? "#" : html`<${Icon} name="folder" />`) : html`<${Icon} name="users" />`}</span>`}
-      <span class="chat-item-t"><b>${corto && x.tipo === "proyecto" ? x.canal || "general" : nombreChat(x)}</b><small>${x.ultimo ? (x.ultimoAutor === me ? "Tú: " : "") + x.ultimo : x.tipo === "directo" ? "Sin mensajes" : L.plural((x.miembros || []).length, "persona", "personas")}</small></span>
+      <span class="chat-item-t"><b>${corto && x.tipo === "proyecto" ? x.canal || "general" : nombreChat(x)}</b><small>${x.ultimo ? L.conEmoji((x.ultimoAutor === me ? "Tú: " : "") + x.ultimo) : x.tipo === "directo" ? "Sin mensajes" : L.plural((x.miembros || []).length, "persona", "personas")}</small></span>
       <span class="chat-item-h">${horaDe(x.ultimoAt || x.created)}${noLeido(x) ? html`<i class="chat-punto"></i>` : ""}</span>
     </a>`;
     const proySel = sel !== "todos" ? q().project(sel) : null;
     let columna;
-    if (proySel) {
+    if (abrirProy) {
+      columna = html`
+        <div class="chat-proy-t"><b>Abrir el chat de un proyecto</b><small class="muted">Tus proyectos activos que aún no tienen chat.</small></div>
+        ${sinChat.map((p) => html`<button type="button" key=${p.id} class="chat-item sugerido" onClick=${() => elegirProyecto(p.id)}><span class="chat-ico"><${Icon} name="folder" /></span><span class="chat-item-t"><b>${p.code ? p.code + " · " : ""}${p.name}</b><small>Abrir #general</small></span></button>`)}
+        <button type="button" class="btn ghost sm" onClick=${() => setAbrirProy(false)}>Cancelar</button>`;
+    } else if (proySel) {
       const cs = canales(sel);
       const faltan = SUGERIDOS.filter((g) => !cs.some((x) => x.canal === g.id));
       const directos = lista.filter((x) => x.tipo === "directo").slice(0, 6);
@@ -682,15 +687,35 @@
           ${!lista.length && !nuevo && html`<p class="muted">Aún no tienes conversaciones. Toca "＋ Nuevo" para escribirle a alguien o crear un grupo.</p>`}`;
     }
     const conPanel = !!(c && panel);
+    // El chat ocupa justo lo que queda de la ventana: la página no se desplaza, solo la conversación.
+    const caja = useRef(null);
+    useEffect(() => {
+      const el = caja.current; if (!el) return;
+      let sc = el.parentElement;
+      while (sc && sc !== document.body && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+      const medir = () => {
+        if (!el.isConnected) return;
+        const base = sc && sc !== document.body ? sc : document.documentElement;
+        const top = el.getBoundingClientRect().top - (base === document.documentElement ? 0 : base.getBoundingClientRect().top) + base.scrollTop;
+        const pb = parseFloat(getComputedStyle(base).paddingBottom) || 0;
+        const h = Math.max(420, Math.floor(base.clientHeight - top - pb - 1));
+        el.style.height = h + "px";
+      };
+      if (sc && sc !== document.body) sc.classList.add("con-chat");
+      medir();
+      const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(medir) : null;
+      if (ro) { ro.observe(document.body); if (el.parentElement) ro.observe(el.parentElement); }
+      window.addEventListener("resize", medir);
+      return () => { if (ro) ro.disconnect(); window.removeEventListener("resize", medir); if (sc && sc !== document.body) sc.classList.remove("con-chat"); };
+    }, []);
     return html`
       <${L.PageHead} title="Chat" sub="Conversaciones con el equipo. Cada chat solo lo ven quienes están en él." />
-      <div class=${L.cx("chat glass", conPanel && "con-panel")}>
+      <div ref=${caja} class=${L.cx("chat glass", conPanel && "con-panel")}>
         <nav class="chat-rail" aria-label="Proyectos">
-          <button type="button" class=${L.cx("rail-b", sel === "todos" && "on")} title="Todos los chats" aria-label="Todos los chats" onClick=${() => setRailSel("todos")}><${Icon} name="chat" />${nNoLeidos > 0 && html`<em>${nNoLeidos}</em>`}</button>
+          <button type="button" class=${L.cx("rail-b", sel === "todos" && "on")} title="Todos los chats" aria-label="Todos los chats" onClick=${() => { setRailSel("todos"); setAbrirProy(false); }}><${Icon} name="chat" />${nNoLeidos > 0 && html`<em>${nNoLeidos}</em>`}</button>
           <span class="rail-sep"></span>
           ${proyIds.map((pid) => { const p = q().project(pid); const n = pendientes(pid); return html`<button type="button" key=${pid} class=${L.cx("rail-b", sel === pid && "on")} title=${(p.code ? p.code + " · " : "") + p.name} aria-label=${"Chats de " + p.name} onClick=${() => elegirProyecto(pid)}>${(p.code || p.name).slice(0, 5)}${n > 0 && html`<em>${n}</em>`}</button>`; })}
-          ${sinChat.length > 0 && html`<span class="rail-mas"><button type="button" class="rail-b" title="Abrir el chat de otro de tus proyectos" aria-label="Abrir el chat de otro proyecto" aria-expanded=${abrirProy} onClick=${() => setAbrirProy(!abrirProy)}>＋</button>
-            ${abrirProy && html`<div class="rail-menu glass" role="menu">${sinChat.slice(0, 12).map((p) => html`<button type="button" key=${p.id} role="menuitem" onClick=${() => elegirProyecto(p.id)}>${p.code ? html`<span class="mono">${p.code}</span> ` : ""}${p.name}</button>`)}</div>`}</span>`}
+          ${sinChat.length > 0 && html`<button type="button" class=${L.cx("rail-b rail-nuevo", abrirProy && "on")} title="Abrir el chat de otro de tus proyectos" aria-label="Abrir el chat de otro proyecto" aria-pressed=${abrirProy} onClick=${() => setAbrirProy(!abrirProy)}><${Icon} name="plus" size=${16} /></button>`}
         </nav>
         <aside class="chat-lista">${columna}</aside>
         ${c ? html`<${Conversacion} c=${c} panel=${conPanel} onPanel=${() => ponPanel(!panel)} />` : html`<section class="chat-conv vacio"><${L.Empty} title="Elige una conversación" text="O empieza una nueva con ＋ Nuevo. También puedes escribirle a alguien desde la oficina o desde Equipo." /></section>`}

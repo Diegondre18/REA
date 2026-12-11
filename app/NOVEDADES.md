@@ -1,3 +1,3 @@
-- Comandos en el chat: escribe / y elige /tarea, /aprobar, /decision o /reunion
-- Las tareas, decisiones y reuniones quedan como tarjetas en la conversación
-- Pide aprobaciones con botones Aprobar y Pedir cambios; la respuesta queda en el chat
+- Emojis nuevos en 3D en el chat, iguales en todos los PC
+- El chat queda fijo en la pantalla: solo se mueve la conversación
+- El botón ＋ de la columna de proyectos ahora muestra la lista de tus proyectos para abrir su chat

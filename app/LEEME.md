@@ -518,3 +518,11 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
   - **/reunion:** tema, fecha, hora, duración y si es con cliente. Invita a toda la gente del chat y queda en Reuniones.
 - Las tareas mencionadas en la conversación salen primero en el panel de Detalles.
 - Servidor: campo `aprobacion` en `mensajes` (nace siempre pendiente y solo con gente del chat) y la ruta `/api/lap/chat/aprobar`. Migración `1766800000_chat_tarjetas.js`.
+
+### 2.56.1 — Chat fijo, emojis 3D y arreglos de la columna de proyectos
+
+- **Emojis en 3D** (Fluent Emoji de Microsoft, licencia MIT; ver `src/emoji/LICENCIA.txt`): se ven en los mensajes, las reacciones, el selector de emojis, la vista previa de la lista y las tarjetas. Son imágenes incluidas en la app (≈1.500), así que se ven igual en todos los PC; un emoji que no esté queda como el del sistema. Los emojis de Apple (iPhone) no se pueden usar: son de Apple y solo vienen en sus equipos.
+- **Botones de la barra de escribir** (emoji, adjuntar, enlazar, micrófono, enviar) y de la barra del mensaje (reaccionar, responder, fijar, más) ahora son iconos de línea.
+- **Chat fijo:** el chat ocupa lo que queda de la ventana; la página ya no se desplaza, solo la conversación, la lista y el panel de detalles por dentro.
+- **＋ de la columna de proyectos:** muestra en la lista tus proyectos activos sin chat para abrir su #general (antes se abría un menú que quedaba escondido).
+- Modo oscuro: la columna de proyectos, el buscador y las tarjetas ya no salen en blanco; la columna no muestra barra de desplazamiento.
