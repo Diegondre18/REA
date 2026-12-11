@@ -61,6 +61,16 @@ onRecordCreateRequest((e) => {
   // Solo se puede citar un mensaje de la misma conversación.
   const cita = r.getString("respondeA");
   if (cita) { try { const o = e.app.findRecordById("mensajes", cita); if (o.getString("chat") !== r.getString("chat")) r.set("respondeA", ""); } catch (err) { r.set("respondeA", ""); } }
+  // Pedido de aprobación: siempre nace pendiente y solo se le puede pedir a gente de la conversación.
+  let ap = null;
+  try { const raw = r.getString("aprobacion"); ap = raw && raw !== "null" ? JSON.parse(raw) : null; } catch (err) { ap = null; }
+  if (ap && typeof ap === "object" && String(ap.que || "").trim()) {
+    let miembros = [];
+    try { miembros = e.app.findRecordById("chats", r.getString("chat")).getStringSlice("miembros"); } catch (err) { /* nada */ }
+    const autor = r.getString("autor");
+    const pedidoA = (Array.isArray(ap.pedidoA) ? ap.pedidoA : []).map(String).filter((u, i, a) => u !== autor && miembros.indexOf(u) >= 0 && a.indexOf(u) === i).slice(0, 30);
+    r.set("aprobacion", { que: String(ap.que).trim().slice(0, 300), pedidoA, estado: "pendiente", por: "", at: "", nota: "" });
+  } else r.set("aprobacion", null);
   e.next();
   try {
     const c = e.app.findRecordById("chats", r.getString("chat"));
@@ -76,7 +86,7 @@ onRecordCreateRequest((e) => {
 onRecordUpdateRequest((e) => {
   const r = e.record, antes = r.original();
   if (antes.getBool("borrado")) throw new BadRequestError("Ese mensaje ya se borró.");
-  if (r.getBool("borrado")) { r.set("texto", ""); r.set("adjunto", null); r.set("enlace", null); r.set("editado", false); r.set("fijado", false); r.set("reacciones", null); r.set("voz", false); }
+  if (r.getBool("borrado")) { r.set("texto", ""); r.set("adjunto", null); r.set("enlace", null); r.set("editado", false); r.set("fijado", false); r.set("reacciones", null); r.set("voz", false); r.set("aprobacion", null); }
   else if (r.getString("texto") !== antes.getString("texto")) r.set("editado", true);
   e.next();
   try {
@@ -132,4 +142,36 @@ routerAdd("POST", "/api/lap/chat/fijar", (e) => {
   m.set("fijadoPor", fijar ? e.auth.id : "");
   e.app.save(m);
   return e.json(200, m);
+}, $apis.requireAuth("users"));
+
+// Responder un pedido de aprobación: Aprobar o Pedir cambios. Queda en la tarjeta y como respuesta en el chat.
+routerAdd("POST", "/api/lap/chat/aprobar", (e) => {
+  const b = e.requestInfo().body || {};
+  const m = require(`${__hooks}/lib.js`).mensajeDeMiChat(e, b.mensaje);
+  let ap = null;
+  try { const raw = m.getString("aprobacion"); ap = raw && raw !== "null" ? JSON.parse(raw) : null; } catch (err) { ap = null; }
+  if (!ap || !ap.que) throw new BadRequestError("Ese mensaje no pide una aprobación.");
+  if (ap.estado !== "pendiente") throw new BadRequestError("Esa aprobación ya se respondió.");
+  const yo = e.auth.id;
+  if (m.getString("autor") === yo) throw new ForbiddenError("No puedes aprobar tu propio pedido.");
+  if ((ap.pedidoA || []).length && ap.pedidoA.indexOf(yo) < 0) throw new ForbiddenError("Esta aprobación se le pidió a otra persona.");
+  const estado = b.estado === "aprobado" ? "aprobado" : b.estado === "cambios" ? "cambios" : "";
+  if (!estado) throw new BadRequestError("Elige Aprobar o Pedir cambios.");
+  const nota = String(b.nota || "").trim().slice(0, 500);
+  if (estado === "cambios" && !nota) throw new BadRequestError("Escribe qué cambios pides.");
+  ap.estado = estado; ap.por = yo; ap.at = new Date().toISOString(); ap.nota = nota;
+  m.set("aprobacion", ap);
+  e.app.save(m);
+  // La respuesta queda en la conversación, citando el pedido.
+  const col = e.app.findCollectionByNameOrId("mensajes");
+  const r = new Record(col);
+  const txt = (estado === "aprobado" ? "✅ Aprobado" : "✏️ Pide cambios") + ": " + ap.que + (nota ? " — " + nota : "");
+  r.set("chat", m.getString("chat")); r.set("autor", yo); r.set("texto", txt.slice(0, 4000)); r.set("respondeA", m.id);
+  e.app.save(r);
+  try {
+    const c = e.app.findRecordById("chats", m.getString("chat"));
+    c.set("ultimo", txt.slice(0, 200)); c.set("ultimoAt", new Date().toISOString()); c.set("ultimoAutor", yo);
+    e.app.save(c);
+  } catch (err) { console.log("chat aprobar:", err); }
+  return e.json(200, { mensaje: m, respuesta: r });
 }, $apis.requireAuth("users"));

@@ -1038,10 +1038,11 @@
         }
       });
     },
-    async chatEnviar(chatId, { texto, archivo, enlace, respondeA, voz, duracion }) {
+    async chatEnviar(chatId, { texto, archivo, enlace, respondeA, voz, duracion, aprobacion }) {
       return run(async () => {
         let body = { chat: chatId, autor: state.me.id, texto: (texto || "").slice(0, 4000) };
         if (enlace) body.enlace = enlace;
+        if (aprobacion) body.aprobacion = aprobacion;
         if (respondeA) body.respondeA = respondeA;
         if (voz && archivo) { body.voz = true; body.duracion = Math.max(1, Math.round(duracion || 0)); }
         if (archivo) { const fd = new FormData(); for (const [k, v] of Object.entries(body)) fd.append(k, typeof v === "object" ? JSON.stringify(v) : v); fd.append("adjunto", archivo); body = fd; }
@@ -1054,6 +1055,7 @@
     // Reaccionar (o quitar la reacción) y fijar: los cambia el servidor, porque lo puede hacer cualquiera de la conversación.
     async chatReaccion(id, emoji) { return run(async () => { const rec = await pb.send("/api/lap/chat/reaccion", { method: "POST", body: { mensaje: id, emoji } }); upsert("mensajes", rec); emit(); return rec; }); },
     async chatFijar(id, fijar) { return run(async () => { const rec = await pb.send("/api/lap/chat/fijar", { method: "POST", body: { mensaje: id, fijar: !!fijar } }); upsert("mensajes", rec); emit(); return rec; }); },
+    async chatAprobar(id, estado, nota) { return run(async () => { const r = await pb.send("/api/lap/chat/aprobar", { method: "POST", body: { mensaje: id, estado, nota: nota || "" } }); upsert("mensajes", r.mensaje); upsert("mensajes", r.respuesta); emit(); return r; }); },
     async chatBorrar(id) { return run(async () => { const rec = await pb.collection("mensajes").update(id, { borrado: true }); upsert("mensajes", rec); emit(); return rec; }); },
     // Hasta dónde leí esta conversación, y "estoy escribiendo".
     async chatMarca(chatId, campo) {

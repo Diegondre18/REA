@@ -1,3 +1,3 @@
-- Canales por proyecto en el chat: general, obra, cliente-decisiones, render y los que quieran crear
-- Columna de proyectos a la izquierda del chat, con los mensajes sin leer de cada uno
-- Panel de detalles a la derecha: avance, tareas abiertas, fijados, archivos e integrantes
+- Comandos en el chat: escribe / y elige /tarea, /aprobar, /decision o /reunion
+- Las tareas, decisiones y reuniones quedan como tarjetas en la conversación
+- Pide aprobaciones con botones Aprobar y Pedir cambios; la respuesta queda en el chat

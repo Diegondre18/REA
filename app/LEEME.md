@@ -508,3 +508,13 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - **Borrar un canal:** quien lo creó o Dirección, desde la cabecera. El #general no se borra.
 - **Panel de detalles** (botón «Detalles», recuerda si lo dejaste abierto): en los chats de proyecto muestra el avance, la fase, la próxima entrega y las tareas abiertas (al tocarlas se abren); en todos, los mensajes fijados, las fotos y archivos recientes y los integrantes. En los directos, la tarjeta de la persona.
 - Servidor: campo `canal` en `chats`; el nombre del canal se guarda sin tildes ni espacios (ej. «Estructura Ñandú» → `estructura-nandu`). No se pueden cambiar los integrantes de un chat de proyecto a mano. Migración `1766700000_chat_canales.js`.
+
+### 2.56.0 — Comandos con «/» y tarjetas en el chat (parte 3 del chat nuevo)
+
+- **Al escribir «/»** sale el menú de comandos (con ↑ ↓ se elige, Enter lo abre; también se puede escribir `/tarea Render fachada` y Enter). Cada uno abre un formulario corto encima de la barra de escribir:
+  - **/tarea:** nombre, para quién (gente del chat), entrega y, fuera de un proyecto, a qué proyecto va. Se crea la tarea de verdad y queda una tarjeta con su estado, «Abrir» y, para quien la tiene, «Marcar hecha».
+  - **/aprobar:** qué hay que aprobar y a quién se le pide (por defecto, a Dirección si está en el chat). La tarjeta tiene **✓ Aprobar** y **Pedir cambios** (pide escribir qué cambiar). Solo responden las personas a quienes se les pidió, nunca quien la pidió; la respuesta queda en la tarjeta y como mensaje citando el pedido.
+  - **/decision** (solo en chats de proyecto): tema, qué se decidió, quién lo aprobó, fecha y dónde quedó. Se guarda en la **bitácora de decisiones del cliente** del proyecto y queda la tarjeta en el chat.
+  - **/reunion:** tema, fecha, hora, duración y si es con cliente. Invita a toda la gente del chat y queda en Reuniones.
+- Las tareas mencionadas en la conversación salen primero en el panel de Detalles.
+- Servidor: campo `aprobacion` en `mensajes` (nace siempre pendiente y solo con gente del chat) y la ruta `/api/lap/chat/aprobar`. Migración `1766800000_chat_tarjetas.js`.

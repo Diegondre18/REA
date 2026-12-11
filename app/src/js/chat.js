@@ -86,6 +86,182 @@
     if (e.tipo === "evento") { const ev = q().event(e.id); return html`<a class="chat-enlace" href=${"#evento/" + e.id}><${Icon} name="meet" size=${13} /> ${ev ? ev.title + " · " + L.fmtShort(ev.date) : "Reunión"}</a>`; }
     return null;
   }
+  /* ---------- tarjetas: tarea, decisión, reunión y aprobación dentro del chat ---------- */
+  const FUENTES_D = [{ id: "reunion", label: "Reunión" }, { id: "correo", label: "Correo" }, { id: "whatsapp", label: "WhatsApp" }, { id: "llamada", label: "Llamada" }, { id: "visita", label: "Visita de obra" }, { id: "otro", label: "Otro" }];
+  const ESTADO_T = { pendiente: "Pendiente", en_curso: "En curso", revision: "En revisión", terminado: "Terminada" };
+  function Tarjeta({ e }) {
+    const s = L.useStore();
+    const me = s.me.id;
+    if (!e || !e.id) return null;
+    if (e.tipo === "tarea") {
+      const t = q().task(e.id);
+      if (!t) return html`<div class="tj"><div class="tj-h">📋 Tarea</div><p class="muted">Esta tarea ya no existe o no la puedes ver.</p></div>`;
+      const mia = (t.assignees || []).includes(me);
+      return html`<div class="tj">
+        <div class="tj-h">📋 Tarea <span class=${"tj-est e-" + t.status}>${ESTADO_T[t.status] || t.status}</span></div>
+        <b class="tj-t">${t.title}</b>
+        <small>${(t.assignees || []).map((u) => (u === me ? "Tú" : L.first(q().name(u)))).join(", ") || "Sin asignar"}${t.due ? " · entrega " + L.fmtShort(t.due) : ""}</small>
+        <div class="tj-acc"><button type="button" class="btn sm" onClick=${() => L.openTask(t.id)}>Abrir</button>
+          ${mia && t.status !== "terminado" && html`<button type="button" class="btn sm primary" onClick=${() => act().saveTask(t.id, { status: "terminado" })}>Marcar hecha</button>`}</div>
+      </div>`;
+    }
+    if (e.tipo === "decision") {
+      const d = (s.decisiones || []).find((x) => x.id === e.id);
+      if (!d) return html`<div class="tj"><div class="tj-h">🧾 Decisión del cliente</div><p class="muted">Esta decisión se borró de la bitácora.</p></div>`;
+      return html`<div class="tj tj-dec">
+        <div class="tj-h">🧾 Decisión del cliente</div>
+        ${d.tema && html`<b class="tj-t">${d.tema}</b>`}
+        <p class="tj-p">${d.decision}</p>
+        <small>${d.aprobo ? "Aprobó " + d.aprobo + " · " : ""}${L.fmtShort(d.fecha)} · ${(FUENTES_D.find((f) => f.id === d.fuente) || {}).label || "Otro"}</small>
+        <div class="tj-acc"><a class="btn sm" href=${"#proyecto/" + d.project}>Ver la bitácora del proyecto</a></div>
+      </div>`;
+    }
+    if (e.tipo === "evento") {
+      const ev = q().event(e.id);
+      if (!ev) return html`<div class="tj"><div class="tj-h">📅 Reunión</div><p class="muted">Esta reunión se canceló.</p></div>`;
+      const voy = (ev.attendees || []).includes(me);
+      return html`<div class="tj">
+        <div class="tj-h">📅 ${ev.kind === "cliente" ? "Reunión con cliente" : "Reunión"}</div>
+        <b class="tj-t">${ev.title}</b>
+        <small>${L.fmtShort(ev.date)}${ev.time ? " · " + L.hora12(ev.time) : ""}${ev.duration ? " · " + ev.duration + " min" : ""} · ${L.plural((ev.attendees || []).length, "persona", "personas")}${voy ? " · vas tú" : ""}</small>
+        <div class="tj-acc"><a class="btn sm" href=${"#evento/" + ev.id}>Abrir</a></div>
+      </div>`;
+    }
+    return html`<${Enlace} e=${e} />`;
+  }
+  function Aprobacion({ m }) {
+    const s = L.useStore();
+    const me = s.me.id;
+    const [cambios, setCambios] = useState(false);
+    const [nota, setNota] = useState("");
+    const [env, setEnv] = useState(false);
+    const a = m.aprobacion;
+    if (!a || !a.que) return null;
+    const pedido = (a.pedidoA || []);
+    const puedo = a.estado === "pendiente" && m.autor !== me && (!pedido.length || pedido.includes(me));
+    const responder = async (estado) => {
+      if (estado === "cambios" && !nota.trim()) { L.toast("Escribe qué cambios pides."); return; }
+      setEnv(true); const r = await act().chatAprobar(m.id, estado, nota.trim()); setEnv(false);
+      if (r) { setCambios(false); setNota(""); }
+    };
+    return html`<div class=${"tj tj-ap a-" + a.estado}>
+      <div class="tj-h">🙋 Pide aprobación ${a.estado === "pendiente" ? html`<span class="tj-est e-revision">Pendiente</span>` : a.estado === "aprobado" ? html`<span class="tj-est e-terminado">Aprobado</span>` : html`<span class="tj-est e-cambios">Con cambios</span>`}</div>
+      <b class="tj-t">${a.que}</b>
+      ${pedido.length > 0 && html`<small>Se le pidió a ${pedido.map((u) => (u === me ? "ti" : L.first(q().name(u)))).join(", ")}</small>`}
+      ${a.estado !== "pendiente" && html`<small class="tj-res">${a.estado === "aprobado" ? "✅ Aprobó " : "✏️ Pidió cambios "}${a.por === me ? "tú" : q().name(a.por)} · ${horaDe(a.at)}${a.nota ? html`<br />«${a.nota}»` : ""}</small>`}
+      ${puedo && !cambios && html`<div class="tj-acc"><button type="button" class="btn sm primary" disabled=${env} onClick=${() => responder("aprobado")}>✓ Aprobar</button><button type="button" class="btn sm" disabled=${env} onClick=${() => setCambios(true)}>Pedir cambios</button></div>`}
+      ${puedo && cambios && html`<div class="tj-cambios"><textarea rows="2" placeholder="¿Qué hay que cambiar?" value=${nota} onInput=${(e) => setNota(e.target.value)} aria-label="Cambios que pides"></textarea>
+        <div class="tj-acc"><button type="button" class="btn sm primary" disabled=${env} onClick=${() => responder("cambios")}>Enviar cambios</button><button type="button" class="btn sm ghost" onClick=${() => setCambios(false)}>Cancelar</button></div></div>`}
+      ${a.estado === "pendiente" && !puedo && m.autor === me && html`<small class="muted">Esperando respuesta…</small>`}
+    </div>`;
+  }
+
+  /* ---------- comandos con «/» ---------- */
+  const CMDS = [
+    { id: "tarea", d: "Crear una tarea y dejarla en el chat", ej: "/tarea Render fachada" },
+    { id: "aprobar", d: "Pedir una aprobación con botones Aprobar / Pedir cambios", ej: "/aprobar Paleta de materiales" },
+    { id: "decision", d: "Guardar una decisión del cliente en la bitácora", ej: "/decision Piso en madera", proyecto: true },
+    { id: "reunion", d: "Agendar una reunión con la gente del chat", ej: "/reunion Revisión de planos" },
+  ];
+  const cmdsPara = (c, txt) => {
+    const m = String(txt || "").match(/^\/(\S*)$/);
+    if (!m) return [];
+    const k = m[1].toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    return CMDS.filter((x) => (!x.proyecto || c.tipo === "proyecto") && x.id.startsWith(k));
+  };
+  const leerCmd = (c, txt) => {
+    const m = String(txt || "").match(/^\/(\S+)(?:\s+([\s\S]*))?$/);
+    if (!m) return null;
+    const k = m[1].toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    const x = CMDS.find((y) => y.id === k);
+    if (!x) return null;
+    if (x.proyecto && c.tipo !== "proyecto") return { error: "Las decisiones del cliente se guardan desde el chat de un proyecto." };
+    return { id: x.id, txt: (m[2] || "").trim() };
+  };
+  function ComandoForm({ c, cmd, onCerrar }) {
+    const s = L.useStore();
+    const me = s.me.id;
+    const hoy = L.todayIso();
+    const otros = (c.miembros || []).filter((u) => u !== me && q().user(u));
+    const dirs = otros.filter((u) => ["director", "maestro"].includes((q().user(u) || {}).role));
+    const [f, setF] = useState(() => ({
+      titulo: cmd.txt, para: c.tipo === "directo" ? otros[0] || me : me, due: L.sumarHabiles(hoy, 3), urgencia: "",
+      project: c.tipo === "proyecto" ? c.proyecto : "", pedidoA: dirs.length ? dirs : otros.slice(0, 1),
+      tema: "", decision: cmd.txt, aprobo: "El cliente", fecha: hoy, fuente: "reunion",
+      date: L.sumarHabiles(hoy, 2), time: "10:00", duration: 60, kind: "interna",
+    }));
+    const [env, setEnv] = useState(false);
+    const up = (k, v) => setF((x) => ({ ...x, [k]: v }));
+    const gente = (c.miembros || []).filter((u) => q().user(u));
+    const nombre = (u) => (u === me ? "Yo" : q().name(u));
+    const proyectos = q().myProjects(me);
+    const listo = async (fn) => { if (env) return; setEnv(true); try { if (await fn()) onCerrar(); } finally { setEnv(false); } };
+    const enviar = (texto, extra) => act().chatEnviar(c.id, { texto, ...extra });
+    const crear = () => listo(async () => {
+      if (cmd.id === "tarea") {
+        if (!f.titulo.trim()) { L.toast("Escribe el nombre de la tarea."); return false; }
+        const u = q().user(f.para);
+        const t = await act().saveTask(null, { title: f.titulo.trim().slice(0, 300), project: f.project || "", assignees: [f.para], start: hoy, due: f.due || hoy, area: ((u && u.areas) || [])[0] || "", urgencia: f.urgencia.trim() });
+        if (!t) return false;
+        return enviar("📋 Tarea para " + (f.para === me ? "mí" : L.first(q().name(f.para))) + ": " + t.title, { enlace: { tipo: "tarea", id: t.id, tarjeta: true } });
+      }
+      if (cmd.id === "aprobar") {
+        if (!f.titulo.trim()) { L.toast("Escribe qué hay que aprobar."); return false; }
+        if (!f.pedidoA.length && otros.length) { L.toast("Elige a quién le pides la aprobación."); return false; }
+        return enviar("🙋 Pide aprobación: " + f.titulo.trim(), { aprobacion: { que: f.titulo.trim().slice(0, 300), pedidoA: f.pedidoA } });
+      }
+      if (cmd.id === "decision") {
+        if (!f.decision.trim()) { L.toast("Escribe qué se decidió."); return false; }
+        const d = await act().save("decisiones", null, { project: c.proyecto, fecha: f.fecha || hoy, tema: f.tema.trim().slice(0, 200), decision: f.decision.trim(), fuente: f.fuente, aprobo: f.aprobo.trim(), referencia: "Chat #" + (c.canal || "general"), by: me });
+        if (!d) return false;
+        return enviar("🧾 Decisión del cliente: " + (d.tema ? d.tema + " — " : "") + d.decision, { enlace: { tipo: "decision", id: d.id, tarjeta: true } });
+      }
+      if (cmd.id === "reunion") {
+        if (!f.titulo.trim()) { L.toast("Escribe el tema de la reunión."); return false; }
+        if (!f.date) { L.toast("Elige la fecha."); return false; }
+        const ev = await act().saveEvent(null, { project: c.tipo === "proyecto" ? c.proyecto : f.project || "", kind: f.kind, title: f.titulo.trim().slice(0, 200), date: f.date, time: f.time || "", duration: Number(f.duration) || 60, attendees: gente });
+        if (!ev) return false;
+        return enviar("📅 Reunión: " + ev.title + " · " + L.fmtShort(ev.date) + (ev.time ? " " + L.hora12(ev.time) : ""), { enlace: { tipo: "evento", id: ev.id, tarjeta: true } });
+      }
+      return false;
+    });
+    const tit = { tarea: "📋 Nueva tarea", aprobar: "🙋 Pedir aprobación", decision: "🧾 Decisión del cliente", reunion: "📅 Nueva reunión" }[cmd.id];
+    const campo = (lbl, el) => html`<label class="fld"><span class="lbl">${lbl}</span>${el}</label>`;
+    const elegirProyecto = c.tipo !== "proyecto" && html`${campo("Proyecto", html`<select value=${f.project} onChange=${(e) => up("project", e.target.value)}><option value="">Sin proyecto</option>${proyectos.map((p) => html`<option key=${p.id} value=${p.id}>${p.code ? p.code + " · " : ""}${p.name}</option>`)}</select>`)}`;
+    return html`<form class="chat-cmd glass" onSubmit=${(e) => { e.preventDefault(); crear(); }} onKeyDown=${(e) => { if (e.key === "Escape") onCerrar(); }}>
+      <div class="chat-cmd-h"><b>${tit}</b><button type="button" class="btn ghost sm" aria-label="Cerrar" onClick=${onCerrar}>✕</button></div>
+      ${cmd.id === "tarea" && html`<div class="chat-cmd-g">
+        ${campo("Tarea", html`<input autofocus value=${f.titulo} maxLength="300" onInput=${(e) => up("titulo", e.target.value)} placeholder="Ej.: Render fachada para comité" />`)}
+        ${campo("Para", html`<select value=${f.para} onChange=${(e) => up("para", e.target.value)}>${gente.map((u) => html`<option key=${u} value=${u}>${nombre(u)}</option>`)}</select>`)}
+        ${campo("Entrega", html`<input type="date" value=${f.due} min=${hoy} onInput=${(e) => up("due", e.target.value)} />`)}
+        ${elegirProyecto}
+        ${f.due === hoy && f.para !== me && campo("¿Por qué es para hoy?", html`<input value=${f.urgencia} onInput=${(e) => up("urgencia", e.target.value)} placeholder="Es para hoy: di por qué es urgente" />`)}
+      </div>`}
+      ${cmd.id === "aprobar" && html`<div class="chat-cmd-g">
+        ${campo("¿Qué hay que aprobar?", html`<input autofocus value=${f.titulo} maxLength="300" onInput=${(e) => up("titulo", e.target.value)} placeholder="Ej.: Paleta de materiales de la cocina" />`)}
+        <div class="fld"><span class="lbl">Se lo pides a</span><div class="chat-cmd-gente">${otros.map((u) => html`<label key=${u} class="chk"><input type="checkbox" checked=${f.pedidoA.includes(u)} onChange=${(e) => up("pedidoA", e.target.checked ? [...f.pedidoA, u] : f.pedidoA.filter((x) => x !== u))} /> ${q().name(u)}</label>`)}</div></div>
+        <small class="muted">Puedes adjuntar el archivo en otro mensaje antes de pedirla.</small>
+      </div>`}
+      ${cmd.id === "decision" && html`<div class="chat-cmd-g">
+        ${campo("Tema", html`<input value=${f.tema} maxLength="200" onInput=${(e) => up("tema", e.target.value)} placeholder="Ej.: Pisos de la zona social" />`)}
+        ${campo("¿Qué se decidió?", html`<textarea autofocus rows="2" value=${f.decision} onInput=${(e) => up("decision", e.target.value)} placeholder="Ej.: Piso en madera natural roble"></textarea>`)}
+        ${campo("¿Quién lo aprobó?", html`<input value=${f.aprobo} maxLength="200" onInput=${(e) => up("aprobo", e.target.value)} />`)}
+        ${campo("Fecha", html`<input type="date" value=${f.fecha} max=${hoy} onInput=${(e) => up("fecha", e.target.value)} />`)}
+        ${campo("Dónde quedó", html`<select value=${f.fuente} onChange=${(e) => up("fuente", e.target.value)}>${FUENTES_D.map((x) => html`<option key=${x.id} value=${x.id}>${x.label}</option>`)}</select>`)}
+      </div>`}
+      ${cmd.id === "reunion" && html`<div class="chat-cmd-g">
+        ${campo("Tema", html`<input autofocus value=${f.titulo} maxLength="200" onInput=${(e) => up("titulo", e.target.value)} placeholder="Ej.: Revisión de planos" />`)}
+        ${campo("Fecha", html`<input type="date" value=${f.date} min=${hoy} onInput=${(e) => up("date", e.target.value)} />`)}
+        ${campo("Hora", html`<input type="time" value=${f.time} onInput=${(e) => up("time", e.target.value)} />`)}
+        ${campo("Duración", html`<select value=${f.duration} onChange=${(e) => up("duration", e.target.value)}>${[30, 45, 60, 90, 120].map((n) => html`<option key=${n} value=${n}>${n} min</option>`)}</select>`)}
+        ${campo("Tipo", html`<select value=${f.kind} onChange=${(e) => up("kind", e.target.value)}><option value="interna">Interna</option><option value="cliente">Con cliente</option></select>`)}
+        ${elegirProyecto}
+        <small class="muted">Invitados: ${L.plural(gente.length, "persona", "personas")} de este chat.</small>
+      </div>`}
+      <div class="chat-cmd-acc"><span class="spacer"></span><button type="button" class="btn ghost" onClick=${onCerrar}>Cancelar</button><button type="submit" class="btn primary" disabled=${env}>${cmd.id === "aprobar" ? "Pedir aprobación" : cmd.id === "decision" ? "Guardar en la bitácora" : "Crear y enviar"}</button></div>
+    </form>`;
+  }
+
   /* ---------- mensajes en burbujas ---------- */
   const RAPIDAS = ["👍", "❤️", "😂", "😮", "✅", "🙏"];
   const EMOJIS = ["😀", "😂", "😊", "😍", "🤔", "😅", "😮", "😢", "😎", "🙌", "👏", "🙏", "👍", "👎", "👌", "💪", "✅", "❌", "⚠️", "🔥", "⭐", "❤️", "🎉", "💡", "📌", "📐", "🏗️", "🏠", "📅", "⏰"];
@@ -142,8 +318,9 @@
             ${m.respondeA && html`<${Cita} id=${m.respondeA} onIr=${onIr} mia=${mio} />`}
             ${m.voz && m.adjunto ? html`<${Voz} m=${m} mio=${mio} />` : m.adjunto && (esImg ? html`<a href=${act().chatFile(m)} target="_blank" rel="noopener"><img class="msg-img" src=${act().chatFile(m, "480x0")} alt=${m.adjunto} /></a>`
               : html`<a class="msg-archivo" href=${act().chatFile(m)} download=${m.adjunto} target="_blank" rel="noopener"><${Icon} name="out" size=${13} /> ${m.adjunto.replace(/_[a-z0-9]{10}(\.\w+)$/i, "$1")}</a>`)}
-            ${m.texto && html`<div class="msg-texto">${m.texto}</div>`}
-            <${Enlace} e=${m.enlace} />`}
+            ${m.texto && !(m.enlace && m.enlace.tarjeta) && !(m.aprobacion && m.aprobacion.que) && html`<div class="msg-texto">${m.texto}</div>`}
+            ${m.enlace && m.enlace.tarjeta ? html`<${Tarjeta} e=${m.enlace} />` : html`<${Enlace} e=${m.enlace} />`}
+            <${Aprobacion} m=${m} />`}
           <span class="msg-meta">${m.fijado ? "📌 " : ""}${horaDe(m.created)}${m.editado ? " · editado" : ""}${mio && !m.borrado ? html` <span class=${L.cx("tick", ticks === 2 && "leido")} title=${ticks === 2 ? "Leído" : "Enviado"}>${ticks === 2 ? "✓✓" : "✓"}</span>` : ""}</span>
         </div>
         ${rx.length > 0 && html`<div class="msg-rx">${rx.map(([e, us]) => html`<button type="button" key=${e} class=${L.cx("rx", us.includes(yo) && "mia")} title=${us.map((u) => (u === yo ? "Tú" : L.first(q().name(u)))).join(", ")} onClick=${() => act().chatReaccion(m.id, e)}>${e} ${us.length > 1 ? us.length : ""}</button>`)}</div>`}
@@ -238,6 +415,8 @@
     const [ajustes, setAjustes] = useState(false);
     const [enviando, setEnviando] = useState(false);
     const [pinIx, setPinIx] = useState(0);
+    const [cmd, setCmd] = useState(null);
+    const [cmdIx, setCmdIx] = useState(0);
     const lista = useRef(null), input = useRef(null), fileIn = useRef(null);
     const msgs = s.mensajes.filter((m) => m.chat === c.id).sort((a, b) => String(a.created).localeCompare(String(b.created)));
     const enviarVoz = async (file, dur) => {
@@ -247,7 +426,7 @@
       if (r) { setRespondiendo(null); act().chatToken(); act().chatMarca(c.id, "at"); }
     };
     const grab = useGrabadora(enviarVoz);
-    useEffect(() => { act().chatCargar(c.id); act().chatToken(); setTexto(""); setEditando(null); setRespondiendo(null); setArchivo(null); setEnlace(null); setAjustes(false); setPinIx(0); grab.cancelar(); }, [c.id]);
+    useEffect(() => { act().chatCargar(c.id); act().chatToken(); setTexto(""); setEditando(null); setRespondiendo(null); setArchivo(null); setEnlace(null); setAjustes(false); setPinIx(0); setCmd(null); grab.cancelar(); }, [c.id]);
     // Al llegar mensajes: bajar al final y marcar como leído.
     useEffect(() => {
       if (lista.current) lista.current.scrollTop = lista.current.scrollHeight;
@@ -262,6 +441,7 @@
       if (enviando) return;
       const t = texto.trim();
       if (editando) { if (t && t !== editando.texto) await act().chatEditar(editando.id, t); setEditando(null); setTexto(""); return; }
+      if (t.startsWith("/") && !archivo) { const k = leerCmd(c, t) || (cmdsPara(c, t)[cmdIx] ? { id: cmdsPara(c, t)[cmdIx].id, txt: "" } : null); if (k && k.error) { L.toast(k.error); return; } if (k) { abrirCmd(k); return; } }
       if (!t && !archivo && !enlace) return;
       setEnviando(true);
       const r = await act().chatEnviar(c.id, { texto: t, archivo, enlace, respondeA: respondiendo ? respondiendo.id : "" });
@@ -269,6 +449,8 @@
       if (r) { setTexto(""); setArchivo(null); setEnlace(null); setRespondiendo(null); if (r.adjunto) act().chatToken(); act().chatMarca(c.id, "at"); }
       if (input.current) input.current.focus();
     };
+    const abrirCmd = (k) => { setCmd(k); setTexto(""); setCmdIx(0); setEmojis(false); setEnlazar(false); };
+    const sugeridos = !editando && !cmd ? cmdsPara(c, texto) : [];
     const irA = (id) => {
       const el = document.getElementById("msg-" + id);
       if (!el) { L.toast("Ese mensaje es anterior a los que están cargados."); return; }
@@ -325,6 +507,8 @@
         ${archivo && html`<span class="tag">📎 ${archivo.name} <button type="button" class="link" onClick=${() => setArchivo(null)}>Quitar</button></span>`}
         ${enlace && html`<span class="tag"><${Enlace} e=${enlace} /> <button type="button" class="link" onClick=${() => setEnlace(null)}>Quitar</button></span>`}
       </div>`}
+      ${cmd && html`<${ComandoForm} key=${cmd.id} c=${c} cmd=${cmd} onCerrar=${() => { setCmd(null); enfocar(); }} />`}
+      ${sugeridos.length > 0 && html`<div class="chat-cmds glass" role="listbox" aria-label="Comandos">${sugeridos.map((x, i) => html`<button type="button" key=${x.id} role="option" aria-selected=${i === cmdIx % sugeridos.length} class=${L.cx(i === cmdIx % sugeridos.length && "on")} onMouseDown=${(e) => e.preventDefault()} onClick=${() => abrirCmd({ id: x.id, txt: "" })}><b>/${x.id}</b><span>${x.d}</span><small>${x.ej}</small></button>`)}</div>`}
       ${emojis && html`<div class="chat-emojis glass" role="menu">${EMOJIS.map((e) => html`<button type="button" key=${e} role="menuitem" onClick=${() => { setTexto(texto + e); setEmojis(false); enfocar(); }}>${e}</button>`)}</div>`}
       ${grab.grabando ? html`<div class="chat-input grabando">
           <button type="button" class="btn ghost sm" onClick=${grab.cancelar}>Cancelar</button>
@@ -336,8 +520,8 @@
         ${!editando && html`<button type="button" class="btn icon ghost" title="Emojis" aria-label="Emojis" aria-expanded=${emojis} onClick=${() => setEmojis(!emojis)}>😀</button>
         <button type="button" class="btn icon ghost" title="Adjuntar archivo o imagen" aria-label="Adjuntar archivo" onClick=${() => fileIn.current && fileIn.current.click()}>📎</button>
         <input type="file" ref=${fileIn} hidden onChange=${(e) => { const f = e.target.files && e.target.files[0]; if (f && f.size > 25 * 1024 * 1024) { L.toast("El archivo pasa de 25 MB: compártelo por Dropbox."); return; } setArchivo(f || null); e.target.value = ""; }} />`}
-        <textarea ref=${input} rows="1" placeholder=${editando ? "Edita tu mensaje…" : "Escribe un mensaje… (Enter envía, Shift+Enter baja de línea)"} value=${texto}
-          onInput=${(e) => alEscribir(e.target.value)} onKeyDown=${(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); } if (e.key === "Escape") { if (editando) { setEditando(null); setTexto(""); } else if (respondiendo) setRespondiendo(null); } }}
+        <textarea ref=${input} rows="1" placeholder=${editando ? "Edita tu mensaje…" : "Escribe un mensaje… ( / para tarea, aprobación, decisión o reunión)"} value=${texto}
+          onInput=${(e) => alEscribir(e.target.value)} onKeyDown=${(e) => { if (sugeridos.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); setCmdIx((cmdIx + (e.key === "ArrowDown" ? 1 : sugeridos.length - 1)) % sugeridos.length); return; } if (sugeridos.length && e.key === "Tab") { e.preventDefault(); setTexto("/" + sugeridos[cmdIx % sugeridos.length].id + " "); return; } if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); } if (e.key === "Escape") { if (editando) { setEditando(null); setTexto(""); } else if (respondiendo) setRespondiendo(null); } }}
           onPaste=${(e) => { const f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0]; if (f) { e.preventDefault(); setArchivo(f); } }}></textarea>
         ${!editando && html`<button type="button" class="btn icon ghost" title="Enlazar una tarea, un proyecto o una reunión" aria-label="Enlazar" onClick=${() => setEnlazar(!enlazar)}>🔗</button>`}
         ${vacio ? html`<button type="button" class="chat-redondo" title="Grabar nota de voz" aria-label="Grabar nota de voz" disabled=${enviando} onClick=${grab.empezar}>🎤</button>`
