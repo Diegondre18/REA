@@ -543,3 +543,7 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - Las que la persona organiza se pueden mover desde el Cerebro (solo título, hora y lugar; invitados y descripción no se tocan). Las que organiza otra persona solo se cambian desde Google.
 - Una reunión con varias personas del equipo queda una sola vez. Las que tienen invitados de fuera de LAP quedan como «cliente».
 - «Sincronizar ahora» en Tu perfil → Google Calendar envía y trae en el momento.
+
+### 2.59.0 — Reuniones en vista cronograma
+
+- Reuniones → Vista: Lista, Semana (por horas) o Mes. Funciona con «Las mías» y «Todas». La elección se recuerda en cada PC.

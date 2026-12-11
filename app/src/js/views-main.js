@@ -169,10 +169,86 @@
         })}</div>`}`;
   }
 
+  /* ---------- reuniones: vista cronograma (semana por horas y mes) ---------- */
+  const HORA_PX = 46;
+  const aMin = (h) => { const [a, b] = String(h || "0:0").split(":").map(Number); return a * 60 + (b || 0); };
+  // Reparte en columnas las reuniones que se cruzan el mismo día.
+  function columnas(evs) {
+    const xs = evs.map((e) => ({ e, ini: aMin(e.time), fin: aMin(e.time) + Math.max(20, e.duration || 60) })).sort((a, b) => a.ini - b.ini || b.fin - a.fin);
+    let grupo = [], finGrupo = -1;
+    const cerrar = () => { const n = Math.max(1, ...grupo.map((x) => x.col + 1)); grupo.forEach((x) => (x.n = n)); grupo = []; };
+    for (const x of xs) {
+      if (x.ini >= finGrupo && grupo.length) cerrar();
+      const usadas = grupo.filter((g) => g.fin > x.ini).map((g) => g.col);
+      let c = 0; while (usadas.includes(c)) c++;
+      x.col = c; grupo.push(x); finGrupo = Math.max(finGrupo, x.fin);
+    }
+    if (grupo.length) cerrar();
+    return xs;
+  }
+  function SemanaHoras({ all, shift }) {
+    const s = L.useStore();
+    const start = L.addDays(L.monday(L.today()), shift * 7);
+    const dias7 = Array.from({ length: 7 }, (_, i) => L.iso(L.addDays(start, i)));
+    const delDia = (d) => all.filter((e) => e.date === d);
+    const dias = dias7.filter((d, i) => i < 5 || delDia(d).length);
+    const conHora = all.filter((e) => e.time && dias.includes(e.date));
+    let h0 = 7, h1 = 19;
+    for (const e of conHora) { h0 = Math.min(h0, Math.floor(aMin(e.time) / 60)); h1 = Math.max(h1, Math.ceil((aMin(e.time) + (e.duration || 60)) / 60)); }
+    h1 = Math.min(24, h1);
+    const horas = Array.from({ length: h1 - h0 }, (_, i) => h0 + i);
+    const ahora = new Date(); const minAhora = ahora.getHours() * 60 + ahora.getMinutes();
+    const hoy = L.todayIso();
+    const todoDia = dias.some((d) => delDia(d).some((e) => !e.time));
+    return html`<div class="glass crono-sem" style=${{ "--cols": dias.length, "--h": HORA_PX + "px" }}>
+      <div class="cs-head"><span></span>${dias.map((d) => { const dd = L.parse(d); return html`<div key=${d} class=${L.cx("cs-dia", d === hoy && "hoy", L.festivo(d) && "festivo")}><b>${L.DIAS_C[dd.getDay()]}</b> <span>${dd.getDate()}</span>${L.festivo(d) && html`<small>${L.festivo(d)}</small>`}</div>`; })}</div>
+      ${todoDia && html`<div class="cs-todo"><span class="cs-h">Todo el día</span>${dias.map((d) => html`<div key=${d}>${delDia(d).filter((e) => !e.time).map((e) => html`<button type="button" key=${e.id} class=${"cs-ev " + e.kind} onClick=${() => L.go("#evento/" + e.id)}><b>${e.title}</b></button>`)}</div>`)}</div>`}
+      <div class="cs-scroll"><div class="cs-cuerpo" style=${{ height: horas.length * HORA_PX + "px" }}>
+        <div class="cs-horas">${horas.map((h) => html`<span key=${h} style=${{ top: (h - h0) * HORA_PX + "px" }}>${L.hora12 ? L.hora12(String(h).padStart(2, "0") + ":00") : h + ":00"}</span>`)}</div>
+        ${dias.map((d) => html`<div key=${d} class=${L.cx("cs-col", d === hoy && "hoy")}>
+          ${horas.map((h) => html`<i key=${h} class="cs-linea" style=${{ top: (h - h0) * HORA_PX + "px" }}></i>`)}
+          ${d === hoy && minAhora >= h0 * 60 && minAhora <= h1 * 60 && html`<i class="cs-ahora" style=${{ top: ((minAhora - h0 * 60) / 60) * HORA_PX + "px" }}></i>`}
+          ${columnas(delDia(d).filter((e) => e.time)).map(({ e, ini, fin, col, n }) => {
+            const p = e.project && q.project(e.project);
+            const mio = (e.attendees || []).includes(s.me.id) || e.createdBy === s.me.id;
+            return html`<button type="button" key=${e.id} class=${L.cx("cs-ev", e.kind, !mio && "ajena", fin - ini < 40 && "corta")} title=${e.title}
+              style=${{ top: ((ini - h0 * 60) / 60) * HORA_PX + "px", height: Math.max(22, ((fin - ini) / 60) * HORA_PX - 2) + "px", left: `calc(${(col / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)` }}
+              onClick=${() => L.go("#evento/" + e.id)}>
+              <b>${e.title}</b><small>${L.hora12 ? L.hora12(e.time) : e.time}${p ? " · " + (p.code || p.name) : ""}${e.meetUrl ? " · 🎥" : ""}</small>
+            </button>`;
+          })}
+        </div>`)}
+      </div></div>
+    </div>`;
+  }
+  function MesReuniones({ all, shift }) {
+    const hoy = L.today();
+    const primero = new Date(hoy.getFullYear(), hoy.getMonth() + shift, 1);
+    const ini = L.monday(primero);
+    const celdas = Array.from({ length: 42 }, (_, i) => L.iso(L.addDays(ini, i)));
+    const filas = celdas[35].slice(0, 7) === L.iso(primero).slice(0, 7) ? 6 : 5;
+    const t = L.todayIso();
+    return html`<div class="glass crono-mes">
+      <div class="cm-head">${["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((d) => html`<b key=${d}>${d}</b>`)}</div>
+      <div class="cm-grid">${celdas.slice(0, filas * 7).map((d) => {
+        const evs = all.filter((e) => e.date === d).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+        const dd = L.parse(d);
+        return html`<div key=${d} class=${L.cx("cm-dia", dd.getMonth() !== primero.getMonth() && "fuera", d === t && "hoy", L.festivo(d) && "festivo")}>
+          <span class="cm-num">${dd.getDate()}</span>
+          ${evs.slice(0, 3).map((e) => html`<button type="button" key=${e.id} class=${"cm-ev " + e.kind} title=${e.title} onClick=${() => L.go("#evento/" + e.id)}><span class="mono">${e.time ? (L.hora12 ? L.hora12(e.time) : e.time) : ""}</span> ${e.title}</button>`)}
+          ${evs.length > 3 && html`<span class="cm-mas">+${evs.length - 3} más</span>`}
+        </div>`;
+      })}</div>
+    </div>`;
+  }
+
   /* ---------- reuniones ---------- */
   function Reuniones() {
     const s = L.useStore();
     const [scope, setScope] = useState("mias");
+    const [vista, setVistaS] = useState(() => { try { return localStorage.getItem("lap.reuniones.vista") || "lista"; } catch (e) { return "lista"; } });
+    const setVista = (v) => { setVistaS(v); setShift(0); try { localStorage.setItem("lap.reuniones.vista", v); } catch (e) { /* nada */ } };
+    const [shift, setShift] = useState(0);
     const t = L.todayIso();
     const all = (scope === "mias" ? q.myEvents(s.me.id) : s.eventos).slice().sort((a, b) => L.eventStamp(a).localeCompare(L.eventStamp(b)));
     const weekEnd = L.iso(L.addDays(L.monday(L.today()), 6));
@@ -182,17 +258,29 @@
     const block = (title, items) => items.length > 0 && html`<${Panel} title=${title} cls="span-12"><div class="rows">${items.map((e) => html`<${EventRow} key=${e.id} ev=${e} />`)}</div><//>`;
     return html`
       <${PageHead} title="Reuniones y comités" sub="Reuniones con cliente, comités internos y entregas de todos los proyectos.">
+        <${Seg} label="Vista" value=${vista} onChange=${setVista} options=${[{ id: "lista", label: "Lista" }, { id: "semana", label: "Semana" }, { id: "mes", label: "Mes" }]} />
         <${Seg} label="Cuáles" value=${scope} onChange=${setScope} options=${[{ id: "mias", label: "Las mías" }, { id: "todas", label: "Todas" }]} />
         <button type="button" class="btn" onClick=${() => L.openSheet("event", null, { kind: "comite" })}>Programar comité</button>
         <button type="button" class="btn primary" onClick=${() => L.openSheet("event", null, { kind: "cliente" })}><${Icon} name="plus" size=${12} /> Agendar reunión</button>
       <//>
+      ${vista !== "lista" ? (() => {
+        const lunes = L.addDays(L.monday(L.today()), shift * 7);
+        const mes = new Date(L.today().getFullYear(), L.today().getMonth() + shift, 1);
+        const rotulo = vista === "semana" ? `Semana ${L.isoWeek(lunes)} · ${L.fmtShort(lunes)} a ${L.fmtShort(L.addDays(lunes, 6))}` : L.cap(mes.toLocaleDateString("es-CO", { month: "long", year: "numeric" }));
+        return html`<div class="toolbar">
+            <div class="seg" role="group" aria-label=${vista === "semana" ? "Semana" : "Mes"}><button type="button" aria-label="Anterior" onClick=${() => setShift(shift - 1)}>‹</button><button type="button" aria-pressed=${shift === 0} onClick=${() => setShift(0)}>${vista === "semana" ? "Esta semana" : "Este mes"}</button><button type="button" aria-label="Siguiente" onClick=${() => setShift(shift + 1)}>›</button></div>
+            <span class="muted light">${rotulo}</span>
+            <span class="cs-ley"><i class="cliente"></i>Cliente <i class="interna"></i>Interna <i class="comite"></i>Comité <i class="entrega"></i>Entrega</span>
+          </div>
+          ${vista === "semana" ? html`<${SemanaHoras} all=${all} shift=${shift} />` : html`<${MesReuniones} all=${all} shift=${shift} />`}`;
+      })() : html`
       <div class="grid">
         ${!all.length && html`<div class="glass span-12"><${Empty} title="Nada agendado" text="Agenda la reunión con el cliente y programa comités internos para llegar con el avance de todos revisado." /></div>`}
         ${block("Esta semana", up.filter((e) => e.date <= weekEnd))}
         ${block("La próxima semana", up.filter((e) => e.date > weekEnd && e.date <= nextEnd))}
         ${block("Más adelante", up.filter((e) => e.date > nextEnd))}
         ${block("Anteriores", past)}
-      </div>`;
+      </div>`}`;
   }
 
   function ReportForm({ ev }) {
