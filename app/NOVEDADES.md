@@ -1,4 +1,3 @@
-- Chat nuevo en burbujas: tus mensajes a la derecha en azul y los del equipo a la izquierda
-- Notas de voz: toca el micrófono, habla y envía
-- Responder citando un mensaje, reacciones con emoji y mensajes fijados arriba
-- ✓✓ cuando ya leyeron tu mensaje, y filtros: No leídos, Proyectos, Grupos y Directos
+- Canales por proyecto en el chat: general, obra, cliente-decisiones, render y los que quieran crear
+- Columna de proyectos a la izquierda del chat, con los mensajes sin leer de cada uno
+- Panel de detalles a la derecha: avance, tareas abiertas, fijados, archivos e integrantes

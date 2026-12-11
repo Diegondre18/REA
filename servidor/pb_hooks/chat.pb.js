@@ -16,6 +16,7 @@ onRecordCreateRequest((e) => {
     r.set("clave", miembros.slice().sort().join("_"));
     r.set("nombre", "");
     r.set("proyecto", "");
+    r.set("canal", "");
   } else if (tipo === "proyecto") {
     const pid = r.getString("proyecto");
     let p;
@@ -23,11 +24,16 @@ onRecordCreateRequest((e) => {
     const del = lib.integrantesTodos(e.app, p);
     if (del.indexOf(yo) < 0 && !lib.esDirector(e.auth)) throw new ForbiddenError("Solo alguien del proyecto puede abrir su grupo.");
     miembros = del.indexOf(yo) < 0 ? del.concat([yo]) : del;
-    r.set("clave", "p_" + pid);
+    // Canal: minúsculas, sin tildes ni espacios ("Cliente decisiones" → "cliente-decisiones"). Vacío o "general" es el general.
+    let canal = String(r.getString("canal") || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30);
+    if (canal === "general") canal = "";
+    r.set("canal", canal);
+    r.set("clave", "p_" + pid + (canal ? "_" + canal : ""));
     r.set("nombre", p.getString("name"));
   } else {
     r.set("clave", "");
     r.set("proyecto", "");
+    r.set("canal", "");
     if (!r.getString("nombre").trim()) throw new BadRequestError("Ponle un nombre al grupo.");
     if (miembros.length < 2) throw new BadRequestError("Agrega al menos a otra persona al grupo.");
   }
@@ -85,10 +91,13 @@ onRecordUpdateRequest((e) => {
   e.next();
   try {
     const lib = require(`${__hooks}/lib.js`);
-    const c = e.app.findFirstRecordByFilter("chats", "clave = {:k}", { k: "p_" + e.record.id });
-    const actuales = lib.arr(c.getStringSlice("miembros"));
-    const nuevos = lib.integrantesTodos(e.app, e.record).filter((u) => actuales.indexOf(u) < 0);
-    if (nuevos.length) { c.set("miembros", actuales.concat(nuevos)); c.set("nombre", e.record.getString("name")); e.app.save(c); }
+    const todos = lib.integrantesTodos(e.app, e.record);
+    // Todos los canales del proyecto siguen al equipo.
+    for (const c of e.app.findRecordsByFilter("chats", "tipo = 'proyecto' && proyecto = {:p}", "", 100, 0, { p: e.record.id })) {
+      const actuales = lib.arr(c.getStringSlice("miembros"));
+      const nuevos = todos.filter((u) => actuales.indexOf(u) < 0);
+      if (nuevos.length || c.getString("nombre") !== e.record.getString("name")) { c.set("miembros", actuales.concat(nuevos)); c.set("nombre", e.record.getString("name")); e.app.save(c); }
+    }
   } catch (err) { /* el proyecto no tiene grupo */ }
 }, "proyectos");
 

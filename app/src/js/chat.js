@@ -19,7 +19,7 @@
   const otro = (c) => (c.miembros || []).find((u) => u !== st().me.id);
   const nombreChat = (c) => {
     if (c.tipo === "directo") { const u = q().user(otro(c)); return u ? u.name : "Conversación"; }
-    if (c.tipo === "proyecto") { const p = q().project(c.proyecto); return p ? (p.code ? p.code + " · " : "") + p.name : c.nombre || "Proyecto"; }
+    if (c.tipo === "proyecto") { const p = q().project(c.proyecto); return (p ? (p.code ? p.code + " · " : "") + p.name : c.nombre || "Proyecto") + (c.canal ? " · #" + c.canal : ""); }
     return c.nombre || "Grupo";
   };
   const horaDe = (iso) => { const d = new Date(String(iso || "").replace(" ", "T")); if (isNaN(d)) return ""; const hoy = L.todayIso(), dia = L.iso(d); const h = L.hora12(String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")); return dia === hoy ? h : L.fmtShort(dia) + (dia > L.iso(L.addDays(L.today(), -6)) ? " " + h : ""); };
@@ -225,7 +225,7 @@
   }
 
   /* ---------- conversación ---------- */
-  function Conversacion({ c }) {
+  function Conversacion({ c, panel, onPanel }) {
     const s = L.useStore();
     const me = s.me.id;
     const [texto, setTexto] = useState("");
@@ -289,10 +289,12 @@
     return html`<section class="chat-conv">
       <header class="chat-head">
         ${c.tipo === "directo" ? html`<${L.Avatar} id=${otro(c)} dot />` : html`<span class="chat-ico">${c.tipo === "proyecto" ? html`<${Icon} name="folder" />` : html`<${Icon} name="users" />`}</span>`}
-        <div class="chat-head-t"><b>${nombreChat(c)}</b><small>${c.tipo === "directo" ? q().presenceInfo(q().user(otro(c))).label : L.plural(miembros.length, "persona", "personas") + (c.tipo === "proyecto" ? " · grupo del proyecto" : "")}</small></div>
+        <div class="chat-head-t" title=${nombreChat(c)}><b>${c.tipo === "proyecto" ? "#" + (c.canal || "general") : nombreChat(c)}</b><small>${c.tipo === "directo" ? q().presenceInfo(q().user(otro(c))).label : (c.tipo === "proyecto" ? ((q().project(c.proyecto) || {}).name || "Proyecto") + " · " : "") + L.plural(miembros.length, "persona", "personas")}</small></div>
         <span class="spacer"></span>
+        ${c.tipo === "proyecto" && c.canal && (c.creadoPor === me || q().isDirector()) && html`<button type="button" class="btn sm ghost" title="Borrar este canal y sus mensajes" onClick=${async () => { if (!confirm("¿Borrar el canal #" + c.canal + " con todos sus mensajes? No se puede deshacer.")) return; const pid = c.proyecto; if (!(await act().chatBorrarCanal(c.id))) return; const g = st().chats.find((x) => x.tipo === "proyecto" && x.proyecto === pid && !x.canal); L.go("#chat" + (g ? "/" + g.id : "")); }}>Borrar canal</button>`}
         ${c.tipo === "proyecto" && html`<a class="btn sm ghost" href=${"#proyecto/" + c.proyecto}>Ir al proyecto</a>`}
-        ${c.tipo !== "directo" && html`<button type="button" class="btn sm ghost" onClick=${() => setAjustes(!ajustes)}>${ajustes ? "Cerrar" : "Integrantes"}</button>`}
+        ${c.tipo === "grupo" && html`<button type="button" class="btn sm ghost" onClick=${() => setAjustes(!ajustes)}>${ajustes ? "Cerrar" : "Integrantes"}</button>`}
+        <button type="button" class="btn sm ghost" aria-pressed=${!!panel} title=${panel ? "Ocultar los detalles" : "Ver los detalles de la conversación"} onClick=${onPanel}>${panel ? "Ocultar detalles" : "Detalles"}</button>
       </header>
       ${ajustes && html`<${AjustesGrupo} c=${c} onClose=${() => setAjustes(false)} />`}
       ${pin && html`<div class="chat-pin">
@@ -360,38 +362,155 @@
     </div>`;
   }
 
+  /* ---------- panel de la derecha: el contexto de la conversación ---------- */
+  const DOT = { pendiente: "#8d969e", en_curso: "#0090ff", revision: "#f5b800", terminado: "#30a46c" };
+  function Contexto({ c, onCerrar }) {
+    const s = L.useStore();
+    const me = s.me.id;
+    const msgs = s.mensajes.filter((m) => m.chat === c.id && !m.borrado);
+    const fijados = msgs.filter((m) => m.fijado).sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+    const archivos = msgs.filter((m) => m.adjunto && !m.voz).sort((a, b) => String(b.created).localeCompare(String(a.created)));
+    const imgs = archivos.filter((m) => /\.(png|jpe?g|gif|webp)$/i.test(m.adjunto)).slice(0, 9);
+    const otros = archivos.filter((m) => !/\.(png|jpe?g|gif|webp)$/i.test(m.adjunto)).slice(0, 5);
+    const ir = (id) => { const el = document.getElementById("msg-" + id); if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.remove("resalta"); void el.offsetWidth; el.classList.add("resalta"); } };
+    const miembros = (c.miembros || []).filter((u) => q().user(u));
+    let cabeza = null;
+    if (c.tipo === "proyecto") {
+      const p = q().project(c.proyecto);
+      const ts = q().projectTasks(c.proyecto);
+      const avance = ts.length ? Math.round(ts.reduce((a, t) => a + (t.status === "terminado" ? 100 : Number(t.progress) || 0), 0) / ts.length) : 0;
+      const ent = s.eventos.filter((e) => e.project === c.proyecto && e.kind === "entrega" && e.date >= L.todayIso()).sort((a, b) => a.date.localeCompare(b.date))[0];
+      const abiertas = ts.filter((t) => t.status !== "terminado").sort((a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999"))).slice(0, 6);
+      // Tareas que se mencionaron en esta conversación (enlazadas en un mensaje), primero.
+      const enlazadas = [...new Set(msgs.filter((m) => m.enlace && m.enlace.tipo === "tarea").map((m) => m.enlace.id))].map((id) => q().task(id)).filter((t) => t && t.status !== "terminado");
+      const lista = [...enlazadas, ...abiertas.filter((t) => !enlazadas.includes(t))].slice(0, 7);
+      cabeza = p && html`<div class="ctx-bloque">
+          <h4>Proyecto</h4>
+          <a class="ctx-proy" href=${"#proyecto/" + p.id}><b>${p.code ? p.code + " · " : ""}${p.name}</b></a>
+          <${L.Progress} value=${avance} />
+          <small class="muted">${avance} % · ${(L.PHASE[p.phase] || {}).label || "Sin fase"}${ent ? " · entrega " + L.fmtShort(ent.date) : ""}</small>
+        </div>
+        <div class="ctx-bloque">
+          <h4>${enlazadas.length ? "Tareas de esta conversación y del proyecto" : "Tareas abiertas del proyecto"}</h4>
+          ${lista.length ? lista.map((t) => html`<button type="button" key=${t.id} class="ctx-fila" onClick=${() => L.openTask(t.id)}>
+              <i class="ctx-dot" style=${{ background: DOT[t.status] || DOT.pendiente }} title=${(L.STATUS[t.status] || {}).label || ""}></i>
+              <span class="ctx-t">${t.title}${t.due ? html`<small class=${t.due < L.todayIso() ? "tarde" : ""}>${L.fmtShort(t.due)}</small>` : ""}</span>
+              ${(t.assignees || [])[0] && html`<${L.Avatar} id=${t.assignees[0]} />`}
+            </button>`) : html`<p class="muted ctx-vacio">No hay tareas abiertas.</p>`}
+        </div>`;
+    } else if (c.tipo === "directo") {
+      const u = q().user(otro(c));
+      cabeza = u && html`<div class="ctx-bloque ctx-persona">
+        <${L.Avatar} id=${u.id} dot />
+        <div><b>${u.name}</b><small class="muted">${u.cargo || (u.areas || []).map((a) => (L.AREA[a] || {}).label || a).join(", ")}</small><small>${q().presenceInfo(u).label}</small></div>
+      </div>`;
+    }
+    return html`<aside class="chat-ctx" aria-label="Detalles de la conversación">
+      <div class="ctx-top"><b>Detalles</b><button type="button" class="btn ghost sm" aria-label="Ocultar el panel" onClick=${onCerrar}>✕</button></div>
+      ${cabeza}
+      <div class="ctx-bloque">
+        <h4>Fijados</h4>
+        ${fijados.length ? fijados.slice(0, 5).map((m) => html`<button type="button" key=${m.id} class="ctx-fila" onClick=${() => ir(m.id)}>📌 <span class="ctx-t">${resumen(m)}</span></button>`)
+          : html`<p class="muted ctx-vacio">Fija un mensaje con 📌 para tenerlo a la mano.</p>`}
+      </div>
+      <div class="ctx-bloque">
+        <h4>Archivos recientes</h4>
+        ${imgs.length > 0 && html`<div class="ctx-imgs">${imgs.map((m) => html`<a key=${m.id} href=${act().chatFile(m)} target="_blank" rel="noopener" title=${m.adjunto}><img src=${act().chatFile(m, "480x0")} alt="" /></a>`)}</div>`}
+        ${otros.map((m) => html`<a key=${m.id} class="ctx-fila" href=${act().chatFile(m)} download=${m.adjunto} target="_blank" rel="noopener">📎 <span class="ctx-t">${m.adjunto.replace(/_[a-z0-9]{10}(\.\w+)$/i, "$1")}</span></a>`)}
+        ${!archivos.length && html`<p class="muted ctx-vacio">Las fotos y archivos que se manden aquí aparecen en este lugar.</p>`}
+      </div>
+      ${c.tipo !== "directo" && html`<div class="ctx-bloque">
+        <h4>Integrantes · ${miembros.length}</h4>
+        <div class="ctx-gente">${miembros.map((u) => html`<button type="button" key=${u} class="ctx-av" title=${q().name(u) + (u === me ? " (tú)" : " · escribirle")} onClick=${() => u !== me && L.escribirA(u)}><${L.Avatar} id=${u} dot /></button>`)}</div>
+      </div>`}
+    </aside>`;
+  }
+
   /* ---------- vista ---------- */
+  const SUGERIDOS = [{ id: "obra", n: "obra", d: "Visitas, fotos y pendientes de obra" }, { id: "cliente-decisiones", n: "cliente-decisiones", d: "Lo que decide el cliente" }, { id: "render", n: "render", d: "Imágenes y versiones" }];
+  const leerLS = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
+  const ponerLS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* nada */ } };
   function ChatView({ id }) {
     const s = L.useStore();
+    const me = s.me.id;
     const [nuevo, setNuevo] = useState(false);
     const [buscar, setBuscar] = useState("");
+    const [filtro, setFiltro] = useState(() => leerLS("lap-chat-filtro", "todos"));
+    const [panel, setPanel] = useState(() => leerLS("lap-chat-panel", window.innerWidth >= 1350 ? "1" : "0") === "1");
+    const [railSel, setRailSel] = useState("");
+    const [otroCanal, setOtroCanal] = useState("");
+    const [abrirProy, setAbrirProy] = useState(false);
+    const ponFiltro = (f) => { setFiltro(f); ponerLS("lap-chat-filtro", f); };
+    const ponPanel = (v) => { setPanel(v); ponerLS("lap-chat-panel", v ? "1" : "0"); };
     const lista = misChats();
     const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-    const [filtro, setFiltro] = useState(() => { try { return localStorage.getItem("lap-chat-filtro") || "todos"; } catch (e) { return "todos"; } });
-    const ponFiltro = (f) => { setFiltro(f); try { localStorage.setItem("lap-chat-filtro", f); } catch (e) { /* nada */ } };
+    const c = id ? lista.find((x) => x.id === id) : null;
+    // Columna de proyectos: los que tienen chat, por actividad reciente.
+    const proyIds = [...new Set(lista.filter((x) => x.tipo === "proyecto" && q().project(x.proyecto)).map((x) => x.proyecto))];
+    const sel = railSel || (c && c.tipo === "proyecto" ? c.proyecto : "todos");
+    useEffect(() => { if (c && c.tipo === "proyecto" && railSel && railSel !== "todos" && railSel !== c.proyecto) setRailSel(""); }, [id]);
+    const canales = (pid) => lista.filter((x) => x.tipo === "proyecto" && x.proyecto === pid).sort((a, b) => (a.canal ? 1 : 0) - (b.canal ? 1 : 0) || String(a.canal).localeCompare(String(b.canal)));
+    const pendientes = (pid) => canales(pid).filter(noLeido).length;
+    const sinChat = q().myProjects(me).filter((p) => !proyIds.includes(p.id));
+    const elegirProyecto = async (pid) => {
+      setRailSel(pid); setAbrirProy(false);
+      const cs = canales(pid);
+      if (!cs.length) { const nc = await act().chatProyecto(pid); if (nc) L.go("#chat/" + nc.id); return; }
+      if (!c || c.proyecto !== pid) L.go("#chat/" + (cs.find(noLeido) || cs[0]).id);
+    };
+    const crearCanal = async (pid, nombre) => {
+      if (!String(nombre || "").trim()) return;
+      const nc = await act().chatProyecto(pid, nombre);
+      if (nc) { setOtroCanal(""); L.go("#chat/" + nc.id); }
+    };
     const FILTROS = [{ id: "todos", n: "Todos", f: () => true }, { id: "noleidos", n: "No leídos", f: noLeido }, { id: "proyectos", n: "Proyectos", f: (x) => x.tipo === "proyecto" },
       { id: "grupos", n: "Grupos", f: (x) => x.tipo === "grupo" }, { id: "directos", n: "Directos", f: (x) => x.tipo === "directo" }];
     const fil = FILTROS.find((f) => f.id === filtro) || FILTROS[0];
     const nNoLeidos = lista.filter(noLeido).length;
-    const filtrada = lista.filter((c) => fil.f(c) && (!buscar || norm(nombreChat(c)).includes(norm(buscar))));
-    const c = id ? lista.find((x) => x.id === id) : null;
-    return html`
-      <${L.PageHead} title="Chat" sub="Conversaciones con el equipo. Cada chat solo lo ven quienes están en él." />
-      <div class="chat glass">
-        <aside class="chat-lista">
+    const filtrada = lista.filter((x) => fil.f(x) && (!buscar || norm(nombreChat(x)).includes(norm(buscar))));
+    const item = (x, corto) => html`<a key=${x.id} href=${"#chat/" + x.id} class=${L.cx("chat-item", c && c.id === x.id && "on", noLeido(x) && "nuevo")}>
+      ${x.tipo === "directo" ? html`<${L.Avatar} id=${otro(x)} dot />` : html`<span class="chat-ico">${x.tipo === "proyecto" ? (corto ? "#" : html`<${Icon} name="folder" />`) : html`<${Icon} name="users" />`}</span>`}
+      <span class="chat-item-t"><b>${corto && x.tipo === "proyecto" ? x.canal || "general" : nombreChat(x)}</b><small>${x.ultimo ? (x.ultimoAutor === me ? "Tú: " : "") + x.ultimo : x.tipo === "directo" ? "Sin mensajes" : L.plural((x.miembros || []).length, "persona", "personas")}</small></span>
+      <span class="chat-item-h">${horaDe(x.ultimoAt || x.created)}${noLeido(x) ? html`<i class="chat-punto"></i>` : ""}</span>
+    </a>`;
+    const proySel = sel !== "todos" ? q().project(sel) : null;
+    let columna;
+    if (proySel) {
+      const cs = canales(sel);
+      const faltan = SUGERIDOS.filter((g) => !cs.some((x) => x.canal === g.id));
+      const directos = lista.filter((x) => x.tipo === "directo").slice(0, 6);
+      columna = html`
+        <div class="chat-proy-t"><b>${proySel.code ? proySel.code + " · " : ""}${proySel.name}</b><a class="link" href=${"#proyecto/" + proySel.id}>Ver proyecto</a></div>
+        <div class="chat-sec">Canales del proyecto</div>
+        ${cs.map((x) => item(x, true))}
+        ${!cs.length && html`<button type="button" class="chat-item sugerido" onClick=${() => crearCanal(sel, "general")}><span class="chat-ico">＋</span><span class="chat-item-t"><b>general</b><small>Abrir el chat del equipo del proyecto</small></span></button>`}
+        ${faltan.map((g) => html`<button type="button" key=${g.id} class="chat-item sugerido" onClick=${() => crearCanal(sel, g.id)}><span class="chat-ico">＋</span><span class="chat-item-t"><b>${g.n}</b><small>${g.d}</small></span></button>`)}
+        <form class="chat-otro-canal" onSubmit=${(e) => { e.preventDefault(); crearCanal(sel, otroCanal); }}><input placeholder="＋ Otro canal (ej. estructura)" value=${otroCanal} maxLength="30" onInput=${(e) => setOtroCanal(e.target.value)} aria-label="Nombre del canal nuevo" />${otroCanal.trim() && html`<button type="submit" class="btn sm">Crear</button>`}</form>
+        ${directos.length > 0 && html`<div class="chat-sec">Directos</div>${directos.map((x) => item(x))}`}`;
+    } else {
+      columna = html`
           <div class="inline"><input class="chat-buscar" placeholder="Buscar chat…" value=${buscar} onInput=${(e) => setBuscar(e.target.value)} aria-label="Buscar chat" />
             <button type="button" class="btn primary sm" onClick=${() => setNuevo(!nuevo)}>＋ Nuevo</button></div>
           <div class="chat-filtros" role="tablist" aria-label="Filtrar conversaciones">${FILTROS.map((f) => html`<button type="button" key=${f.id} role="tab" aria-selected=${fil.id === f.id} onClick=${() => ponFiltro(f.id)}>${f.n}${f.id === "noleidos" && nNoLeidos ? " " + nNoLeidos : ""}</button>`)}</div>
           ${nuevo && html`<${NuevoChat} onCreado=${(x) => { setNuevo(false); L.go("#chat/" + x.id); }} onCancel=${() => setNuevo(false)} />`}
-          ${filtrada.map((x) => html`<a key=${x.id} href=${"#chat/" + x.id} class=${L.cx("chat-item", c && c.id === x.id && "on", noLeido(x) && "nuevo")}>
-            ${x.tipo === "directo" ? html`<${L.Avatar} id=${otro(x)} dot />` : html`<span class="chat-ico">${x.tipo === "proyecto" ? html`<${Icon} name="folder" />` : html`<${Icon} name="users" />`}</span>`}
-            <span class="chat-item-t"><b>${nombreChat(x)}</b><small>${x.ultimo ? (x.ultimoAutor === s.me.id ? "Tú: " : "") + x.ultimo : x.tipo === "directo" ? "Sin mensajes" : L.plural((x.miembros || []).length, "persona", "personas")}</small></span>
-            <span class="chat-item-h">${horaDe(x.ultimoAt || x.created)}${noLeido(x) ? html`<i class="chat-punto"></i>` : ""}</span>
-          </a>`)}
+          ${filtrada.map((x) => item(x))}
           ${lista.length > 0 && !filtrada.length && html`<p class="muted chat-nada">${buscar ? "Ningún chat con ese nombre." : fil.id === "noleidos" ? "Estás al día: no hay mensajes sin leer." : "No hay conversaciones de este tipo."}</p>`}
-          ${!lista.length && !nuevo && html`<p class="muted">Aún no tienes conversaciones. Toca "＋ Nuevo" para escribirle a alguien o crear un grupo.</p>`}
-        </aside>
-        ${c ? html`<${Conversacion} c=${c} />` : html`<section class="chat-conv vacio"><${L.Empty} title="Elige una conversación" text="O empieza una nueva con ＋ Nuevo. También puedes escribirle a alguien desde la oficina o desde Equipo." /></section>`}
+          ${!lista.length && !nuevo && html`<p class="muted">Aún no tienes conversaciones. Toca "＋ Nuevo" para escribirle a alguien o crear un grupo.</p>`}`;
+    }
+    const conPanel = !!(c && panel);
+    return html`
+      <${L.PageHead} title="Chat" sub="Conversaciones con el equipo. Cada chat solo lo ven quienes están en él." />
+      <div class=${L.cx("chat glass", conPanel && "con-panel")}>
+        <nav class="chat-rail" aria-label="Proyectos">
+          <button type="button" class=${L.cx("rail-b", sel === "todos" && "on")} title="Todos los chats" aria-label="Todos los chats" onClick=${() => setRailSel("todos")}><${Icon} name="chat" />${nNoLeidos > 0 && html`<em>${nNoLeidos}</em>`}</button>
+          <span class="rail-sep"></span>
+          ${proyIds.map((pid) => { const p = q().project(pid); const n = pendientes(pid); return html`<button type="button" key=${pid} class=${L.cx("rail-b", sel === pid && "on")} title=${(p.code ? p.code + " · " : "") + p.name} aria-label=${"Chats de " + p.name} onClick=${() => elegirProyecto(pid)}>${(p.code || p.name).slice(0, 5)}${n > 0 && html`<em>${n}</em>`}</button>`; })}
+          ${sinChat.length > 0 && html`<span class="rail-mas"><button type="button" class="rail-b" title="Abrir el chat de otro de tus proyectos" aria-label="Abrir el chat de otro proyecto" aria-expanded=${abrirProy} onClick=${() => setAbrirProy(!abrirProy)}>＋</button>
+            ${abrirProy && html`<div class="rail-menu glass" role="menu">${sinChat.slice(0, 12).map((p) => html`<button type="button" key=${p.id} role="menuitem" onClick=${() => elegirProyecto(p.id)}>${p.code ? html`<span class="mono">${p.code}</span> ` : ""}${p.name}</button>`)}</div>`}</span>`}
+        </nav>
+        <aside class="chat-lista">${columna}</aside>
+        ${c ? html`<${Conversacion} c=${c} panel=${conPanel} onPanel=${() => ponPanel(!panel)} />` : html`<section class="chat-conv vacio"><${L.Empty} title="Elige una conversación" text="O empieza una nueva con ＋ Nuevo. También puedes escribirle a alguien desde la oficina o desde Equipo." /></section>`}
+        ${conPanel && html`<${Contexto} c=${c} onCerrar=${() => ponPanel(false)} />`}
       </div>`;
   }
 
@@ -404,6 +523,6 @@
   };
   // Abrir (o crear) la conversación con una persona, o el grupo de un proyecto.
   L.escribirA = async (uid) => { const c = await act().chatDirecto(uid); if (c) { L.closeSheet && L.closeSheet(); L.go("#chat/" + c.id); } };
-  L.chatDelProyecto = async (pid) => { const c = await act().chatProyecto(pid); if (c) L.go("#chat/" + c.id); };
+  L.chatDelProyecto = async (pid, canal) => { const c = await act().chatProyecto(pid, canal || ""); if (c) L.go("#chat/" + c.id); };
   Object.assign(L, { ChatView });
 })();

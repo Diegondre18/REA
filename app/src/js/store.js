@@ -1021,10 +1021,22 @@
     async chatGrupo(nombre, miembros) {
       return run(async () => { const rec = await pb.collection("chats").create({ tipo: "grupo", nombre, miembros: [...new Set([state.me.id, ...miembros])], creadoPor: state.me.id }); upsert("chats", rec); emit(); return rec; });
     },
-    async chatProyecto(pid) {
-      const ya = state.chats.find((c) => c.clave === "p_" + pid);
+    // Canal de un proyecto: "" es el general (el grupo del proyecto de siempre); los demás se crean al pedirlos.
+    async chatProyecto(pid, canal = "") {
+      const slug = String(canal || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30);
+      const clave = "p_" + pid + (slug && slug !== "general" ? "_" + slug : "");
+      const ya = state.chats.find((c) => c.clave === clave);
       if (ya) return ya;
-      return run(async () => { const rec = await pb.collection("chats").create({ tipo: "proyecto", proyecto: pid, miembros: [state.me.id], creadoPor: state.me.id }); upsert("chats", rec); emit(); return rec; });
+      return run(async () => {
+        try {
+          const rec = await pb.collection("chats").create({ tipo: "proyecto", proyecto: pid, canal: slug, miembros: [state.me.id], creadoPor: state.me.id });
+          upsert("chats", rec); emit(); return rec;
+        } catch (e) {
+          const r = await pb.collection("chats").getFirstListItem(pb.filter("clave = {:k}", { k: clave })).catch(() => null);
+          if (r) { upsert("chats", r); emit(); return r; }
+          throw e;
+        }
+      });
     },
     async chatEnviar(chatId, { texto, archivo, enlace, respondeA, voz, duracion }) {
       return run(async () => {
@@ -1075,6 +1087,14 @@
       if (!pb) return Promise.resolve(null);
       const p = id ? pb.collection(col).update(id, data) : pb.collection(col).create(data);
       return p.then((rec) => { upsert(COLS[col], rec); emit(); return rec; }).catch(() => null);
+    },
+    // Borrar un canal de proyecto: sus mensajes se van con él, así que no se ofrece deshacer.
+    async chatBorrarCanal(id) {
+      return run(async () => {
+        await pb.collection("chats").delete(id);
+        remove("chats", id); state.mensajes = state.mensajes.filter((m) => m.chat !== id); emit();
+        return true;
+      });
     },
     async remove(col, id) {
       return run(async () => {

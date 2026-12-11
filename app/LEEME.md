@@ -500,3 +500,11 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - **✓ y ✓✓:** ✓ enviado; ✓✓ cuando ya lo leyeron (en grupos, cuando lo leyeron todos).
 - **Lista de chats:** filtros Todos, No leídos, Proyectos, Grupos y Directos (recuerda el último que usaste).
 - Servidor: campos nuevos en `mensajes` (respondeA, reacciones, fijado, voz, duracion) y las rutas `/api/lap/chat/reaccion` y `/api/lap/chat/fijar`, que revisan que la persona esté en la conversación. Migración `1766600000_chat_burbujas.js`.
+
+### 2.55.0 — Canales por proyecto y panel de detalles (parte 2 del chat nuevo)
+
+- **Columna de proyectos:** a la izquierda del chat hay un botón por proyecto (con su código y los mensajes sin leer). El botón de arriba vuelve a todos los chats con sus filtros; con ＋ se abre el chat de otro de tus proyectos.
+- **Canales por proyecto:** cada proyecto tiene #general y se pueden abrir #obra, #cliente-decisiones, #render o uno propio («＋ Otro canal»). Todos los canales tienen a los mismos integrantes del proyecto y se actualizan solos cuando alguien entra o sale del proyecto.
+- **Borrar un canal:** quien lo creó o Dirección, desde la cabecera. El #general no se borra.
+- **Panel de detalles** (botón «Detalles», recuerda si lo dejaste abierto): en los chats de proyecto muestra el avance, la fase, la próxima entrega y las tareas abiertas (al tocarlas se abren); en todos, los mensajes fijados, las fotos y archivos recientes y los integrantes. En los directos, la tarjeta de la persona.
+- Servidor: campo `canal` en `chats`; el nombre del canal se guarda sin tildes ni espacios (ej. «Estructura Ñandú» → `estructura-nandu`). No se pueden cambiar los integrantes de un chat de proyecto a mano. Migración `1766700000_chat_canales.js`.
