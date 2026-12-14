@@ -1,1 +1,3 @@
-- Cada tarea dice si pertenece a un plan: «Del plan v2» junto al proyecto (en Mi semana, Mi día, tableros y listas). En Mi semana, las que no vienen de un plan dicen «Tarea suelta».
+- Mi semana muestra «En planes sin aprobar»: los entregables que tienes asignados en planes que todavía están en borrador o esperando vistos buenos. Solo se vuelven tareas (y salen en tu semana y tu cronograma) cuando el plan se aprueba.
+- Si un plan recibe todos los vistos buenos pero no se puede aprobar solo (por ejemplo, un responsable está de vacaciones en esas fechas), a quien dirige el proyecto le llega un aviso con el motivo.
+- Sábado y domingo no se llenan con tareas largas: solo aparecen si algo se entrega ese día.

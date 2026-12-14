@@ -564,3 +564,9 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 ### 2.60.2 — Tarea de plan o suelta
 
 - Las filas de tarea muestran «Del plan vN» (y «reemplazado» si ese plan ya no es el vigente). En Mi semana, «Tarea suelta» para las demás.
+
+### 2.60.3 — Entregables en planes sin aprobar
+
+- Mi semana lista los plan_items asignados a la persona en planes en borrador o en aprobación.
+- aprobarSiCompleto avisa (urgente) a quien dirige el proyecto si la aprobación automática falla, con el motivo.
+- Las tareas largas no ocupan sábado ni domingo salvo que venzan ese día.

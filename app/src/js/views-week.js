@@ -34,8 +34,11 @@
     const activas = mine.filter((x) => x.due && x.due >= desde && (x.start || x.due) <= b).sort(L.byDue);
     const byDay = {};
     for (const x of activas) {
-      for (let d = (x.start || x.due) > desde ? (x.start || x.due) : desde; d <= x.due && d <= b; d = L.iso(L.addDays(L.parse(d), 1))) (byDay[d] = byDay[d] || []).push(x);
+      for (let d = (x.start || x.due) > desde ? (x.start || x.due) : desde; d <= x.due && d <= b; d = L.iso(L.addDays(L.parse(d), 1))) if (d === x.due || L.parse(d).getDay() % 6 !== 0) (byDay[d] = byDay[d] || []).push(x);
     }
+    // Entregables tuyos en planes que aún no están aprobados: solo se vuelven tareas cuando se aprueba el plan.
+    const sinAprobar = (s.planItems || []).filter((it) => (it.assignees || []).includes(me.id) && (it.end || it.date) >= desde).map((it) => ({ it, plan: q.plan(it.plan) }))
+      .filter((x) => x.plan && (x.plan.status === "borrador" || x.plan.status === "en_aprobacion") && q.project(x.plan.project)).sort((x, y) => (x.it.date || "").localeCompare(y.it.date || ""));
     // Planes de tus proyectos con entregables sin responsable: no le aparecen a nadie.
     const sinResp = s.tareas.filter((x) => open(x) && x.plan && !(x.assignees || []).length && x.due && x.due >= desde && (x.start || x.due) <= b && q.project(x.project) && (q.estaACargo(q.project(x.project), me.id) || director));
     const [over, setOver] = useState("");
@@ -61,8 +64,9 @@
             ${late.length > 0 && html`<div class="group-label late">Atrasadas<span class="mono">${late.length}</span></div>${late.map((x) => html`<${TaskRow} key=${x.id} task=${x} />`)}`}
             ${days.map((d) => html`<div key=${d} class=${L.cx("day-drop", over === d && "over", !byDay[d] && "no-items")} ...${L.dropDay(d, setOver)}><div class=${L.cx("group-label", d === t && "today")}>${L.cap(L.fmtLong(d))}<span class="mono">${(byDay[d] || []).length}</span></div>${(byDay[d] || []).map((x) => html`<div key=${x.id} class="en-curso"><${TaskRow} task=${x} /><span class="ec-info">${x.due === d ? html`<span class="tag ec-ent">Entrega hoy${x.dueTime ? " · " + x.dueTime : ""}</span>` : html`<span class="tag ec-trab">Trabajar · entrega ${L.fmtDay(x.due)}</span>`}${!x.plan && html`<span class="tag ec-plan">Tarea suelta</span>`}${x.start && x.start !== x.due && html`<span class="muted">${L.fmtShort(x.start)} a ${L.fmtShort(x.due)}</span><span class="ec-bar"><i style=${{ width: Math.min(100, Number(x.progress) || 0) + "%" }}></i></span>`}</span></div>`)}</div>`)}
             <p class="hint drag-hint">Cada tarea sale en todos los días que hay que trabajarla, desde que empieza hasta su entrega. Arrastra una tarea a otro día para mover su entrega (conserva su duración). Ctrl+clic selecciona varias.</p>
+            ${sinAprobar.length > 0 && html`<div class="group-label">En planes sin aprobar<span class="mono">${sinAprobar.length}</span></div><p class="hint">Estos entregables son tuyos, pero el plan del proyecto todavía no está aprobado. Se vuelven tareas (y salen en tu semana y tu cronograma) cuando quien dirige el proyecto lo aprueba.</p>${sinAprobar.slice(0, 10).map(({ it, plan }) => { const p = q.project(plan.project); return html`<a key=${it.id} class="sin-aprobar" href=${"#proyecto/" + p.id + "/plan"}><span class="sa-t"><b>${it.content}</b><small>${p.code ? p.code + " · " : ""}${p.name} · Plan v${plan.version}: ${L.PLAN_STATUS[plan.status]}</small></span><span class="sa-f">${it.end && it.end !== it.date ? L.fmtShort(it.date) + " a " + L.fmtShort(it.end) : L.fmtShort(it.date)}</span></a>`; })}`}
             ${sinResp.length > 0 && html`<div class="group-label late">Entregables de plan sin responsable<span class="mono">${sinResp.length}</span></div><p class="hint">No le aparecen a nadie en su semana. Asígnalos en el plan del proyecto (y vuelve a aprobarlo) o abre la tarea y ponle responsable.</p>${sinResp.slice(0, 8).map((x) => html`<${TaskRow} key=${x.id} task=${x} />`)}`}
-            ${!activas.length && !late.length && html`<p class="note">No tienes tareas ${offset ? "la próxima semana" : "esta semana"}. Las tareas que te asignen, sueltas o de los planes, aparecen aquí.</p>`}
+            ${!activas.length && !late.length && !sinAprobar.length && html`<p class="note">No tienes tareas ${offset ? "la próxima semana" : "esta semana"}. Las tareas que te asignen, sueltas o de los planes, aparecen aquí.</p>`}
           </div>
         <//>
         <${Panel} title="Reuniones" cls="span-5" action=${html`<a class="link" href="#reuniones">Todas</a>`}>

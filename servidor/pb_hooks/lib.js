@@ -331,7 +331,17 @@ function aprobarSiCompleto(app, planId) {
       pasarPlanACronogramas(tx, plan, project, quien);
       hecho = true;
     });
-  } catch (err) { console.log("aprobar solo:", err); }
+  } catch (err) {
+    console.log("aprobar solo:", err);
+    // Si no se pudo (por ejemplo, un responsable está de vacaciones en esas fechas), quien dirige lo sabe.
+    try {
+      const plan = app.findRecordById("planes", planId);
+      const project = app.findRecordById("proyectos", plan.getString("project"));
+      const quien = project.getString("leader") || plan.getString("createdBy");
+      const msg = String((err && err.message) || err || "").replace(/^Error:\s*/, "").slice(0, 300);
+      notificar(app, quien, "plan", "El plan de " + project.getString("name") + " no se pudo aprobar", "Todos dieron visto bueno, pero las tareas no se pudieron crear: " + msg + " Corrígelo en el plan y apruébalo.", "#proyecto/" + project.id + "/plan", { urgente: true });
+    } catch (e2) {}
+  }
   return hecho;
 }
 
