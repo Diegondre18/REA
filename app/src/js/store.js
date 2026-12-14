@@ -593,6 +593,7 @@
     projectEvents: (pid) => state.eventos.filter((e) => e.project === pid).sort((a, b) => L.eventStamp(a).localeCompare(L.eventStamp(b))),
     projectPlans: (pid) => state.planes.filter((p) => p.project === pid).sort((a, b) => a.version - b.version),
     approvedPlan: (pid) => state.planes.find((p) => p.project === pid && p.status === "aprobado") || null,
+    plan: (id) => state.planes.find((p) => p.id === id) || null,
     openPlan: (pid) => state.planes.find((p) => p.project === pid && (p.status === "borrador" || p.status === "en_aprobacion")) || null,
     planItems: (planId) => state.planItems.filter((i) => i.plan === planId).sort((a, b) => a.date.localeCompare(b.date) || (a.order || 0) - (b.order || 0)),
     planVistos: (planId) => state.vistos.filter((v) => v.plan === planId),

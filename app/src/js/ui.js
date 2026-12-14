@@ -210,7 +210,7 @@
         <${Glyph} s=${t.status} live=${busy.length > 0} />
         <div class="row-main">
           <div class="row-title">${t.title}</div>
-          <div class="row-meta"><span>${taskMeta(t, showProject)}</span>${cl && html`<span class="cl-count" title="Pasos hechos">✓ ${cl}</span>`}${mt && html`<span class="for-meeting" title=${"Para: " + mt.title}><${Icon} name="flag" size=${12} /> ${L.fmtShort(mt.date)}</span>`}</div>
+          <div class="row-meta"><span>${taskMeta(t, showProject)}</span>${t.plan && html`<span class="plan-of" title="Viene del plan de entregables del proyecto"><${Icon} name="plan" size=${12} /> Del plan${q.plan(t.plan) ? " v" + q.plan(t.plan).version : ""}${q.plan(t.plan) && q.plan(t.plan).status !== "aprobado" ? " (reemplazado)" : ""}</span>`}${cl && html`<span class="cl-count" title="Pasos hechos">✓ ${cl}</span>`}${mt && html`<span class="for-meeting" title=${"Para: " + mt.title}><${Icon} name="flag" size=${12} /> ${L.fmtShort(mt.date)}</span>`}</div>
         </div>
         <div class="row-side">
           <div class="inline"><${Faces} ids=${t.assignees || []} max=${3} cls=${busy.length ? "busy" : ""} /><${TaskChip} task=${t} /></div>

@@ -560,3 +560,7 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 
 - Cada tarea abierta aparece en cada día entre su inicio y su entrega (desde hoy en la semana actual). Métrica «Para trabajar esta semana».
 - Aviso de entregables de plan sin responsable para quien dirige el proyecto y Dirección.
+
+### 2.60.2 — Tarea de plan o suelta
+
+- Las filas de tarea muestran «Del plan vN» (y «reemplazado» si ese plan ya no es el vigente). En Mi semana, «Tarea suelta» para las demás.

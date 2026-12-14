@@ -1,3 +1,1 @@
-- Mi semana ahora va día por día: cada tarea, suelta o de un plan, aparece en todos los días en que hay que trabajarla, desde que empieza hasta su entrega («Trabajar · entrega mié 16»). El día de la entrega dice «Entrega hoy».
-- Nuevo número «Para trabajar esta semana».
-- Si un plan de tus proyectos tiene entregables sin responsable, Mi semana te los muestra: esos no le aparecen a nadie hasta que se les asigne una persona.
+- Cada tarea dice si pertenece a un plan: «Del plan v2» junto al proyecto (en Mi semana, Mi día, tableros y listas). En Mi semana, las que no vienen de un plan dicen «Tarea suelta».
