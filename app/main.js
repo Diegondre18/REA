@@ -540,6 +540,49 @@ ipcMain.handle("print-pdf", async (e, html, name) => {
   }
 });
 
+/* ---------- imagen (PNG) de una hoja HTML: «Exportar mi semana» ---------- */
+ipcMain.handle("html-png", async (e, html, width) => {
+  if (!win || e.sender !== win.webContents) return { ok: false };
+  const os = require("os");
+  const tmp = path.join(os.tmpdir(), "lap-png-" + Date.now() + ".html");
+  const W = Math.max(600, Math.min(2400, Number(width) || 1400));
+  let w = null;
+  try {
+    await fs.writeFile(tmp, html, "utf8");
+    w = new BrowserWindow({ show: false, width: W, height: 900, useContentSize: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, zoomFactor: 2, offscreen: false } });
+    await w.loadFile(tmp);
+    await w.webContents.executeJavaScript("document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; setTimeout(r, 8000); }))))");
+    const h = await w.webContents.executeJavaScript("Math.ceil(document.documentElement.getBoundingClientRect().height)");
+    w.setContentSize(W, Math.min(8000, Math.max(200, h * 2)));
+    await new Promise((r) => setTimeout(r, 250));
+    const img = await w.webContents.capturePage();
+    return { ok: true, data: img.toPNG().toString("base64") };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  } finally {
+    if (w && !w.isDestroyed()) w.destroy();
+    fs.unlink(tmp).catch(() => {});
+  }
+});
+// Guarda un archivo (PNG) donde la persona elija.
+ipcMain.handle("save-file", async (e, b64, name) => {
+  if (!win || e.sender !== win.webContents) return { ok: false };
+  try {
+    const safe = String(name || "archivo.png").replace(/[\\/:*?"<>|]/g, "").slice(0, 120) || "archivo.png";
+    const ext = (safe.split(".").pop() || "png").toLowerCase();
+    const r = await dialog.showSaveDialog(win, { title: "Guardar", defaultPath: path.join(app.getPath("documents"), safe), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    await fs.writeFile(r.filePath, Buffer.from(String(b64 || ""), "base64"));
+    shell.showItemInFolder(r.filePath);
+    return { ok: true, path: r.filePath };
+  } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+});
+// Copia una imagen al portapapeles (para pegarla en WhatsApp o en un correo).
+ipcMain.handle("copy-image", (e, b64) => {
+  if (!win || e.sender !== win.webContents) return false;
+  try { require("electron").clipboard.writeImage(nativeImage.createFromBuffer(Buffer.from(String(b64 || ""), "base64"))); return true; } catch (err) { return false; }
+});
+
 /* ---------- aviso a pantalla completa (pausas activas y descansos) ---------- */
 const alerta = createAlerta({
   isBusy: () => !!(bubble && bubble.busy()),

@@ -552,21 +552,52 @@ function responderToque(e) {
   return e.json(200, { ok: true });
 }
 
-// Lunes por la mañana: a cada persona, un resumen de su semana (vence, atrasado, reuniones).
+// Lunes por la mañana: a cada persona, un resumen de su semana (vence, en curso, atrasado, reuniones).
+// El aviso también llega por Telegram a quien tenga el bot vinculado. A quien dirige Arquitectura o
+// Arquitectura Interior le llega además el resumen de su equipo.
 function resumenSemana(app) {
   const lunes = hoy(0), domingo = hoy(6);
   const gente = arr(app.findRecordsByFilter("users", "role != 'maestro' && role != 'pantalla'", "", 500, 0));
+  const corto = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+  const cuenta = {};
   for (const u of gente) {
-    const tareas = arr(app.findRecordsByFilter("tareas", "status != 'terminado' && due != '' && assignees ~ {:u} && due <= {:d}", "due", 500, 0, { u: u.id, d: domingo }));
-    const atrasadas = tareas.filter((t) => t.getString("due") < lunes).length;
-    const vencen = tareas.length - atrasadas;
-    const reuniones = app.findRecordsByFilter("eventos", "attendees ~ {:u} && date >= {:a} && date <= {:b} && kind != 'entrega'", "", 200, 0, { u: u.id, a: lunes, b: domingo }).length;
-    if (!vencen && !atrasadas && !reuniones) continue;
+    const tareas = arr(app.findRecordsByFilter("tareas", "status != 'terminado' && due != '' && assignees ~ {:u} && ((due <= {:d}) || (start != '' && start <= {:d}))", "due", 500, 0, { u: u.id, d: domingo }));
+    const atrasadas = tareas.filter((t) => t.getString("due") < lunes);
+    const vencen = tareas.filter((t) => t.getString("due") >= lunes && t.getString("due") <= domingo);
+    const enCurso = tareas.filter((t) => t.getString("due") > domingo);
+    const reuniones = arr(app.findRecordsByFilter("eventos", "attendees ~ {:u} && date >= {:a} && date <= {:b} && kind != 'entrega'", "date,time", 200, 0, { u: u.id, a: lunes, b: domingo }));
+    cuenta[u.id] = { vencen: vencen.length, atrasadas: atrasadas.length };
+    if (!vencen.length && !atrasadas.length && !reuniones.length && !enCurso.length) continue;
     const partes = [];
-    if (vencen) partes.push(vencen + (vencen === 1 ? " entrega" : " entregas"));
-    if (atrasadas) partes.push(atrasadas + (atrasadas === 1 ? " atrasada" : " atrasadas"));
-    if (reuniones) partes.push(reuniones + (reuniones === 1 ? " reunión" : " reuniones"));
-    notificar(app, u.id, "semana", "Tu semana: " + partes.join(", "), "Mira qué vence, qué está bloqueado y quién del equipo no estará.", "#semana");
+    if (vencen.length) partes.push(vencen.length + (vencen.length === 1 ? " entrega" : " entregas"));
+    if (enCurso.length) partes.push(enCurso.length + " en curso");
+    if (atrasadas.length) partes.push(atrasadas.length + (atrasadas.length === 1 ? " atrasada" : " atrasadas"));
+    if (reuniones.length) partes.push(reuniones.length + (reuniones.length === 1 ? " reunión" : " reuniones"));
+    const lineas = [];
+    for (const t of vencen.slice(0, 5)) lineas.push("• " + fechaCorta(t.getString("due")) + ": " + corto(t.getString("title"), 60));
+    for (const t of enCurso.slice(0, 3)) lineas.push("• Sigue: " + corto(t.getString("title"), 60) + " (hasta " + fechaCorta(t.getString("due")) + ")");
+    for (const e of reuniones.slice(0, 4)) lineas.push("• " + fechaCorta(e.getString("date")) + (e.getString("time") ? " " + e.getString("time") : "") + ": " + corto(e.getString("title"), 60));
+    lineas.push("En Mi semana puedes exportarla como imagen o PDF.");
+    notificar(app, u.id, "semana", "Tu semana: " + partes.join(", "), lineas.join("\n"), "#semana");
+  }
+  // Quien dirige un área recibe el resumen de su equipo.
+  let dirs = {};
+  try { const r = app.findFirstRecordByFilter("ajustes", "clave = 'areas'"); dirs = (JSON.parse(r.getString("valor") || "{}").directores) || {}; } catch (e) { dirs = {}; }
+  const NOMBRE = { arquitectura: "Arquitectura", interior: "Arquitectura Interior" };
+  for (const area of Object.keys(NOMBRE)) {
+    const dir = dirs[area];
+    if (!dir) continue;
+    const equipo = gente.filter((u) => u.id !== dir && u.getStringSlice("areas").indexOf(area) >= 0);
+    if (!equipo.length) continue;
+    let ent = 0, atr = 0;
+    const lineas = [];
+    for (const u of equipo) {
+      const c = cuenta[u.id] || { vencen: 0, atrasadas: 0 };
+      ent += c.vencen; atr += c.atrasadas;
+      const aus = arr(app.findRecordsByFilter("ausencias", "user = {:u} && desde <= {:b} && hasta >= {:a}", "desde", 5, 0, { u: u.id, a: lunes, b: domingo }));
+      lineas.push("• " + u.getString("name").split(" ")[0] + ": " + c.vencen + " entregas" + (c.atrasadas ? ", " + c.atrasadas + " atrasadas" : "") + (aus.length ? " · ausente " + fechaCorta(aus[0].getString("desde")) + " a " + fechaCorta(aus[0].getString("hasta")) : ""));
+    }
+    notificar(app, dir, "semana", "Semana de " + NOMBRE[area] + ": " + ent + " entregas" + (atr ? ", " + atr + " atrasadas" : ""), lineas.join("\n"), "#area/" + area);
   }
 }
 

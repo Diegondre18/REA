@@ -547,3 +547,11 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 ### 2.59.0 — Reuniones en vista cronograma
 
 - Reuniones → Vista: Lista, Semana (por horas) o Mes. Funciona con «Las mías» y «Todas». La elección se recuerda en cada PC.
+
+### 2.60.0 — Exportar la semana y director de área
+
+- Mi semana: sección y métrica «En curso» (tareas y entregables de plan que empezaron y vencen después de la semana).
+- «Exportar mi semana» (Mi semana y botón Exportar de los cronogramas): PNG o PDF; copiar imagen, guardar o enviar por el chat. Semana anterior, actual o próxima; de uno mismo, de un proyecto, o de otra persona o un equipo para Dirección, Gestión, Administración y el director del área. Sábado y domingo solo si hay algo. Sin chats ni finanzas.
+- Cronogramas con opción «1 semana».
+- Director de área (solo Arquitectura y Arquitectura Interior), guardado en ajustes clave «areas»; lo cambian Dirección, Gestión o Administración.
+- Resumen del lunes con detalle de entregas, en curso y reuniones; resumen del equipo para cada director de área.

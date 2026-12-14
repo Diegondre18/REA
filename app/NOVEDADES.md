@@ -1,4 +1,7 @@
-- Reuniones: nueva opción de vista. Además de «Lista», ahora están «Semana» (cronograma por horas, como un calendario) y «Mes».
-- En «Semana» cada reunión ocupa su franja horaria; las que se cruzan se ponen lado a lado, la línea roja marca la hora actual y arriba van las de todo el día.
-- Los colores distinguen reuniones con cliente, internas, comités y entregas. Con ‹ › te mueves de semana o de mes.
-- La app recuerda la última vista que elegiste.
+- Mi semana muestra lo «en curso esta semana»: tareas largas y entregables de planes aprobados que siguen activos, con su avance y hasta cuándo van.
+- Nuevo botón «Exportar mi semana»: imagen PNG o PDF con reuniones, tareas y entregas. Se puede copiar, guardar o enviar por el chat a una o varias personas, grupos o canales.
+- También se puede exportar la próxima semana, la de un proyecto o la de un equipo (Dirección, Gestión, Administración y quien dirige el área).
+- Los fines de semana solo aparecen si hay algo agendado. La hoja nunca incluye chats ni finanzas.
+- Cronogramas: nueva vista «1 semana».
+- Arquitectura y Arquitectura Interior tienen director de área. Lo eligen Dirección, Gestión o Administración en la página del área.
+- Los lunes, el resumen de la semana llega con la lista de entregas y reuniones (también por Telegram), y quien dirige un área recibe el de su equipo.

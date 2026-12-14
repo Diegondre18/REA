@@ -273,7 +273,7 @@
       ${cur === "plan" && html`<${PlanTab} key=${id} project=${p} />`}
       ${cur === "tareas" && html`<div class="toolbar">${areaFilter}<span class="spacer"></span><button type="button" class="btn primary" onClick=${() => L.openSheet("task", null, { project: id, area })}><${Icon} name="plus" size=${12} /> Nueva tarea</button></div>
         ${tasks.length ? html`<${Board} tasks=${shown} showProject=${false} />` : html`<div class="glass"><${Empty} small title="Sin tareas" text="Créalas a mano o aprueba el plan de entregables para que se creen solas." /></div>`}`}
-      ${cur === "cronograma" && html`${areaFilter && html`<div class="toolbar">${areaFilter}</div>`}<${Gantt} corner="Área y tarea" groups=${groups()} />`}
+      ${cur === "cronograma" && html`${areaFilter && html`<div class="toolbar">${areaFilter}</div>`}<${Gantt} corner="Área y tarea" groups=${groups()} onExport=${L.exportarSemana ? (o) => L.exportarSemana("p:" + id, o) : null} />`}
       ${cur === "reuniones" && html`
         <div class="toolbar"><span class="spacer"></span><button type="button" class="btn" onClick=${() => L.openSheet("event", null, { kind: "comite", project: id })}>Programar comité interno</button>
           <button type="button" class="btn primary" onClick=${() => L.openSheet("event", null, { kind: "cliente", project: id })}><${Icon} name="plus" size=${12} /> Reunión con cliente</button></div>

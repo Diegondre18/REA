@@ -7,6 +7,7 @@
 
   /* ---------- iconos: línea fina, como pide el manual ---------- */
   const PATHS = {
+    download: "M8 2v8.2M4.6 7l3.4 3.4L11.4 7M2.6 12.2v1.4h10.8v-1.4",
     smile: "M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM5.3 9.6c.6.9 1.6 1.5 2.7 1.5s2.1-.6 2.7-1.5M5.8 6.2v.6M10.2 6.2v.6",
     clip: "M13 7.6 8.2 12.4a3.2 3.2 0 0 1-4.6-4.6L8.6 2.8a2.2 2.2 0 0 1 3.1 3.1L6.8 10.8a1.1 1.1 0 0 1-1.6-1.6l4.5-4.5",
     mic: "M8 1.8a2.2 2.2 0 0 0-2.2 2.2v3.6a2.2 2.2 0 0 0 4.4 0V4A2.2 2.2 0 0 0 8 1.8zM3.8 7.4a4.2 4.2 0 0 0 8.4 0M8 11.6v2.6M5.6 14.2h4.8",
@@ -270,7 +271,7 @@
 
   /* ---------- cronograma (Gantt) ---------- */
   // groups: [{ label, sub, markers: [{ date, label, onClick }], rows: [{ id, label, sub, start, end, status, progress, late, faces, onClick }] }]
-  function Gantt({ groups, corner = "Proyecto y tarea" }) {
+  function Gantt({ groups, corner = "Proyecto y tarea", onExport }) {
     const [weeks, setWeeks] = useState(6);
     const [shift, setShift] = useState(0);
     const ref = useRef(null);
@@ -285,8 +286,12 @@
       return () => window.removeEventListener("resize", measure);
     }, []);
     const t = L.today();
-    const start = L.addDays(L.monday(t), -7 + shift * 7);
-    const days = weeks * 7;
+    const una = weeks === 1;
+    const start = L.addDays(L.monday(t), (una ? 0 : -7) + shift * 7);
+    // En «1 semana» se ve de lunes a viernes; sábado y domingo solo si hay algo ese día.
+    const finde = una && groups.some((g) => (g.markers || []).some((m) => { const d = L.parse(m.date); return d && L.diff(start, d) >= 5 && L.diff(start, d) <= 6; })
+      || g.rows.some((r) => [r.start, r.end].some((x) => { const d = L.parse(x); return d && L.diff(start, d) >= 5 && L.diff(start, d) <= 6; })));
+    const days = una ? (finde ? 7 : 5) : weeks * 7;
     const end = L.addDays(start, days - 1);
     const labelW = width < 700 ? 150 : 240;
     const dayW = Math.max(weeks > 8 ? 14 : 20, Math.floor((width - labelW - 2) / days));
@@ -295,18 +300,19 @@
     const style = { "--day": dayW + "px", "--days": days, "--label": labelW + "px", width: labelW + dayW * days + "px" };
     return html`
       <div class="toolbar">
-        <${Seg} label="Rango" value=${weeks} onChange=${setWeeks} options=${[4, 6, 10].map((w) => ({ id: w, label: w + " semanas" }))} />
+        <${Seg} label="Rango" value=${weeks} onChange=${(w) => { setWeeks(w); setShift(0); }} options=${[1, 4, 6, 10].map((w) => ({ id: w, label: w === 1 ? "1 semana" : w + " semanas" }))} />
         <div class="seg" role="group" aria-label="Mover">
           <button type="button" aria-label="Semana anterior" onClick=${() => setShift(shift - 1)}>‹</button>
           <button type="button" aria-pressed=${shift === 0} onClick=${() => setShift(0)}>Hoy</button>
           <button type="button" aria-label="Semana siguiente" onClick=${() => setShift(shift + 1)}>›</button>
         </div>
-        <span class="muted light">${L.fmtShort(start)} a ${L.fmtShort(end)} ${end.getFullYear()}</span>
+        <span class="muted light">${una ? "Semana " + L.isoWeek(start) + " · " : ""}${L.fmtShort(start)} a ${L.fmtShort(end)} ${end.getFullYear()}</span>
+        ${onExport && html`<button type="button" class="btn push" onClick=${() => onExport(una ? shift : 0)}><${Icon} name="download" size=${13} /> Exportar</button>`}
       </div>
       <div class="glass gantt-card" ref=${ref}><div class="g-scroll"><div class="g-inner" style=${style}>
         <div class="g-row g-head"><div class="g-label">${corner}</div><div class="g-lane plain">
-          <div class="g-weeks">${Array.from({ length: weeks }, (_, i) => { const w = L.addDays(start, i * 7); return html`<span key=${i}><b>S${L.isoWeek(w)}</b>${L.fmtShort(w)}</span>`; })}</div>
-          ${dayW >= 18 && html`<div class="g-days">${Array.from({ length: days }, (_, i) => { const d = L.addDays(start, i); return html`<span key=${i} class=${L.diff(d, t) === 0 ? "t" : ""}>${dayW >= 26 ? d.getDate() : L.INI[d.getDay()]}</span>`; })}</div>`}
+          <div class="g-weeks">${Array.from({ length: una ? 1 : weeks }, (_, i) => { const w = L.addDays(start, i * 7); return html`<span key=${i}><b>S${L.isoWeek(w)}</b>${L.fmtShort(w)}</span>`; })}</div>
+          ${dayW >= 18 && html`<div class="g-days">${Array.from({ length: days }, (_, i) => { const d = L.addDays(start, i); return html`<span key=${i} class=${L.diff(d, t) === 0 ? "t" : ""}>${dayW >= 90 ? L.DIAS_C[d.getDay()] + " " + d.getDate() : dayW >= 26 ? d.getDate() : L.INI[d.getDay()]}</span>`; })}</div>`}
         </div></div>
         ${groups.map((g) => html`
           <${L.Fragment} key=${g.label}>

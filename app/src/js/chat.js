@@ -733,5 +733,5 @@
   // Abrir (o crear) la conversación con una persona, o el grupo de un proyecto.
   L.escribirA = async (uid) => { const c = await act().chatDirecto(uid); if (c) { L.closeSheet && L.closeSheet(); L.go("#chat/" + c.id); } };
   L.chatDelProyecto = async (pid, canal) => { const c = await act().chatProyecto(pid, canal || ""); if (c) L.go("#chat/" + c.id); };
-  Object.assign(L, { ChatView });
+  Object.assign(L, { ChatView, nombreChat, misChats });
 })();

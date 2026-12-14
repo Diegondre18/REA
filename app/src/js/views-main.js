@@ -147,7 +147,7 @@
         <select class="select" aria-label="Ver el cronograma de" value=${uid} onChange=${(e) => setUid(e.target.value)}>${sortPeople(q.staff()).map((u) => html`<option key=${u.id} value=${u.id}>${u.id === s.me.id ? "Yo" : u.name}</option>`)}</select>
         <${Seg} label="Vista" value=${mode} onChange=${setMode} options=${[{ id: "semana", label: "Semana" }, { id: "tiempo", label: "Línea de tiempo" }]} />
       <//>
-      ${mode === "tiempo" ? (tasks.length ? html`<${Gantt} groups=${groups()} />` : html`<div class="glass"><${Empty} small title="Sin tareas con fecha" /></div>`) : html`
+      ${mode === "tiempo" ? (tasks.length ? html`<${Gantt} groups=${groups()} onExport=${L.puedeExportar && L.puedeExportar("u:" + uid) ? (o) => L.exportarSemana("u:" + uid, o) : null} />` : html`<div class="glass"><${Empty} small title="Sin tareas con fecha" /></div>`) : html`
         <div class="toolbar">
           <div class="seg" role="group" aria-label="Semana"><button type="button" aria-label="Semana anterior" onClick=${() => setShift(shift - 1)}>‹</button><button type="button" aria-pressed=${shift === 0} onClick=${() => setShift(0)}>Esta semana</button><button type="button" aria-label="Semana siguiente" onClick=${() => setShift(shift + 1)}>›</button></div>
           <span class="muted light">Semana ${L.isoWeek(start)} · ${L.fmtShort(start)} a ${L.fmtShort(L.addDays(start, 6))}</span>
@@ -386,9 +386,10 @@
         <${Seg} label="Vista" value=${mode} onChange=${setMode} options=${[{ id: "tablero", label: "Tablero" }, { id: "tiempo", label: "Cronograma" }, { id: "archivo", label: "Archivo", count: tasks.length - open.length || null }]} />
         <button type="button" class="btn primary" onClick=${() => L.openSheet("task", null, { area: id })}><${Icon} name="plus" size=${12} /> Nueva tarea</button>
       <//>
+      ${L.DirectorArea && html`<${L.DirectorArea} area=${id} />`}
       <div class="grid">
         ${people.length > 0 && html`<${TeamNow} users=${people} title=${"Equipo de " + area.label} />`}
-        <div class="span-12">${mode === "tablero" ? html`<${Board} tasks=${tasks} />` : mode === "tiempo" ? (open.length ? html`<${Gantt} groups=${groups()} />` : html`<div class="glass"><${Empty} small title="Sin tareas con fecha" /></div>`) : html`<${Archive} tasks=${tasks} />`}</div>
+        <div class="span-12">${mode === "tablero" ? html`<${Board} tasks=${tasks} />` : mode === "tiempo" ? (open.length ? html`<${Gantt} groups=${groups()} onExport=${L.puedeExportar && L.puedeExportar("a:" + id) ? (o) => L.exportarSemana("a:" + id, o) : null} />` : html`<div class="glass"><${Empty} small title="Sin tareas con fecha" /></div>`) : html`<${Archive} tasks=${tasks} />`}</div>
       </div>`;
   }
 

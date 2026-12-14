@@ -23,6 +23,8 @@
     const mine = q.myTasks(me.id).filter(open);
     const vencen = mine.filter((x) => x.due && x.due >= (offset ? a : t) && x.due <= b).sort(L.byDue);
     const late = offset === 0 ? mine.filter((x) => x.due && x.due < t).sort(L.byDue) : [];
+    // En curso: lo que tienes abierto durante la semana aunque venza después (entregables largos de los planes).
+    const enCurso = mine.filter((x) => x.due && x.due > b && (x.start || x.due) <= b).sort((x, y) => x.due.localeCompare(y.due));
     const blocked = mine.filter((x) => pendingDeps(x).length);
     const waiting = s.tareas.filter((x) => open(x) && !(x.assignees || []).includes(me.id) && pendingDeps(x).some((d) => (d.assignees || []).includes(me.id)));
     const meetings = q.myEvents(me.id).filter((e) => e.date >= a && e.date <= b).sort((x, y) => L.eventStamp(x).localeCompare(L.eventStamp(y)));
@@ -38,20 +40,23 @@
       <${L.PageHead} eyebrow=${`Semana ${L.isoWeek(mon)} · ${L.fmtShort(mon)} al ${L.fmtShort(L.addDays(mon, 6))}`} title=${offset ? "La próxima semana" : "Mi semana"}
         sub="Lo que vence, lo que está atrasado, lo que espera a otros y quién del equipo no estará. Se arma solo con tus tareas y reuniones.">
         <div class="seg" role="group" aria-label="Semana"><button type="button" aria-pressed=${!offset} onClick=${() => L.go("#semana")}>Esta semana</button><button type="button" aria-pressed=${!!offset} onClick=${() => L.go("#semana/proxima")}>Próxima</button></div>
+        ${L.exportarSemana && html`<button type="button" class="btn" onClick=${() => L.exportarSemana("u:" + me.id, offset)}><${Icon} name="download" size=${13} /> Exportar ${offset ? "la próxima semana" : "mi semana"}</button>`}
       <//>
       <div class="grid">
-        <div class="glass metrics four span-12" role="list">
+        <div class="glass metrics five span-12" role="list">
           <div class=${L.cx("metric", !vencen.length && "zero")} role="listitem"><b>${vencen.length}</b><span>Vencen en la semana</span></div>
+          <div class=${L.cx("metric", !enCurso.length && "zero")} role="listitem"><b>${enCurso.length}</b><span>En curso (planes y tareas largas)</span></div>
           <div class=${L.cx("metric", late.length ? "alert" : "zero")} role="listitem"><b>${late.length}</b><span>Atrasadas</span></div>
           <div class=${L.cx("metric", blocked.length ? "alert" : "zero")} role="listitem"><b>${blocked.length}</b><span>Bloqueadas</span></div>
           <div class=${L.cx("metric", !meetings.length && "zero")} role="listitem"><b>${meetings.length}</b><span>Reuniones</span></div>
         </div>
         <${Panel} title="Vence en la semana" cls="span-7" action=${html`<a class="link" href="#agenda">Mi cronograma</a>`}>
           <div class="rows">
+            ${enCurso.length > 0 && html`<div class="group-label">En curso esta semana<span class="mono">${enCurso.length}</span></div>${enCurso.map((x) => html`<div key=${x.id} class="en-curso"><${TaskRow} task=${x} /><span class="ec-info">${x.plan && html`<span class="tag ec-plan">Plan</span>`}<span class="muted">${(x.start || x.due) < a ? "desde " + L.fmtShort(x.start || x.due) + " · " : ""}hasta ${L.fmtShort(x.due)}</span><span class="ec-bar"><i style=${{ width: Math.min(100, Number(x.progress) || 0) + "%" }}></i></span></span></div>`)}`}
             ${late.length > 0 && html`<div class="group-label late">Atrasadas<span class="mono">${late.length}</span></div>${late.map((x) => html`<${TaskRow} key=${x.id} task=${x} />`)}`}
             ${days.map((d) => html`<div key=${d} class=${L.cx("day-drop", over === d && "over", !byDay[d] && "no-items")} ...${L.dropDay(d, setOver)}><div class=${L.cx("group-label", d === t && "today")}>${L.cap(L.fmtLong(d))}<span class="mono">${(byDay[d] || []).length}</span></div>${(byDay[d] || []).map((x) => html`<${TaskRow} key=${x.id} task=${x} />`)}</div>`)}
             <p class="hint drag-hint">Arrastra una tarea a otro día para mover su entrega (conserva su duración). Ctrl+clic selecciona varias.</p>
-            ${!vencen.length && !late.length && html`<p class="note">Nada vence ${offset ? "la próxima semana" : "esta semana"}. Las tareas que te asignen aparecen aquí.</p>`}
+            ${!vencen.length && !late.length && !enCurso.length && html`<p class="note">Nada vence ${offset ? "la próxima semana" : "esta semana"}. Las tareas que te asignen aparecen aquí.</p>`}
           </div>
         <//>
         <${Panel} title="Reuniones" cls="span-5" action=${html`<a class="link" href="#reuniones">Todas</a>`}>

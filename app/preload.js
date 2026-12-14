@@ -25,6 +25,9 @@ contextBridge.exposeInMainWorld("lap", {
   // Segundos sin tocar el mouse ni el teclado (para no contar tiempo si la persona se fue).
   idleSeconds: () => ipcRenderer.invoke("idle-seconds"),
   printPdf: (html, name) => ipcRenderer.invoke("print-pdf", String(html || ""), String(name || "documento.pdf")),
+  htmlPng: (html, width) => ipcRenderer.invoke("html-png", String(html || ""), Number(width) || 1400),
+  saveFile: (b64, name) => ipcRenderer.invoke("save-file", String(b64 || ""), String(name || "archivo.png")),
+  copyImage: (b64) => ipcRenderer.invoke("copy-image", String(b64 || "")),
   bubbleNotify: (n) => ipcRenderer.send("bubble-notify", n),
   onBubbleAction: (fn) => ipcRenderer.on("bubble-action", (_e, a) => fn(a)),
   bubbleVisible: () => ipcRenderer.invoke("bubble-visible"),
