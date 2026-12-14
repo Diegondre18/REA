@@ -140,7 +140,7 @@
       const t = s.tareas.find((x) => x.project === project.id && x.planKey === it.key);
       const gente = (it.assignees || []).slice().sort().join(",");
       if (!t) return { it, por: "no está en ningún cronograma" };
-      if (t.status === "terminado" && it.date && String(t.doneAt || t.updated || "").slice(0, 10) < it.date) return { it, por: "la tarea quedó como terminada de una versión anterior del plan (" + L.fmtShort(String(t.doneAt || t.updated).slice(0, 10)) + "), aunque este entregable es para " + L.fmtShort(it.date) };
+      if (t.status === "terminado" && it.date && String(t.doneAt || t.updated || "").slice(0, 10) < it.date) return { it, por: "quedó unido a una tarea que ya se terminó el " + L.fmtShort(String(t.doneAt || t.updated).slice(0, 10)) + " y no tiene tarea propia (la terminada se queda como está)" };
       if ((t.assignees || []).slice().sort().join(",") !== gente) return { it, por: "la tarea la tiene " + ((t.assignees || []).map((u) => L.first(q.name(u))).join(", ") || "nadie") + ", no " + ((it.assignees || []).map((u) => L.first(q.name(u))).join(", ") || "nadie") };
       return null;
     }).filter(Boolean);

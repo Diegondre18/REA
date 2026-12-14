@@ -242,16 +242,16 @@ function aprobarPlan(e) {
   return e.json(200, out);
 }
 
-// Un entregable que vuelve a estar en el plan (misma clave) con fechas posteriores a cuando se terminó
-// es trabajo nuevo: la tarea se reabre. Si se terminó en la fecha del entregable o después, queda terminada.
-function reabrirSiNueva(t, it) {
-  if (t.getString("status") !== "terminado") return false;
+// Un entregable de una versión nueva del plan conserva la clave del anterior. Si la tarea de esa clave ya se
+// terminó antes de que empiece el entregable, era otro trabajo: se deja terminada (sin clave de plan) y el
+// entregable tiene su propia tarea nueva. Devuelve true si la soltó.
+function soltarSiTerminada(tx, t, it) {
+  if (!t || t.getString("status") !== "terminado") return false;
   const hecha = String(t.getString("doneAt") || t.getString("updated") || "").slice(0, 10);
   const ini = it.getString("date");
   if (!ini || !hecha || hecha >= ini) return false;
-  t.set("status", "pendiente");
-  t.set("progress", 0);
-  t.set("doneAt", "");
+  t.set("planKey", "");
+  tx.save(t);
   return true;
 }
 
@@ -270,6 +270,7 @@ function pasarPlanACronogramas(tx, plan, project, quien) {
       const key = it.getString("key");
       vigentes[key] = true;
       let t = porKey[key];
+      if (soltarSiTerminada(tx, t, it)) t = null;
       if (!t) {
         t = new Record(tareasCol);
         t.set("status", "pendiente");
@@ -277,7 +278,6 @@ function pasarPlanACronogramas(tx, plan, project, quien) {
         t.set("project", project.id);
         t.set("planKey", key);
       }
-      else reabrirSiNueva(t, it);
       t.set("plan", plan.id);
       t.set("title", it.getString("content"));
       t.set("area", it.getString("area"));
@@ -376,6 +376,7 @@ function repasarPlan(e) {
     for (const it of items) {
       const key = it.getString("key");
       let t = porKey[key];
+      if (soltarSiTerminada(tx, t, it)) t = null;
       const gente = arr(it.getStringSlice("assignees"));
       const due = it.getString("end") || it.getString("date");
       if (!t) {
@@ -392,11 +393,9 @@ function repasarPlan(e) {
         t.set("meeting", it.getString("meeting"));
         creadas++;
       } else {
-        const reabierta = reabrirSiNueva(t, it);
         const igual = arr(t.getStringSlice("assignees")).slice().sort().join(",") === gente.slice().sort().join(",");
-        if (igual && !reabierta) continue;
+        if (igual) continue;
         arregladas++;
-        if (reabierta) { t.set("start", it.getString("date")); t.set("due", due); }
       }
       if (!t.getString("due")) { t.set("start", it.getString("date")); t.set("due", due); }
       t.set("plan", plan.id);

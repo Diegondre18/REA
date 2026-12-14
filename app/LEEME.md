@@ -573,5 +573,5 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 
 ### 2.60.4 — Entregables de un plan nuevo que quedaban terminados
 
-- pasarPlanACronogramas reabre (pendiente, 0 %) la tarea reutilizada por planKey si se terminó antes de la fecha de inicio del entregable.
-- POST /api/lap/planes/{id}/repasar: crea las tareas que faltan y corrige responsables o tareas terminadas de versiones anteriores en un plan aprobado, sin avisos. Botón en la pestaña Plan cuando hay desfase.
+- pasarPlanACronogramas: si la tarea de esa planKey se terminó antes de la fecha de inicio del entregable, se le quita la planKey (queda terminada) y se crea una tarea nueva.
+- POST /api/lap/planes/{id}/repasar: crea las tareas que faltan (también las de entregables unidos a una tarea terminada) y corrige responsables en un plan aprobado, sin avisos. Botón en la pestaña Plan cuando hay desfase.
