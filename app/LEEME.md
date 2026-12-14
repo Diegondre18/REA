@@ -570,3 +570,8 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - Mi semana lista los plan_items asignados a la persona en planes en borrador o en aprobación.
 - aprobarSiCompleto avisa (urgente) a quien dirige el proyecto si la aprobación automática falla, con el motivo.
 - Las tareas largas no ocupan sábado ni domingo salvo que venzan ese día.
+
+### 2.60.4 — Entregables de un plan nuevo que quedaban terminados
+
+- pasarPlanACronogramas reabre (pendiente, 0 %) la tarea reutilizada por planKey si se terminó antes de la fecha de inicio del entregable.
+- POST /api/lap/planes/{id}/repasar: crea las tareas que faltan y corrige responsables o tareas terminadas de versiones anteriores en un plan aprobado, sin avisos. Botón en la pestaña Plan cuando hay desfase.

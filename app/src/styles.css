@@ -2085,3 +2085,7 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; margin: 0 0.04
 .sa-t { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .sa-t small { color: var(--muted); font-size: 12px; }
 .sa-f { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.plan-banner.warn { border-style: solid; border-color: color-mix(in srgb, #e07b00 55%, transparent); background: color-mix(in srgb, #e07b00 7%, var(--glass)); align-items: flex-start; }
+.plan-banner.warn > div { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.desfase { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.plan-banner.warn .btn { align-self: flex-start; }

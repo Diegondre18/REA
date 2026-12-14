@@ -242,6 +242,19 @@ function aprobarPlan(e) {
   return e.json(200, out);
 }
 
+// Un entregable que vuelve a estar en el plan (misma clave) con fechas posteriores a cuando se terminó
+// es trabajo nuevo: la tarea se reabre. Si se terminó en la fecha del entregable o después, queda terminada.
+function reabrirSiNueva(t, it) {
+  if (t.getString("status") !== "terminado") return false;
+  const hecha = String(t.getString("doneAt") || t.getString("updated") || "").slice(0, 10);
+  const ini = it.getString("date");
+  if (!ini || !hecha || hecha >= ini) return false;
+  t.set("status", "pendiente");
+  t.set("progress", 0);
+  t.set("doneAt", "");
+  return true;
+}
+
 // Aprueba el plan: cada entregable pasa al cronograma de sus responsables (las tareas que salieron del plan y nadie
 // terminó se quitan), el plan anterior queda reemplazado y se avisa a cada quien.
 function pasarPlanACronogramas(tx, plan, project, quien) {
@@ -264,6 +277,7 @@ function pasarPlanACronogramas(tx, plan, project, quien) {
         t.set("project", project.id);
         t.set("planKey", key);
       }
+      else reabrirSiNueva(t, it);
       t.set("plan", plan.id);
       t.set("title", it.getString("content"));
       t.set("area", it.getString("area"));
@@ -345,6 +359,55 @@ function aprobarSiCompleto(app, planId) {
   return hecho;
 }
 
+
+// Revisa un plan aprobado y vuelve a pasar al cronograma los entregables que no tienen su tarea o cuyos
+// responsables no coinciden. No toca fechas movidas a mano, el avance ni el estado de las tareas que ya existen, ni avisa a nadie.
+function repasarPlan(e) {
+  let out = {};
+  e.app.runInTransaction((tx) => {
+    const { plan, project } = cargarPlan(tx, e);
+    if (plan.getString("status") !== "aprobado") throw new BadRequestError("Solo se revisa un plan aprobado.");
+    const items = arr(tx.findRecordsByFilter("plan_items", "plan = {:p}", "date,order", 2000, 0, { p: plan.id }));
+    const previas = arr(tx.findRecordsByFilter("tareas", "project = {:pr} && planKey != ''", "", 5000, 0, { pr: project.id }));
+    const porKey = {};
+    for (const t of previas) porKey[t.getString("planKey")] = t;
+    const col = tx.findCollectionByNameOrId("tareas");
+    let creadas = 0, arregladas = 0;
+    for (const it of items) {
+      const key = it.getString("key");
+      let t = porKey[key];
+      const gente = arr(it.getStringSlice("assignees"));
+      const due = it.getString("end") || it.getString("date");
+      if (!t) {
+        t = new Record(col);
+        t.set("status", "pendiente");
+        t.set("progress", 0);
+        t.set("project", project.id);
+        t.set("planKey", key);
+        t.set("title", it.getString("content"));
+        t.set("area", it.getString("area"));
+        t.set("kind", it.getString("kind"));
+        t.set("tamano", it.getString("tamano") || "normal");
+        t.set("asignadaPor", plan.getString("createdBy") || e.auth.id);
+        t.set("meeting", it.getString("meeting"));
+        creadas++;
+      } else {
+        const reabierta = reabrirSiNueva(t, it);
+        const igual = arr(t.getStringSlice("assignees")).slice().sort().join(",") === gente.slice().sort().join(",");
+        if (igual && !reabierta) continue;
+        arregladas++;
+        if (reabierta) { t.set("start", it.getString("date")); t.set("due", due); }
+      }
+      if (!t.getString("due")) { t.set("start", it.getString("date")); t.set("due", due); }
+      t.set("plan", plan.id);
+      t.set("assignees", gente);
+      t.set("updatedBy", e.auth.id);
+      tx.save(t);
+    }
+    out = { creadas, arregladas, total: items.length };
+  });
+  return e.json(200, out);
+}
 
 // Copia un plan aprobado a un borrador nuevo para cambiarlo; vuelve a pedir visto bueno.
 function nuevaVersion(e) {
@@ -688,5 +751,5 @@ module.exports = {
   validarCargo, cumpleanos, conflictoAusencia, validarMuneco, aviso, toque, responderToque, resumenSemana,
   avisarRevision, validarPersona, avisarVisto, recordatorios, limpiar,
   DOMINIO, arr, hoy, diaSemana, fechaCorta, primerNombre, nombreCompleto, festivos, festivo, esHabil, habiles, recordarPremio, cubre, esDirector, notificar, registrar, integrantes,
-  enviarPlan, retirarPlan, aprobarPlan, aprobarSiCompleto, nuevaVersion,
+  enviarPlan, retirarPlan, aprobarPlan, repasarPlan, repasarPlan, aprobarSiCompleto, nuevaVersion,
 };

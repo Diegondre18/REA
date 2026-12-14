@@ -135,6 +135,15 @@
     const okCount = reviewers.filter((m) => vistos.some((v) => v.user === m && v.verdict === "ok")).length;
     const allOk = okCount === reviewers.length;
     const editable = plan.status === "borrador" && lead;
+    // Plan aprobado: ¿cada entregable tiene su tarea con los mismos responsables y fechas?
+    const desfase = plan.status !== "aprobado" ? [] : items.map((it) => {
+      const t = s.tareas.find((x) => x.project === project.id && x.planKey === it.key);
+      const gente = (it.assignees || []).slice().sort().join(",");
+      if (!t) return { it, por: "no está en ningún cronograma" };
+      if (t.status === "terminado" && it.date && String(t.doneAt || t.updated || "").slice(0, 10) < it.date) return { it, por: "la tarea quedó como terminada de una versión anterior del plan (" + L.fmtShort(String(t.doneAt || t.updated).slice(0, 10)) + "), aunque este entregable es para " + L.fmtShort(it.date) };
+      if ((t.assignees || []).slice().sort().join(",") !== gente) return { it, por: "la tarea la tiene " + ((t.assignees || []).map((u) => L.first(q.name(u))).join(", ") || "nadie") + ", no " + ((it.assignees || []).map((u) => L.first(q.name(u))).join(", ") || "nadie") };
+      return null;
+    }).filter(Boolean);
     const iAmReviewer = reviewers.includes(s.me.id);
     const weeks = new Map();
     for (const it of items) { const d = L.parse(it.date); const k = L.iso(L.monday(d)); if (!weeks.has(k)) weeks.set(k, []); weeks.get(k).push(it); }
@@ -151,6 +160,7 @@
 
       ${plan.status === "borrador" && html`<div class="plan-banner"><p><b>Borrador.</b> ${lead ? "Todavía no está en el cronograma de nadie. Cuando esté listo, envíalo para que el equipo dé su visto bueno." : `${q.name(project.leader)} lo está armando. Te avisaremos cuando pida tu visto bueno.`}${approved && approved.id !== plan.id ? ` La versión ${approved.version} sigue vigente mientras tanto.` : ""}</p></div>`}
       ${plan.status === "en_aprobacion" && iAmReviewer && html`<${VistoBox} key=${plan.id} plan=${plan} />`}
+      ${desfase.length > 0 && html`<div class="plan-banner warn"><${Icon} name="flag" /><div><p><b>${L.plural(desfase.length, "entregable no llegó", "entregables no llegaron")} bien al cronograma de su responsable.</b> Por eso no les aparecen en Mi semana ni en su cronograma.</p><ul class="desfase">${desfase.slice(0, 8).map((d) => html`<li key=${d.it.id}>«${d.it.content}»: ${d.por}.</li>`)}</ul>${lead ? html`<button type="button" class="btn primary" disabled=${busy} onClick=${async () => { setBusy(true); const r = await act.planStep(plan.id, "repasar"); setBusy(false); if (r) L.toast("Listo: " + L.plural(r.creadas, "tarea creada", "tareas creadas") + " y " + L.plural(r.arregladas, "tarea corregida", "tareas corregidas") + ". Ya salen en el cronograma de cada responsable."); }}>Pasar de nuevo al cronograma</button>` : html`<span class="muted">Avísale a quien dirige el proyecto para que lo pase de nuevo.</span>`}</div></div>`}
       ${plan.status === "aprobado" && html`<div class="plan-banner ok"><${Icon} name="check" /><p><b>Aprobado${plan.approvedBy ? " por " + q.name(plan.approvedBy) : ""}${plan.approvedAt ? " el " + L.fmtShort(plan.approvedAt.slice(0, 10)) : ""}.</b> Cada entregable está en el cronograma personal de sus responsables.</p></div>`}
       ${plan.status === "reemplazado" && html`<div class="plan-banner"><p><b>Versión anterior.</b> Se conserva como registro; la vigente es la v${approved ? approved.version : ""}.</p></div>`}
 

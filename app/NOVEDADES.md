@@ -1,3 +1,2 @@
-- Mi semana muestra «En planes sin aprobar»: los entregables que tienes asignados en planes que todavía están en borrador o esperando vistos buenos. Solo se vuelven tareas (y salen en tu semana y tu cronograma) cuando el plan se aprueba.
-- Si un plan recibe todos los vistos buenos pero no se puede aprobar solo (por ejemplo, un responsable está de vacaciones en esas fechas), a quien dirige el proyecto le llega un aviso con el motivo.
-- Sábado y domingo no se llenan con tareas largas: solo aparecen si algo se entrega ese día.
+- Arreglado: al aprobar una versión nueva del plan, los entregables que ya existían en la versión anterior se quedaban como «Terminada» aunque tuvieran fechas nuevas, y por eso no salían en Mi semana ni en el cronograma. Ahora se reabren si el entregable es para después de cuando se terminó.
+- El plan aprobado avisa si algún entregable no llegó bien al cronograma de su responsable (no tiene tarea, la tiene otra persona o quedó terminada de una versión anterior) y trae el botón «Pasar de nuevo al cronograma» para quien dirige el proyecto. No cambia fechas movidas a mano ni avisa a nadie.
