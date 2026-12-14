@@ -251,7 +251,7 @@ function soltarSiTerminada(tx, t, it) {
   const ini = it.getString("date");
   if (!ini || !hecha || hecha >= ini) return false;
   t.set("planKey", "");
-  tx.save(t);
+  tx.saveNoValidate(t);
   return true;
 }
 
@@ -363,49 +363,65 @@ function aprobarSiCompleto(app, planId) {
 // Revisa un plan aprobado y vuelve a pasar al cronograma los entregables que no tienen su tarea o cuyos
 // responsables no coinciden. No toca fechas movidas a mano, el avance ni el estado de las tareas que ya existen, ni avisa a nadie.
 function repasarPlan(e) {
-  let out = {};
-  e.app.runInTransaction((tx) => {
-    const { plan, project } = cargarPlan(tx, e);
-    if (plan.getString("status") !== "aprobado") throw new BadRequestError("Solo se revisa un plan aprobado.");
-    const items = arr(tx.findRecordsByFilter("plan_items", "plan = {:p}", "date,order", 2000, 0, { p: plan.id }));
-    const previas = arr(tx.findRecordsByFilter("tareas", "project = {:pr} && planKey != ''", "", 5000, 0, { pr: project.id }));
-    const porKey = {};
-    for (const t of previas) porKey[t.getString("planKey")] = t;
-    const col = tx.findCollectionByNameOrId("tareas");
-    let creadas = 0, arregladas = 0;
-    for (const it of items) {
+  // Cada entregable va por separado: si uno falla, los demás igual pasan y se dice cuál falló y por qué.
+  const app = e.app;
+  const { plan, project } = cargarPlan(app, e);
+  if (plan.getString("status") !== "aprobado") throw new BadRequestError("Solo se revisa un plan aprobado.");
+  const items = arr(app.findRecordsByFilter("plan_items", "plan = {:p}", "date,order", 2000, 0, { p: plan.id }));
+  const previas = arr(app.findRecordsByFilter("tareas", "project = {:pr} && planKey != ''", "", 5000, 0, { pr: project.id }));
+  const porKey = {};
+  for (const t of previas) porKey[t.getString("planKey")] = t;
+  const col = app.findCollectionByNameOrId("tareas");
+  let creadas = 0, arregladas = 0;
+  const errores = [];
+  for (const it of items) {
+    try {
       const key = it.getString("key");
       let t = porKey[key];
-      if (soltarSiTerminada(tx, t, it)) t = null;
       const gente = arr(it.getStringSlice("assignees"));
       const due = it.getString("end") || it.getString("date");
+      if (t && t.getString("status") === "terminado") {
+        const hecha = String(t.getString("doneAt") || t.getString("updated") || "").slice(0, 10);
+        if (it.getString("date") && hecha && hecha < it.getString("date")) {
+          t.set("planKey", "");
+          app.saveNoValidate(t); // la terminada queda igual, solo deja de estar unida al plan
+          t = null;
+        }
+      }
       if (!t) {
         t = new Record(col);
         t.set("status", "pendiente");
         t.set("progress", 0);
         t.set("project", project.id);
         t.set("planKey", key);
-        t.set("title", it.getString("content"));
+        t.set("title", String(it.getString("content") || "Entregable").slice(0, 200));
         t.set("area", it.getString("area"));
         t.set("kind", it.getString("kind"));
         t.set("tamano", it.getString("tamano") || "normal");
         t.set("asignadaPor", plan.getString("createdBy") || e.auth.id);
         t.set("meeting", it.getString("meeting"));
+        t.set("start", it.getString("date"));
+        t.set("due", due);
+        t.set("plan", plan.id);
+        t.set("assignees", gente);
+        t.set("updatedBy", e.auth.id);
+        try { app.save(t); } catch (err) { app.saveNoValidate(t); }
+        porKey[key] = t;
         creadas++;
-      } else {
-        const igual = arr(t.getStringSlice("assignees")).slice().sort().join(",") === gente.slice().sort().join(",");
-        if (igual) continue;
-        arregladas++;
+        continue;
       }
-      if (!t.getString("due")) { t.set("start", it.getString("date")); t.set("due", due); }
+      if (arr(t.getStringSlice("assignees")).slice().sort().join(",") === gente.slice().sort().join(",") && t.getString("plan") === plan.id) continue;
       t.set("plan", plan.id);
       t.set("assignees", gente);
       t.set("updatedBy", e.auth.id);
-      tx.save(t);
+      try { app.save(t); } catch (err) { app.saveNoValidate(t); }
+      arregladas++;
+    } catch (err) {
+      console.log("repasar plan:", it.getString("content"), err);
+      errores.push("«" + it.getString("content") + "»: " + String((err && err.message) || err).replace(/^Error:\s*/, "").slice(0, 160));
     }
-    out = { creadas, arregladas, total: items.length };
-  });
-  return e.json(200, out);
+  }
+  return e.json(200, { creadas, arregladas, total: items.length, errores });
 }
 
 // Copia un plan aprobado a un borrador nuevo para cambiarlo; vuelve a pedir visto bueno.

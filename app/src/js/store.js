@@ -150,7 +150,11 @@
     const status = e && typeof e.status === "number" ? e.status : -1;
     const msg = e && e.response && e.response.message;
     if (status === 0) return "No hay conexión con el servidor. Revisa la red de la oficina.";
-    if (e && e.url && String(e.url).includes("/api/lap/") && msg) return msg;
+    if (e && e.url && String(e.url).includes("/api/lap/")) {
+      if (status === 404 && (!msg || /wasn't found|not found/i.test(msg))) return "El servidor del estudio todavía no tiene esta función. Se actualiza solo en máximo 30 minutos (o reinicia el contenedor lap-cerebro del NAS) y vuelve a intentar.";
+      if (msg && !/^(Failed|Something went wrong)/i.test(msg)) return msg;
+      if (status >= 400) return "El servidor no pudo hacerlo (" + status + "). Vuelve a intentar en unos minutos; si sigue, avísale a soporte.";
+    }
     if (status === 400) {
       const fields = (e.response && e.response.data) || {};
       const f = Object.keys(fields)[0];
