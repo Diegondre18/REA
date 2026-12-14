@@ -1,7 +1,3 @@
-- Mi semana muestra lo «en curso esta semana»: tareas largas y entregables de planes aprobados que siguen activos, con su avance y hasta cuándo van.
-- Nuevo botón «Exportar mi semana»: imagen PNG o PDF con reuniones, tareas y entregas. Se puede copiar, guardar o enviar por el chat a una o varias personas, grupos o canales.
-- También se puede exportar la próxima semana, la de un proyecto o la de un equipo (Dirección, Gestión, Administración y quien dirige el área).
-- Los fines de semana solo aparecen si hay algo agendado. La hoja nunca incluye chats ni finanzas.
-- Cronogramas: nueva vista «1 semana».
-- Arquitectura y Arquitectura Interior tienen director de área. Lo eligen Dirección, Gestión o Administración en la página del área.
-- Los lunes, el resumen de la semana llega con la lista de entregas y reuniones (también por Telegram), y quien dirige un área recibe el de su equipo.
+- Mi semana ahora va día por día: cada tarea, suelta o de un plan, aparece en todos los días en que hay que trabajarla, desde que empieza hasta su entrega («Trabajar · entrega mié 16»). El día de la entrega dice «Entrega hoy».
+- Nuevo número «Para trabajar esta semana».
+- Si un plan de tus proyectos tiene entregables sin responsable, Mi semana te los muestra: esos no le aparecen a nadie hasta que se les asigne una persona.

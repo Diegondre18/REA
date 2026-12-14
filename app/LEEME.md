@@ -555,3 +555,8 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - Cronogramas con opción «1 semana».
 - Director de área (solo Arquitectura y Arquitectura Interior), guardado en ajustes clave «areas»; lo cambian Dirección, Gestión o Administración.
 - Resumen del lunes con detalle de entregas, en curso y reuniones; resumen del equipo para cada director de área.
+
+### 2.60.1 — Mi semana día por día
+
+- Cada tarea abierta aparece en cada día entre su inicio y su entrega (desde hoy en la semana actual). Métrica «Para trabajar esta semana».
+- Aviso de entregables de plan sin responsable para quien dirige el proyecto y Dirección.
