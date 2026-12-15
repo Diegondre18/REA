@@ -15,9 +15,9 @@ Mismo método que REALIZE: se descarga con git para poder actualizar desde la pr
 1. Necesitas **Git for Windows** (git-scm.com); si ya instalaste REALIZE, ya lo tienes.
 2. En una consola (`cmd`):
    ```bash
-   git clone -b claude/eager-cray-wwff18 https://github.com/Diegondre18/REA.git C:\Tablado
+   git clone -b claude/eager-cray-wwff18 https://github.com/Diegondre18/REA.git %USERPROFILE%\Downloads\Tablado
    ```
-3. En 3ds Max: **Scripting → Run Script…** → `C:\Tablado\tablado\install_tablado.ms`.
+3. En 3ds Max: **Scripting → Run Script…** → `Downloads\Tablado\tablado\install_tablado.ms`.
 4. **Customize → Customize User Interface → Toolbars**, categoría **Tablado**, arrastra el botón a una barra.
 
 También puedes abrir la ventana directamente con **Scripting → Run Script…** → `tablado_panel.py`.

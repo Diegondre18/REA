@@ -10,6 +10,7 @@ reconstruye desde su superficie original con los valores actuales.
 """
 from __future__ import division
 
+import functools
 import json
 import os
 import subprocess
@@ -313,6 +314,23 @@ def _max_main_window():
         return None
 
 
+
+def _guarded(fn):
+    """Ningun error de un boton debe tumbar 3ds Max: se muestra y se registra."""
+    @functools.wraps(fn)
+    def wrapper(self, *args):
+        try:
+            return fn(self)
+        except Exception as exc:
+            traceback.print_exc()
+            try:
+                QtWidgets.QApplication.restoreOverrideCursor()
+                self.status.setText("Error: %s (detalle en el MAXScript Listener)" % exc)
+            except RuntimeError:
+                pass
+    return wrapper
+
+
 class TabladoDialog(QtWidgets.QDialog):
     def __init__(self, parent=None):
         super(TabladoDialog, self).__init__(parent)
@@ -459,6 +477,7 @@ class TabladoDialog(QtWidgets.QDialog):
         self.status.setText(text)
         QtWidgets.QApplication.processEvents()
 
+    @_guarded
     def on_generate(self):
         nodes = list(rt.selection)
         if not nodes:
@@ -479,6 +498,7 @@ class TabladoDialog(QtWidgets.QDialog):
             QtWidgets.QMessageBox.warning(self, "Tablado", "\n".join(errors))
         self.status.setText(msg)
 
+    @_guarded
     def on_load_from_node(self):
         for n in rt.selection:
             p = params_from_node(n)
@@ -488,6 +508,7 @@ class TabladoDialog(QtWidgets.QDialog):
                 return
         self.status.setText("El objeto seleccionado no es un resultado de Tablado.")
 
+    @_guarded
     def on_update_plugin(self):
         """Igual que REALIZE: git pull en la carpeta clonada y reabrir la ventana
         con el codigo nuevo, sin reiniciar 3ds Max."""
@@ -519,9 +540,11 @@ class TabladoDialog(QtWidgets.QDialog):
         builtins._tablado_params = self.get_params()   # conservar los valores en la ventana nueva
         QtCore.QTimer.singleShot(300, lambda: _reopen(self))
 
+    @_guarded
     def on_defaults(self):
         self.set_params(default_params())
 
+    @_guarded
     def on_save_preset(self):
         path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Guardar preset", "", "Preset Tablado (*.json)")
         if not path:
@@ -535,6 +558,7 @@ class TabladoDialog(QtWidgets.QDialog):
             json.dump(p, f, indent=2, sort_keys=True)
         self.status.setText("Preset guardado.")
 
+    @_guarded
     def on_load_preset(self):
         path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Cargar preset", "", "Preset Tablado (*.json)")
         if not path:

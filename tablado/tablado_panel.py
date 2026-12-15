@@ -13,9 +13,11 @@ import sys
 
 PANEL_FILE = os.path.abspath(__file__)  # se guarda ya: en 3ds Max '__file__' es compartido y puede cambiar
 PANEL_DIR = os.path.dirname(PANEL_FILE)
-if PANEL_DIR in sys.path:
-    sys.path.remove(PANEL_DIR)
-sys.path.insert(0, PANEL_DIR)
+REPO_ROOT = os.path.dirname(PANEL_DIR)
+for _p in (REPO_ROOT, PANEL_DIR):
+    if _p in sys.path:
+        sys.path.remove(_p)
+    sys.path.insert(0, _p)
 
 # Olvidar la version cargada antes para leer los archivos nuevos del disco.
 for _name in ("tablado_max", "tablado_core"):
