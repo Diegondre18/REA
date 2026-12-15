@@ -202,7 +202,7 @@
           ${others.length > 0 && html`<div class="presence-note"><${Faces} ids=${others.map((u) => u.id)} /><p>${others.map((u) => L.first(u.name)).join(", ")} ${others.length === 1 ? "también tiene" : "también tienen"} abierta esta tarea. Si varios guardan, queda el último cambio.</p></div>`}
           <div class="work-box"><p>${workers.length ? html`<b>${workers.map((u) => q.first(u.id)).join(", ")}</b> ${workers.length === 1 && !mine ? "está" : workers.length === 1 ? "estás" : "están"} trabajando en esto ahora.` : "Nadie la tiene marcada como su trabajo de ahora."}</p>
             <div class="inline wrap">
-              ${q.task(id) && q.task(id).status !== "terminado" && html`<button type="button" class=${L.cx("btn sm", mine && "on")} onClick=${() => act.setWorking(mine ? null : id)}>${mine ? "Dejar de trabajar en esto" : "Estoy trabajando en esto"}</button>`}
+              ${q.task(id) && q.task(id).status !== "terminado" && html`<button type="button" class=${L.cx("btn sm", mine && "on")} onClick=${() => act.toggleWorking(id, !mine)}>${mine ? "Dejar de trabajar en esto" : "Estoy trabajando en esto"}</button>`}
               ${q.task(id) && q.task(id).status !== "terminado"
                 ? html`<button type="button" class="btn sm primary" onClick=${async () => { if (await act.saveTask(id, { status: "terminado" })) { L.toast("Entregada: " + q.task(id).title); L.closeSheet(); } }}><${L.Icon} name="check" size=${13} /> Entregar</button>`
                 : q.task(id) && html`<span class="tag">Entregada${q.task(id).doneAt ? " el " + L.fmtShort(q.task(id).doneAt) : ""}</span><button type="button" class="btn sm ghost" onClick=${() => act.saveTask(id, { status: "en_curso" })}>Reabrir</button>`}

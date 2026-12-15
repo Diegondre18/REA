@@ -585,3 +585,9 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - `js/chat-visor.js`: visor a pantalla completa montado en `#visor-root` (fuera de `.app`, para quedar sobre la barra de título). `L.verImagenChat(m)` lo abre desde los mensajes y desde «Archivos recientes».
 - Dibujo en `<canvas>` (mínimo 1600 px de ancho, máximo 2400): pincel, flecha, rectángulo, círculo, texto; Deshacer / Borrar todo.
 - La imagen comentada se envía con `chatEnviar(chat, { texto, archivo, respondeA })`.
+
+## 2.61.0 — Varias tareas a la vez
+- Campo nuevo `users.tareasActivas` (JSON, migración 1767200000). `taskId` sigue siendo la primera de la lista; `q.activas(u)` usa la lista solo si empieza por `taskId` (compatibilidad con versiones anteriores).
+- `act.toggleWorking(id, on)` suma o quita una tarea; `act.setWorking(id)` las reemplaza por una.
+- Medición automática (gestion.js): cada minuto se reparte entre las tareas activas; se guardan minutos enteros y las fracciones se redondean al detener la tarea o al cerrar la app.
+- Telegram: `activasDe(u)` / `ponerActivas(u, lista)`.

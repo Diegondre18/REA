@@ -591,7 +591,9 @@
     presence: (u) => (u && u.presencia) || "disponible",
     presenceInfo: (u) => L.PRESENCIA[(u && u.presencia) || "disponible"] || L.PRESENCIA.disponible,
     online: (u) => !!u && ((state.me && u.id === state.me.id) || (!!u.lastSeen && Date.now() - Date.parse(u.lastSeen) < ONLINE_MS)),
-    workingOn: (taskId) => state.users.filter((u) => u.taskId === taskId),
+    workingOn: (taskId) => state.users.filter((u) => q.activas(u).includes(taskId)),
+    // Tareas en las que alguien está trabajando ahora (puede ser más de una; taskId es la primera).
+    activas: (u) => { if (!u) return []; const v = Array.isArray(u.tareasActivas) ? u.tareasActivas.filter((x) => typeof x === "string" && x) : []; return v.length && v[0] === u.taskId ? v : u.taskId ? [u.taskId] : []; }, // si una versión anterior cambió solo taskId, manda taskId
     viewing: (taskId) => state.users.filter((u) => u.id !== state.me.id && u.viewing === taskId && q.online(u)),
     projectTasks: (pid) => state.tareas.filter((t) => t.project === pid),
     projectEvents: (pid) => state.eventos.filter((e) => e.project === pid).sort((a, b) => L.eventStamp(a).localeCompare(L.eventStamp(b))),
@@ -740,7 +742,7 @@
         else if (body.status && prev.status !== rec.status) {
           log(rec.status === "terminado" ? "done" : "stage", rec.title, rec.id, rec.project, rec.status);
           // Al terminar, quien la tenía como trabajo actual queda libre.
-          if (rec.status === "terminado" && state.me.taskId === rec.id) act.setWorking(null);
+          if (rec.status === "terminado" && q.activas(state.me).includes(rec.id)) act.toggleWorking(rec.id, false);
           if (rec.status === "terminado" && L.onTaskDone) L.onTaskDone(rec);
         }
         return rec;
@@ -798,10 +800,21 @@
       return () => { alive = false; if (off) off(); };
     },
         // "Estoy trabajando en esto": lo ve todo el equipo. Una tarea por hacer pasa a En curso.
-    async setWorking(taskId) {
+    // Reemplaza todas las tareas activas por una (o ninguna).
+    async setWorking(taskId) { return act.ponerActivas(taskId ? [taskId] : [], taskId); },
+    // Suma o quita una tarea de las que se están trabajando; el tiempo se reparte entre todas.
+    async toggleWorking(taskId, on) {
+      const l = q.activas(state.me).filter((x) => x !== taskId);
+      if (on) l.push(taskId);
+      return act.ponerActivas(l, on ? taskId : null);
+    },
+    async ponerActivas(lista, nueva) {
       return run(async () => {
         const t = now();
-        const rec = await pb.collection("users").update(state.me.id, { taskId: taskId || "", since: taskId ? t : "", lastSeen: t });
+        const antes = q.activas(state.me).length;
+        const since = !lista.length ? "" : antes && state.me.since ? state.me.since : t;
+        const rec = await pb.collection("users").update(state.me.id, { tareasActivas: lista, taskId: lista[0] || "", since, lastSeen: t });
+        const taskId = nueva;
         upsert("users", rec); state.me = rec; emit();
         const task = taskId && q.task(taskId);
         if (task) {
@@ -1171,7 +1184,8 @@
     async clearSample() {
       return run(async () => {
         for (const p of state.proyectos.filter((x) => x.sample)) await pb.collection("proyectos").delete(p.id);
-        if (state.me.taskId && !q.task(state.me.taskId)) await pb.collection("users").update(state.me.id, { taskId: "", since: "" });
+        { const act0 = q.activas(state.me), ok = act0.filter((x) => q.task(x) && q.task(x).status !== "terminado");
+          if (ok.length !== act0.length) { const rec = await pb.collection("users").update(state.me.id, { tareasActivas: ok, taskId: ok[0] || "", since: ok.length ? state.me.since : "" }); upsert("users", rec); state.me = rec; } }
         await loadAll();
         toast("Ejemplos borrados");
         return true;

@@ -124,15 +124,16 @@ function cuando(due, hora) {
 function listaTareas(app, u) {
   const ts = misTareas(app, u.id);
   if (!ts.length) return { text: "No tienes tareas abiertas. 🎉", botones: [] };
-  const trabajo = u.getString("taskId");
+  const activas = activasDe(u);
+  const trabajo = activas.length > 0;
   const botones = ts.map((t) => {
-    const icono = t.id === trabajo ? "⚙ " : t.getString("due") && t.getString("due") < lib.hoy(0) ? "⚠ " : "";
+    const icono = activas.indexOf(t.id) >= 0 ? "⚙ " : t.getString("due") && t.getString("due") < lib.hoy(0) ? "⚠ " : "";
     return [{ text: icono + corto(t.getString("title"), 48), callback_data: "tv:" + t.id }];
   });
-  return { text: "📋 <b>Tus tareas</b> (" + ts.length + ")\nToca una para trabajar en ella o entregarla." + (trabajo ? "\n⚙ = en la que estás trabajando." : ""), botones };
+  return { text: "📋 <b>Tus tareas</b> (" + ts.length + ")\nToca una para trabajar en ella o entregarla." + (trabajo ? "\n⚙ = en las que estás trabajando." : ""), botones };
 }
 function detalleTarea(app, u, t) {
-  const trabajando = u.getString("taskId") === t.id;
+  const trabajando = activasDe(u).indexOf(t.id) >= 0;
   const lineas = ["<b>" + esc(t.getString("title")) + "</b>"];
   const p = proyectoTxt(app, t.getString("project"));
   if (p) lineas.push("📁 " + esc(p));
@@ -153,16 +154,33 @@ function tareaPermitida(app, u, id) {
   if (lib.arr(t.getStringSlice("assignees")).indexOf(u.id) < 0 && !lib.esDirector(u)) return null;
   return t;
 }
+// Tareas en las que la persona está trabajando ahora (puede ser más de una).
+function activasDe(u) {
+  let v = [];
+  try { v = JSON.parse(u.getString("tareasActivas") || "[]"); } catch (e) { v = []; }
+  if (!Array.isArray(v)) v = [];
+  v = v.filter((x) => typeof x === "string" && x);
+  const t = u.getString("taskId");
+  if (v.length && v[0] === t) return v;
+  return t ? [t] : [];
+}
+function ponerActivas(u, lista) {
+  const antes = activasDe(u).length;
+  u.set("tareasActivas", lista);
+  u.set("taskId", lista[0] || "");
+  if (!lista.length) u.set("since", "");
+  else if (!antes || !u.getString("since")) u.set("since", new Date().toISOString());
+}
 function iniciar(app, u, t) {
-  u.set("taskId", t.id);
-  u.set("since", new Date().toISOString());
+  const l = activasDe(u);
+  if (l.indexOf(t.id) < 0) l.push(t.id);
+  ponerActivas(u, l);
   app.save(u);
   if (t.getString("status") === "pendiente") { t.set("status", "en_curso"); t.set("updatedBy", u.id); app.save(t); }
   lib.registrar(app, u.id, "working", t.getString("title"), t.id, t.getString("project"));
 }
-function dejar(app, u) {
-  u.set("taskId", "");
-  u.set("since", "");
+function dejar(app, u, t) {
+  ponerActivas(u, t ? activasDe(u).filter((x) => x !== t.id) : []);
   app.save(u);
 }
 function entregar(app, u, t) {
@@ -172,7 +190,7 @@ function entregar(app, u, t) {
   t.set("stage", "");
   t.set("updatedBy", u.id);
   app.save(t);
-  if (u.getString("taskId") === t.id) dejar(app, u);
+  if (activasDe(u).indexOf(t.id) >= 0) dejar(app, u, t);
   lib.registrar(app, u.id, "done", t.getString("title"), t.id, t.getString("project"), "terminado");
 }
 
@@ -362,7 +380,7 @@ function onBoton(app, token, cq) {
     const t = tareaPermitida(app, u, id);
     if (!t) aviso = "No encontré esa tarea o ya no está asignada a ti.";
     else if (k === "ti") { iniciar(app, u, t); aviso = "Trabajando en: " + corto(t.getString("title"), 60); const d = detalleTarea(app, u, t); editar(token, chatId, mid, d.text, d.botones); }
-    else if (k === "td") { dejar(app, u); aviso = "Listo"; const d = detalleTarea(app, u, t); editar(token, chatId, mid, d.text, d.botones); }
+    else if (k === "td") { dejar(app, u, t); aviso = "Listo"; const d = detalleTarea(app, u, t); editar(token, chatId, mid, d.text, d.botones); }
     else if (k === "te") {
       editar(token, chatId, mid, "¿Entregar <b>" + esc(t.getString("title")) + "</b>?", [[{ text: "✅ Sí, entregar", callback_data: "tc:" + t.id }, { text: "Cancelar", callback_data: "tv:" + t.id }]]);
     } else if (k === "tc") {

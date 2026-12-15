@@ -13,7 +13,9 @@
 
   /* ---------- equipo ahora ---------- */
   function PersonCard({ u, compact }) {
-    const task = u.taskId && q.task(u.taskId);
+    const ids = q.activas(u).filter((x) => q.task(x));
+    const task0 = ids.length && q.task(ids[0]);
+    const task = task0 && (ids.length > 1 ? { ...task0, title: task0.title + " + " + (ids.length - 1) + " más" } : task0);
     const p = task && q.project(task.project);
     const online = q.online(u);
     const open = () => (task ? L.openTask(task.id) : L.openSheet("profile", u.id));

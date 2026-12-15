@@ -43,12 +43,17 @@
     const nuevas = mias.filter((x) => x.asignadaPor && x.asignadaPor !== me.id && String(x.created || "").slice(0, 10) >= ayer && !late.includes(x) && !hoy.includes(x));
     const reun = q().myEvents(me.id).filter((e) => e.date === t).sort((a, b) => L.eventStamp(a).localeCompare(L.eventStamp(b)));
     const [busy, setBusy] = useState("");
-    const empezar = async (id) => { setBusy(id); await act().setWorking(id); setBusy(""); L.toast("Listo: el tiempo se cuenta para esa tarea"); };
-    const fila = (x) => { const yo = me.taskId === x.id; return html`<div class="row dia-row" key=${x.id}>
+    const activas = q().activas(me);
+    const empezar = async (id, on) => {
+      setBusy(id); await act().toggleWorking(id, on); setBusy("");
+      const n = q().activas(L.state.me).length;
+      L.toast(on ? (n > 1 ? "Listo: el tiempo se reparte entre " + n + " tareas" : "Listo: el tiempo se cuenta para esa tarea") : n ? "Listo: esa tarea dejó de contar" : "Listo: ya no se cuenta tiempo");
+    };
+    const fila = (x) => { const yo = activas.includes(x.id); return html`<div class="row dia-row" key=${x.id}>
       <span class="glyph" data-s=${x.status}></span>
       <span class="row-body" onClick=${() => L.openTask(x.id)}><b>${x.title}</b><span class="row-meta">${[pname(x.project), x.asignadaPor && x.asignadaPor !== me.id && "te la pidió " + who([x.asignadaPor]), x.progress ? x.progress + "%" : null].filter(Boolean).map((m) => html`<span key=${m}>${m}</span>`)}</span></span>
       ${x.due && html`<${L.Due} task=${x} />`}
-      <button type="button" class=${L.cx("btn sm", yo ? "on" : "ghost")} disabled=${busy === x.id} onClick=${() => empezar(yo ? null : x.id)}>${yo ? "■ Trabajando" : "▶ Empezar"}</button></div>`; };
+      <button type="button" class=${L.cx("btn sm", yo ? "on" : "ghost")} disabled=${busy === x.id} title=${yo ? "Dejar de contar tiempo en esta tarea" : activas.length ? "Sumar esta tarea; el tiempo se reparte entre todas" : "Empezar a contar tiempo"} onClick=${() => empezar(x.id, !yo)}>${yo ? "■ Trabajando" : "▶ Empezar"}</button></div>`; };
     const grupo = (label, items, cls) => items.length > 0 && html`<div class=${L.cx("group-label", cls)}>${label}<span class="mono">${items.length}</span></div>${items.map(fila)}`;
     const min = minHoy(me.id);
     const dia = L.G ? L.G.horasDia(new Date()) * 60 : 480;
@@ -75,7 +80,7 @@
           <${L.Panel} title="Tus horas de hoy" action=${html`<a class="link" href="#cierre">Cierre del día</a>`}>
             <div class="dia-horas"><b>${Math.floor(min / 60)} h${min % 60 >= 1 ? " " + String(Math.round(min % 60)).padStart(2, "0") : ""}</b><span class="muted">de ${String(Math.round(dia / 6) / 10).replace(".", ",")} h de jornada</span></div>
             <${L.Progress} value=${Math.min(100, Math.round((min / dia) * 100))} />
-            <p class="hint">${me.taskId ? "Se está contando en «" + ((q().task(me.taskId) || {}).title || "tu tarea") + "»." : "Marca ▶ Empezar en una tarea para que tus horas se cuenten solas."}</p>
+            <p class="hint">${activas.length > 1 ? "Se reparte por igual entre " + activas.length + " tareas: " + activas.map((id) => "«" + ((q().task(id) || {}).title || "tarea") + "»").join(", ") + "." : activas.length ? "Se está contando en «" + ((q().task(activas[0]) || {}).title || "tu tarea") + "». Puedes darle ▶ a otra y el tiempo se reparte." : "Marca ▶ Empezar en una tarea para que tus horas se cuenten solas."}</p>
           <//>
         </div>
         <${PendientesOtros} cls="span-12" limite=${5} />

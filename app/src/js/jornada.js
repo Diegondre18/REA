@@ -128,7 +128,7 @@
   function proyectosDeHoy(me, t) {
     const s = st(), ids = [];
     const add = (p) => { if (p && !ids.includes(p)) ids.push(p); };
-    for (const x of s.tareas) if ((x.assignees || []).includes(me) && x.project && (x.doneAt === t || diaLocal(x.updated) === t || x.id === s.me.taskId)) add(x.project);
+    for (const x of s.tareas) if ((x.assignees || []).includes(me) && x.project && (x.doneAt === t || diaLocal(x.updated) === t || L.q.activas(s.me).includes(x.id))) add(x.project);
     for (const e of s.eventos || []) if (e.date === t && e.project && (e.attendees || []).includes(me)) add(e.project);
     return ids;
   }

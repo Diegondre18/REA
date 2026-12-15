@@ -407,25 +407,39 @@
   let lastFlush = Date.now(), flushing = false;
   async function tick() {
     const s = st();
-    if (s.mode !== "live" || !s.me || !s.me.taskId) return;
+    if (s.mode !== "live" || !s.me || !q().activas(s.me).length) return;
     if (["almuerzo", "fuera", "pausa"].includes(q().presence(s.me))) return;
     if (L.desk && L.desk.idleSeconds) { try { if ((await L.desk.idleSeconds()) > 600) return; } catch (e) { /* sin dato */ } }
     else if (document.hidden) return;
-    const task = q().task(s.me.taskId);
-    if (!task) return;
-    const now = new Date();
-    const key = [L.iso(now), task.id, task.project || ""].join("|");
-    const cur = pending.get(key) || { normal: 0, extra: 0 };
-    cur[enHorario(now, s.me) ? "normal" : "extra"] += 1;
-    pending.set(key, cur);
+    // Con varias tareas activas, cada minuto se reparte por igual entre ellas.
+    const tasks = q().activas(s.me).map((id) => q().task(id)).filter(Boolean);
+    if (!tasks.length) return;
+    const now = new Date(), parte = 1 / tasks.length, campo = enHorario(now, s.me) ? "normal" : "extra";
+    for (const task of tasks) {
+      const key = [L.iso(now), task.id, task.project || ""].join("|");
+      const cur = pending.get(key) || { normal: 0, extra: 0 };
+      cur[campo] += parte;
+      pending.set(key, cur);
+    }
     if (Date.now() - lastFlush > 5 * 60e3) flush();
   }
-  async function flush() {
+  // `cerrar`: redondea también las fracciones (al cerrar la app); las tareas que dejaron de estar activas siempre se redondean.
+  async function flush(cerrar) {
     if (flushing || !pending.size || !st().me) return;
     flushing = true;
     lastFlush = Date.now();
-    const items = [...pending.entries()];
-    pending.clear();
+    // Solo se guardan minutos enteros; las fracciones siguen sumando hasta completar uno.
+    const items = [];
+    const activas = st().me ? q().activas(st().me) : [];
+    for (const [key, v] of pending.entries()) {
+      const fin = cerrar || !activas.includes(key.split("|")[1]);
+      const r = fin ? (y) => Math.round(y) : (y) => Math.floor(y + 1e-9);
+      const n = r(v.normal), x = r(v.extra);
+      if (fin) { v.normal = n; v.extra = x; }
+      if (n || x) items.push([key, { normal: n, extra: x }]);
+      v.normal -= n; v.extra -= x;
+      if (v.normal < 1e-9 && v.extra < 1e-9) pending.delete(key);
+    }
     try {
       for (const [key, v] of items) {
         const [fecha, tarea, proyecto] = key.split("|");
@@ -441,8 +455,8 @@
   setInterval(() => { tick().catch(() => {}); }, 60e3);
   // Al cambiar de tarea, al cerrar la app o al quedar sin conexión, se guarda lo pendiente.
   let lastTask = "";
-  setInterval(() => { const t = st().me && st().me.taskId || ""; if (t !== lastTask) { lastTask = t; flush(); } }, 5e3);
-  window.addEventListener("beforeunload", () => { flush(); });
+  setInterval(() => { const t = st().me ? q().activas(st().me).join(",") : ""; if (t !== lastTask) { lastTask = t; flush(); } }, 5e3);
+  window.addEventListener("beforeunload", () => { flush(true); });
 
   L.G = { cfg, NOMINA, RET_CONCEPTOS, ICA_TIPOS, conceptoRet, icaTipo, tarifaIca, icaSel, porMilTxt, clienteDe, retencionesDe, partesDe, calcParte, nomina, nominaMes, salarioDe, contratoCliente, enHorario, horasDia, horasMes, tarifa, recargo, tiemposDe, costoHoras, fijosMes, tasaFijos, finOf, cliente, proveedores, presupuestoDe, rentabilidad, semaforo, flujoMeses, flushTiempos: flush, DEFAULTS };
   L.gestionFindings = findings;

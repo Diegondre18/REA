@@ -603,7 +603,7 @@
     const s = L.useStore();
     const me = s.me, t = L.todayIso(), tomorrow = L.iso(L.addDays(L.today(), 1));
     const prev = cierreHoy();
-    const tasks = q.myTasks(me.id).filter((x) => x.status !== "terminado" && (x.status === "en_curso" || x.status === "revision" || (x.due && x.due <= tomorrow) || x.id === me.taskId)).sort(L.byDue);
+    const tasks = q.myTasks(me.id).filter((x) => x.status !== "terminado" && (x.status === "en_curso" || x.status === "revision" || (x.due && x.due <= tomorrow) || q.activas(me).includes(x.id))).sort(L.byDue);
     const [vals, setVals] = useState(() => Object.fromEntries(tasks.map((x) => [x.id, { progress: Number(x.progress) || 0, status: x.status }])));
     const doneToday = s.tareas.filter((x) => (x.assignees || []).includes(me.id) && x.doneAt === t);
     const [hice, setHice] = useState(prev ? prev.hice : doneToday.map((x) => "• Terminé: " + x.title).join("\n"));

@@ -1,3 +1,4 @@
-- Chat: al tocar una imagen se abre en grande, con «Tamaño real» para ampliarla y «Guardar» para bajarla al PC.
-- Chat: «Dibujar encima» deja marcar la imagen con pincel, flecha, rectángulo, círculo y texto, en 6 colores y 3 grosores, con Deshacer (Ctrl+Z).
-- Chat: «Responder con la imagen comentada» envía la imagen marcada al mismo chat, citando la original y con un comentario opcional.
+- ▶ Empezar ahora sirve en varias tareas a la vez: cada una queda en «■ Trabajando» y el tiempo se reparte por igual entre todas (con dos tareas, cada hora suma 30 minutos a cada una).
+- Cada tarea se detiene por separado. En Mi día, «Tus horas de hoy» dice entre qué tareas se está repartiendo.
+- En el equipo sales trabajando en la primera tarea «+ N más». En Telegram también puedes marcar varias con «▶ Estoy trabajando en esto».
+- Al cerrar el día, el registro de horas propuesto trae el reparto para que lo ajustes antes de confirmar.

@@ -12,6 +12,7 @@ onRecordCreateRequest((e) => {
     lib.validarPersona(e.app, e.record, e.auth, true);
     e.record.set("emailVisibility", true);
     e.record.set("taskId", "");
+    e.record.set("tareasActivas", []);
   }
   e.next();
 }, "users");
