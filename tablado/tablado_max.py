@@ -392,7 +392,8 @@ class TabladoDialog(QtWidgets.QDialog):
         for text, cb in (("Leer del seleccionado", self.on_load_from_node),
                          ("Guardar preset", self.on_save_preset),
                          ("Cargar preset", self.on_load_preset),
-                         ("Valores por defecto", self.on_defaults)):
+                         ("Valores por defecto", self.on_defaults),
+                         ("Recargar", self.on_reload)):
             b = QtWidgets.QPushButton(text)
             b.clicked.connect(cb)
             b2.addWidget(b)
@@ -474,6 +475,23 @@ class TabladoDialog(QtWidgets.QDialog):
                 self.status.setText("Valores leidos de %s." % n.name)
                 return
         self.status.setText("El objeto seleccionado no es un resultado de Tablado.")
+
+    def on_reload(self):
+        """Vuelve a cargar el codigo desde disco (tras actualizar los archivos)
+        conservando los valores actuales."""
+        import os
+        params = self.get_params()
+        run = os.path.join(rt.getDir(rt.Name("userScripts")), "Tablado", "tablado_run.py")
+        if not os.path.isfile(run):
+            self.status.setText("No encuentro %s. Corre el instalador." % run)
+            return
+        self.close()
+        self.deleteLater()
+        rt.python.ExecuteFile(run)
+        import tablado_max as fresh   # el modulo recien cargado
+        if fresh._dialog is not None:
+            fresh._dialog.set_params(params)
+            fresh._dialog.status.setText("Codigo recargado (version %s)." % fresh.core.__version__)
 
     def on_defaults(self):
         self.set_params(default_params())

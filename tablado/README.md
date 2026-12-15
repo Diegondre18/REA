@@ -8,15 +8,23 @@ procesa **varios objetos a la vez**, cada uno en su propia orientación.
 ![Pisos sobre una media caña](docs/preview_curva.png)
 ![Piso y muro en un mismo objeto, y medio cilindro](docs/preview_varios.png)
 
-## Instalación
+## Instalación (una sola vez)
 
-1. Copia la carpeta `tablado` a tu PC.
+1. Descarga y descomprime la carpeta `tablado` en un lugar fijo, por ejemplo
+   `Documentos\Tablado`. No la ejecutes desde dentro del ZIP.
 2. Arrastra `instalar_tablado.ms` al viewport de 3ds Max (o *Scripting > Run Script*).
 3. La ventana se abre. Para tenerla a mano: *Customize > Customize User Interface*,
    categoría **Tablado**, y arrastra el botón a una barra o asígnale un atajo.
 
-Los archivos se copian a `scripts\Tablado` de tu carpeta de usuario de 3ds Max.
-Para actualizar, vuelve a arrastrar el instalador.
+3ds Max lee el código directamente desde esa carpeta (el instalador solo guarda la ruta).
+
+## Actualizar sin reiniciar 3ds Max
+
+1. Reemplaza los archivos de la carpeta con la versión nueva (o haz *Pull* en GitHub Desktop).
+2. En la ventana de Tablado pulsa **Recargar**, o ciérrala y vuelve a abrirla.
+
+El código se vuelve a cargar cada vez que abres la ventana. Solo hay que repetir el
+instalador si mueves la carpeta a otro lugar.
 
 ## Uso
 
