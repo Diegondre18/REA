@@ -11,6 +11,8 @@ reconstruye desde su superficie original con los valores actuales.
 from __future__ import division
 
 import json
+import os
+import subprocess
 import traceback
 
 import pymxs
@@ -392,12 +394,22 @@ class TabladoDialog(QtWidgets.QDialog):
         for text, cb in (("Leer del seleccionado", self.on_load_from_node),
                          ("Guardar preset", self.on_save_preset),
                          ("Cargar preset", self.on_load_preset),
-                         ("Valores por defecto", self.on_defaults),
-                         ("Recargar", self.on_reload)):
+                         ("Valores por defecto", self.on_defaults)):
             b = QtWidgets.QPushButton(text)
             b.clicked.connect(cb)
             b2.addWidget(b)
         outer.addLayout(b2)
+
+        b3 = QtWidgets.QHBoxLayout()
+        ver = QtWidgets.QLabel("Tablado v%s" % core.__version__)
+        ver.setEnabled(False)
+        b3.addWidget(ver)
+        b3.addStretch(1)
+        upd = QtWidgets.QPushButton("Actualizar plugin")
+        upd.setToolTip("Descarga la ultima version desde GitHub (git pull) y reabre la ventana")
+        upd.clicked.connect(self.on_update_plugin)
+        b3.addWidget(upd)
+        outer.addLayout(b3)
 
         self.set_params(default_params())
         self.resize(420, 760)
@@ -476,22 +488,36 @@ class TabladoDialog(QtWidgets.QDialog):
                 return
         self.status.setText("El objeto seleccionado no es un resultado de Tablado.")
 
-    def on_reload(self):
-        """Vuelve a cargar el codigo desde disco (tras actualizar los archivos)
-        conservando los valores actuales."""
-        import os
-        params = self.get_params()
-        run = os.path.join(rt.getDir(rt.Name("userScripts")), "Tablado", "tablado_run.py")
-        if not os.path.isfile(run):
-            self.status.setText("No encuentro %s. Corre el instalador." % run)
+    def on_update_plugin(self):
+        """Igual que REALIZE: git pull en la carpeta clonada y reabrir la ventana
+        con el codigo nuevo, sin reiniciar 3ds Max."""
+        folder = os.path.dirname(PANEL_FILE or os.path.abspath(__file__))
+        self._log("Buscando actualizaciones...")
+        kwargs = {"creationflags": 0x08000000} if os.name == "nt" else {}  # sin ventana de consola
+        try:
+            res = subprocess.run(["git", "pull", "--ff-only"], cwd=folder, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=90, **kwargs)
+        except (IOError, OSError):
+            self.status.setText("No se encontro Git. Instala 'Git for Windows' (git-scm.com) y vuelve a intentar.")
             return
-        self.close()
-        self.deleteLater()
-        rt.python.ExecuteFile(run)
-        import tablado_max as fresh   # el modulo recien cargado
-        if fresh._dialog is not None:
-            fresh._dialog.set_params(params)
-            fresh._dialog.status.setText("Codigo recargado (version %s)." % fresh.core.__version__)
+        except subprocess.TimeoutExpired:
+            self.status.setText("GitHub no respondio. Prueba de nuevo o usa 'git pull' en la consola.")
+            return
+        out = res.stdout.decode("utf-8", "replace").strip()
+        if res.returncode != 0:
+            if "not a git repository" in out:
+                self.status.setText("La carpeta %s no esta conectada a GitHub (se descargo como ZIP). "
+                                    "Instalala una vez con 'git clone' para actualizar desde aqui." % folder)
+            else:
+                self.status.setText("No se pudo actualizar: %s" % (out.splitlines()[-1] if out else res.returncode))
+            return
+        if "Already up to date" in out or "Ya est" in out:
+            self.status.setText("Ya tienes la ultima version (v%s)." % core.__version__)
+            return
+        self._log("Actualizado. Reabriendo...")
+        import builtins
+        builtins._tablado_params = self.get_params()   # conservar los valores en la ventana nueva
+        QtCore.QTimer.singleShot(300, lambda: _reopen(self))
 
     def on_defaults(self):
         self.set_params(default_params())
@@ -527,17 +553,41 @@ class TabladoDialog(QtWidgets.QDialog):
         self.status.setText("Preset cargado.")
 
 
-_dialog = None
+PANEL_FILE = None   # lo fija tablado_panel.py al abrirse
+
+
+def _reopen(current=None):
+    """Vuelve a ejecutar tablado_panel.py: carga el codigo nuevo y reemplaza la ventana."""
+    import runpy
+    try:
+        runpy.run_path(PANEL_FILE, run_name="__main__")
+    except Exception as exc:
+        traceback.print_exc()
+        if current is not None:
+            try:
+                current.status.setText("Actualizado, pero no se pudo reabrir solo (%s). "
+                                       "Cierrala y abrela con el boton Tablado." % exc)
+            except RuntimeError:
+                pass
 
 
 def show():
-    global _dialog
-    try:
-        if _dialog is not None:
-            _dialog.close()
-            _dialog.deleteLater()
-    except Exception:
-        pass
-    _dialog = TabladoDialog(_max_main_window())
-    _dialog.show()
-    return _dialog
+    # La ventana abierta se guarda en 'builtins' para sobrevivir cuando el
+    # codigo se vuelve a cargar.
+    import builtins
+    old = getattr(builtins, "_tablado_dialog", None)
+    if old is not None:
+        try:
+            old.close()
+            old.deleteLater()
+        except RuntimeError:
+            pass  # ya estaba destruida
+    dlg = TabladoDialog(_max_main_window())
+    params = getattr(builtins, "_tablado_params", None)
+    if params:
+        dlg.set_params(params)
+        builtins._tablado_params = None
+        dlg.status.setText("Actualizado a la version %s." % core.__version__)
+    dlg.show()
+    builtins._tablado_dialog = dlg
+    return dlg

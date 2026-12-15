@@ -8,23 +8,25 @@ procesa **varios objetos a la vez**, cada uno en su propia orientación.
 ![Pisos sobre una media caña](docs/preview_curva.png)
 ![Piso y muro en un mismo objeto, y medio cilindro](docs/preview_varios.png)
 
-## Instalación (una sola vez)
+## Instalación (Windows, una sola vez)
 
-1. Descarga y descomprime la carpeta `tablado` en un lugar fijo, por ejemplo
-   `Documentos\Tablado`. No la ejecutes desde dentro del ZIP.
-2. Arrastra `instalar_tablado.ms` al viewport de 3ds Max (o *Scripting > Run Script*).
-3. La ventana se abre. Para tenerla a mano: *Customize > Customize User Interface*,
-   categoría **Tablado**, y arrastra el botón a una barra o asígnale un atajo.
+Mismo método que REALIZE: se descarga con git para poder actualizar desde la propia ventana.
 
-3ds Max lee el código directamente desde esa carpeta (el instalador solo guarda la ruta).
+1. Necesitas **Git for Windows** (git-scm.com); si ya instalaste REALIZE, ya lo tienes.
+2. En una consola (`cmd`):
+   ```bash
+   git clone -b claude/eager-cray-wwff18 https://github.com/Diegondre18/REA.git C:\Tablado
+   ```
+3. En 3ds Max: **Scripting → Run Script…** → `C:\Tablado\tablado\install_tablado.ms`.
+4. **Customize → Customize User Interface → Toolbars**, categoría **Tablado**, arrastra el botón a una barra.
 
-## Actualizar sin reiniciar 3ds Max
+También puedes abrir la ventana directamente con **Scripting → Run Script…** → `tablado_panel.py`.
 
-1. Reemplaza los archivos de la carpeta con la versión nueva (o haz *Pull* en GitHub Desktop).
-2. En la ventana de Tablado pulsa **Recargar**, o ciérrala y vuelve a abrirla.
+## Actualizar (sin reiniciar 3ds Max)
 
-El código se vuelve a cargar cada vez que abres la ventana. Solo hay que repetir el
-instalador si mueves la carpeta a otro lugar.
+En la ventana de Tablado pulsa **Actualizar plugin** (abajo a la derecha). Hace `git pull`,
+vuelve a cargar el código y reabre la ventana conservando tus valores. La versión aparece
+al pie de la ventana. Solo hay que volver a correr `install_tablado.ms` si mueves la carpeta.
 
 ## Uso
 
@@ -70,6 +72,6 @@ recortan solas en los bordes y en los huecos. El grosor sigue la normal de la su
 |---|---|
 | `tablado_core.py` | Geometría (Python puro, sin 3ds Max) |
 | `tablado_max.py` | Ventana e integración con 3ds Max |
-| `tablado_run.py`, `Tablado.mcr` | Lanzador y botón |
-| `instalar_tablado.ms` | Instalador |
+| `tablado_panel.py` | Abre la ventana (recarga el código cada vez) |
+| `install_tablado.ms` | Crea el botón en 3ds Max |
 | `tests/` | Pruebas que corren fuera de 3ds Max (`python3 tests/test_core.py`) |
