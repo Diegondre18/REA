@@ -2089,3 +2089,32 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; margin: 0 0.04
 .plan-banner.warn > div { flex: 1; display: flex; flex-direction: column; gap: 8px; }
 .desfase { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
 .plan-banner.warn .btn { align-self: flex-start; }
+
+/* Visor de imágenes del chat (2.60.6) */
+.msg-img-b { padding: 0; border: 0; background: none; cursor: zoom-in; display: block; border-radius: 10px; }
+.ctx-imgs .msg-img-b img { width: 100%; height: 100%; object-fit: cover; }
+.visor { position: fixed; inset: 0; z-index: 400; background: rgba(8, 10, 14, .96); display: flex; flex-direction: column; color: #fff; }
+.vz-barra, .vz-herr, .vz-enviar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex-wrap: wrap; }
+.vz-herr { background: rgba(255,255,255,.06); justify-content: center; }
+.vz-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; opacity: .85; }
+.vz-b { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+.vz-b:hover:not(:disabled) { background: rgba(255,255,255,.16); }
+.vz-b.on { background: var(--accent); border-color: var(--accent); }
+.vz-b:disabled { opacity: .4; cursor: default; }
+.vz-x { padding: 7px 11px; }
+.vz-h { width: 34px; height: 34px; border-radius: 9px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #fff; font-size: 16px; cursor: pointer; }
+.vz-h.on { background: #fff; color: #111; }
+.vz-c { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); cursor: pointer; }
+.vz-c.on { outline: 2px solid #fff; outline-offset: 2px; }
+.vz-g { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); display: inline-grid; place-items: center; cursor: pointer; }
+.vz-g i { background: #fff; border-radius: 50%; display: block; }
+.vz-g.on { background: rgba(255,255,255,.25); }
+.vz-sep { width: 1px; height: 22px; background: rgba(255,255,255,.2); margin: 0 4px; }
+.vz-area { flex: 1; min-height: 0; display: grid; place-items: center; padding: 12px; overflow: hidden; }
+.vz-area.zoom { overflow: auto; place-items: start center; }
+.vz-lienzo { border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.5); cursor: zoom-in; touch-action: none; }
+.vz-area.zoom .vz-lienzo { max-width: none; max-height: none; cursor: zoom-out; }
+.vz-lienzo.dib { cursor: crosshair; }
+.vz-err { opacity: .8; }
+.vz-enviar { justify-content: center; background: rgba(255,255,255,.06); }
+.vz-enviar .input { flex: 1; max-width: 520px; background: #fff; color: #111; border-color: transparent; }

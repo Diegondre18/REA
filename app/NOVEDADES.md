@@ -1,2 +1,3 @@
-- «Pasar de nuevo al cronograma» es más robusto: crea también las tareas de entregables que no tenían ninguna (ni terminada), trabaja entregable por entregable y, si alguno no se puede, dice cuál y por qué en lugar de fallar todo.
-- Si el servidor del NAS todavía no tiene una función nueva, la app lo dice en español y pide esperar la actualización (máximo 30 minutos) o reiniciar el contenedor lap-cerebro.
+- Chat: al tocar una imagen se abre en grande, con «Tamaño real» para ampliarla y «Guardar» para bajarla al PC.
+- Chat: «Dibujar encima» deja marcar la imagen con pincel, flecha, rectángulo, círculo y texto, en 6 colores y 3 grosores, con Deshacer (Ctrl+Z).
+- Chat: «Responder con la imagen comentada» envía la imagen marcada al mismo chat, citando la original y con un comentario opcional.

@@ -316,7 +316,7 @@
           ${grupo && !mio && primero && !m.borrado && html`<div class="msg-autor" style=${{ color: tonoDe(m.autor) }}>${autor ? autor.name : "Alguien"}</div>`}
           ${m.borrado ? html`<i>Mensaje eliminado</i>` : html`
             ${m.respondeA && html`<${Cita} id=${m.respondeA} onIr=${onIr} mia=${mio} />`}
-            ${m.voz && m.adjunto ? html`<${Voz} m=${m} mio=${mio} />` : m.adjunto && (esImg ? html`<a href=${act().chatFile(m)} target="_blank" rel="noopener"><img class="msg-img" src=${act().chatFile(m, "480x0")} alt=${m.adjunto} /></a>`
+            ${m.voz && m.adjunto ? html`<${Voz} m=${m} mio=${mio} />` : m.adjunto && (esImg ? html`<button type="button" class="msg-img-b" title="Abrir imagen" onClick=${() => L.verImagenChat(m)}><img class="msg-img" src=${act().chatFile(m, "480x0")} alt=${m.adjunto} /></button>`
               : html`<a class="msg-archivo" href=${act().chatFile(m)} download=${m.adjunto} target="_blank" rel="noopener"><${Icon} name="out" size=${13} /> ${m.adjunto.replace(/_[a-z0-9]{10}(\.\w+)$/i, "$1")}</a>`)}
             ${m.texto && !(m.enlace && m.enlace.tarjeta) && !(m.aprobacion && m.aprobacion.que) && html`<div class="msg-texto">${L.conEmoji(m.texto)}</div>`}
             ${m.enlace && m.enlace.tarjeta ? html`<${Tarjeta} e=${m.enlace} />` : html`<${Enlace} e=${m.enlace} />`}
@@ -599,7 +599,7 @@
       </div>
       <div class="ctx-bloque">
         <h4>Archivos recientes</h4>
-        ${imgs.length > 0 && html`<div class="ctx-imgs">${imgs.map((m) => html`<a key=${m.id} href=${act().chatFile(m)} target="_blank" rel="noopener" title=${m.adjunto}><img src=${act().chatFile(m, "480x0")} alt="" /></a>`)}</div>`}
+        ${imgs.length > 0 && html`<div class="ctx-imgs">${imgs.map((m) => html`<button type="button" key=${m.id} class="msg-img-b" title="Abrir imagen" onClick=${() => L.verImagenChat(m)}><img src=${act().chatFile(m, "480x0")} alt="" /></button>`)}</div>`}
         ${otros.map((m) => html`<a key=${m.id} class="ctx-fila" href=${act().chatFile(m)} download=${m.adjunto} target="_blank" rel="noopener">📎 <span class="ctx-t">${m.adjunto.replace(/_[a-z0-9]{10}(\.\w+)$/i, "$1")}</span></a>`)}
         ${!archivos.length && html`<p class="muted ctx-vacio">Las fotos y archivos que se manden aquí aparecen en este lugar.</p>`}
       </div>

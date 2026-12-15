@@ -580,3 +580,8 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 
 - repasarPlan sin transacción única: cada entregable por separado, con saveNoValidate de respaldo; devuelve `errores` por entregable.
 - Mensajes en español para rutas /api/lap/ que el servidor aún no tiene (404) o errores genéricos.
+
+## 2.60.6 — Visor de imágenes del chat
+- `js/chat-visor.js`: visor a pantalla completa montado en `#visor-root` (fuera de `.app`, para quedar sobre la barra de título). `L.verImagenChat(m)` lo abre desde los mensajes y desde «Archivos recientes».
+- Dibujo en `<canvas>` (mínimo 1600 px de ancho, máximo 2400): pincel, flecha, rectángulo, círculo, texto; Deshacer / Borrar todo.
+- La imagen comentada se envía con `chatEnviar(chat, { texto, archivo, respondeA })`.
