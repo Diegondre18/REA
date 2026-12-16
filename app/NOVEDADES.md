@@ -1,4 +1,3 @@
-- ▶ Empezar ahora sirve en varias tareas a la vez: cada una queda en «■ Trabajando» y el tiempo se reparte por igual entre todas (con dos tareas, cada hora suma 30 minutos a cada una).
-- Cada tarea se detiene por separado. En Mi día, «Tus horas de hoy» dice entre qué tareas se está repartiendo.
-- En el equipo sales trabajando en la primera tarea «+ N más». En Telegram también puedes marcar varias con «▶ Estoy trabajando en esto».
-- Al cerrar el día, el registro de horas propuesto trae el reparto para que lo ajustes antes de confirmar.
+- Libretas → «Importar desde Miro»: pegas el enlace de un tablero de Miro y la clave, y se crea un tablero libre con sus notas, textos, formas, flechas, marcos, tarjetas e imágenes en su lugar. Después se trabaja todo en el Cerebro.
+- La clave de Miro se usa solo durante la importación y no se guarda en ninguna parte.
+- Al terminar, el Cerebro dice cuántos elementos pasaron y qué quedó por fuera (por ejemplo, contenidos incrustados o mapas mentales).

@@ -184,6 +184,7 @@
     };
     return html`
       <${L.PageHead} title="Libretas" sub="Páginas de notas y tableros libres. Son tuyas; las compartes con quien quieras, para ver o para editar.">
+        <button type="button" class="btn" onClick=${() => L.openSheet("libreta-miro")}>Importar desde Miro</button>
         <button type="button" class="btn primary" onClick=${() => L.openSheet("libreta-nueva")}><${Icon} name="plus" size=${12} /> Nueva libreta</button>
       <//>
       <div class="grid">
@@ -916,6 +917,36 @@
     </div>`;
   }
 
-  L.EXTRA_SHEETS = { ...(L.EXTRA_SHEETS || {}), "libreta-nueva": NuevaLibreta, "libreta-compartir": Compartir };
+  /* ---------- importar un tablero de Miro (una vez) ---------- */
+  const NOMBRE_MIRO = { connector: "flechas", mindmap_node: "mapas mentales", document: "documentos", embed: "contenidos incrustados", preview: "vistas previas", table: "tablas", shape_group: "grupos" };
+  function ImportarMiro() {
+    const [tablero, setTablero] = useState("");
+    const [token, setToken] = useState("");
+    const [titulo, setTitulo] = useState("");
+    const [busy, setBusy] = useState(false);
+    const save = async () => {
+      if (busy || !tablero.trim() || !token.trim()) return;
+      setBusy(true);
+      const r = await act().miroImportar({ tablero: tablero.trim(), token: token.trim(), titulo: titulo.trim() });
+      setBusy(false);
+      if (!r) return;
+      const om = Object.entries(r.omitidos || {});
+      L.closeSheet();
+      L.go("#libreta/" + r.libreta);
+      L.toast(["Tablero importado: " + L.plural(r.creados, "elemento", "elementos") + ".",
+        r.imagenesFallidas ? L.plural(r.imagenesFallidas, "imagen no se pudo", "imágenes no se pudieron") + " traer." : "",
+        om.length ? "Quedaron por fuera: " + om.map(([k, n]) => n + " " + (NOMBRE_MIRO[k] || k)).join(", ") + "." : "",
+        "Ya puedes borrar la clave en Miro: el Cerebro no la guardó."].filter(Boolean).join(" "));
+    };
+    const footer = html`<span class="spacer"></span><button type="button" class="btn ghost" onClick=${L.closeSheet}>Cancelar</button><button type="submit" class="btn primary" disabled=${busy || !tablero.trim() || !token.trim()}>${busy ? "Importando… puede tardar unos minutos" : "Importar"}</button>`;
+    return html`<${L.Sheet} title="Importar desde Miro" onClose=${L.closeSheet} onSubmit=${save} footer=${footer}>
+      <p class="hint">Se crea un tablero libre nuevo con las notas, textos, formas, flechas, marcos e imágenes del tablero de Miro. Después se trabaja todo aquí.</p>
+      <${L.Field} label="Enlace del tablero de Miro" id="miro-b"><input id="miro-b" value=${tablero} onInput=${(e) => setTablero(e.target.value)} placeholder="https://miro.com/app/board/…" /><//>
+      <${L.Field} label="Clave de Miro (access token)" id="miro-t" hint="Se usa solo para esta importación y no se guarda."><input id="miro-t" type="password" autocomplete="off" value=${token} onInput=${(e) => setToken(e.target.value)} /><//>
+      <${L.Field} label="Nombre del tablero (opcional)" id="miro-n"><input id="miro-n" value=${titulo} maxlength="120" onInput=${(e) => setTitulo(e.target.value)} placeholder="Si lo dejas vacío, usa el nombre que tiene en Miro" /><//>
+    <//>`;
+  }
+
+  L.EXTRA_SHEETS = { ...(L.EXTRA_SHEETS || {}), "libreta-nueva": NuevaLibreta, "libreta-compartir": Compartir, "libreta-miro": ImportarMiro };
   Object.assign(L, { Libretas, LibretaView, MentionArea, Rich, plainText, personalLibreta: personalId, compressImage });
 })();

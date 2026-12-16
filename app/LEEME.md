@@ -591,3 +591,8 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - `act.toggleWorking(id, on)` suma o quita una tarea; `act.setWorking(id)` las reemplaza por una.
 - Medición automática (gestion.js): cada minuto se reparte entre las tareas activas; se guardan minutos enteros y las fracciones se redondean al detener la tarea o al cerrar la app.
 - Telegram: `activasDe(u)` / `ponerActivas(u, lista)`.
+
+## 2.62.0 — Importar desde Miro
+- `servidor/pb_hooks/miro-lib.js` + ruta `POST /api/lap/miro/importar` { tablero, token, titulo }. Lee `/v2/boards/{id}`, `/items` y `/connectors` (API REST v2, paginada de a 50); crea una libreta tipo tablero del usuario.
+- sticky_note → nota (color aproximado), text → texto, shape → forma (rect/elipse/rombo/triángulo), frame → marco, card → nota, image → imagen (se descarga al NAS), connector → flecha/línea recta. Lo demás se cuenta en `omitidos`.
+- La clave no se guarda. `LAP_MIRO_API` permite apuntar a un servidor de prueba.

@@ -803,6 +803,18 @@
     // Reemplaza todas las tareas activas por una (o ninguna).
     async setWorking(taskId) { return act.ponerActivas(taskId ? [taskId] : [], taskId); },
     // Suma o quita una tarea de las que se están trabajando; el tiempo se reparte entre todas.
+    // Importa un tablero de Miro en el servidor y trae la libreta nueva con sus elementos.
+    async miroImportar(body) {
+      return run(async () => {
+        const r = await pb.send("/api/lap/miro/importar", { method: "POST", body });
+        const lib = await pb.collection("libretas").getOne(r.libreta);
+        upsert("libretas", lib);
+        const items = await pb.collection("libreta_items").getFullList({ filter: pb.filter("libreta = {:l}", { l: r.libreta }) });
+        items.forEach((x) => upsert("libretaItems", x));
+        emit();
+        return r;
+      });
+    },
     async toggleWorking(taskId, on) {
       const l = q.activas(state.me).filter((x) => x !== taskId);
       if (on) l.push(taskId);
