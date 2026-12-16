@@ -60,7 +60,9 @@ fn tabladoGetMesh obj tm = (
         local f = getFace m i
         append fs ((f.x as integer) - 1); append fs ((f.y as integer) - 1); append fs ((f.z as integer) - 1)
     )
-    #(vs, fs)
+    -- la vertical de la escena (Z del mundo) vista desde el objeto
+    local up = normalize (([0,0,1] * inv) - ([0,0,0] * inv))
+    #(vs, fs, #(up.x, up.y, up.z))
 )
 
 fn tabladoBuild nm vf ff ev mids mvf mff tm toPoly = (
@@ -217,7 +219,11 @@ def _generate_one(src, params, to_poly, copy_material):
             "the surface has %d triangles; above 60000 it would be very slow. "
             "Reduce segments (ProOptimizer) or split the surface." % len(tris))
 
-    res = core.build_floor(verts, tris, params)
+    try:
+        up = tuple(float(c) for c in data[2])
+    except Exception:
+        up = (0.0, 0.0, 1.0)
+    res = core.build_floor(verts, tris, params, up=up)
     if res.num_faces == 0:
         raise core.TabladoError("no boards were created (check sizes and offsets).")
 
@@ -477,14 +483,93 @@ class PatternTile(QtWidgets.QAbstractButton):
         p.end()
 
 
+def _gx(ev):
+    try:
+        return ev.globalPosition().x()   # Qt 6
+    except AttributeError:
+        return ev.globalPos().x()        # Qt 5
+
+
+# paso del arrastre (por cada 4 px) segun el campo
+_STEPS = {"gap_length": 0.05, "gap_width": 0.05, "bevel_size": 0.05, "thickness": 0.1, "height_var": 0.05,
+          "rotation_var": 0.1, "uv_size": 5.0, "hex_radius": 0.5}
+
+
+class _Scrub(QtCore.QObject):
+    """Arrastrar un valor con el mouse (izquierda/derecha) lo cambia, como los
+    spinners de 3ds Max. Un clic sin arrastrar sigue permitiendo escribir.
+    Shift = 10x mas rapido, Alt = 10x mas fino."""
+
+    def __init__(self, spin):
+        super(_Scrub, self).__init__(spin)
+        self.spin = spin
+        self.start = None
+        self.dragging = False
+        spin.lineEdit().installEventFilter(self)
+        spin.lineEdit().setCursor(QtCore.Qt.SizeHorCursor)
+
+    def eventFilter(self, obj, ev):
+        t = ev.type()
+        if t == QtCore.QEvent.MouseButtonPress and ev.button() == QtCore.Qt.LeftButton:
+            self.start = (_gx(ev), self.spin.value())
+            self.dragging = False
+            return False
+        if t == QtCore.QEvent.MouseMove and self.start is not None and (ev.buttons() & QtCore.Qt.LeftButton):
+            dx = _gx(ev) - self.start[0]
+            if not self.dragging and abs(dx) > 3:
+                self.dragging = True
+            if self.dragging:
+                k = 1.0
+                mods = ev.modifiers()
+                if mods & QtCore.Qt.ShiftModifier:
+                    k = 10.0
+                elif mods & QtCore.Qt.AltModifier:
+                    k = 0.1
+                v = self.start[1] + dx * self.spin.singleStep() * 0.25 * k
+                if isinstance(self.spin, QtWidgets.QSpinBox):
+                    v = int(round(v))
+                self.spin.setValue(v)
+                return True
+        if t == QtCore.QEvent.MouseButtonRelease and self.start is not None:
+            was = self.dragging
+            self.start = None
+            self.dragging = False
+            if was:
+                self.spin.lineEdit().deselect()
+                return True
+        return False
+
+
 class Num(QtWidgets.QDoubleSpinBox):
     """Numero sin ceros sobrantes: 180 cm, 0.3 cm, 12.5°."""
+
+    def __init__(self, parent=None):
+        super(Num, self).__init__(parent)
+        self._scrub = _Scrub(self)
+
+    def wheelEvent(self, ev):
+        if self.hasFocus():
+            super(Num, self).wheelEvent(ev)
+        else:
+            ev.ignore()   # la rueda desplaza el panel, no cambia el valor
 
     def textFromValue(self, value):
         txt = "%.*f" % (self.decimals(), value)
         if "." in txt:
             txt = txt.rstrip("0").rstrip(".")
         return "0" if txt in ("-0", "") else txt
+
+
+class Int(QtWidgets.QSpinBox):
+    def __init__(self, parent=None):
+        super(Int, self).__init__(parent)
+        self._scrub = _Scrub(self)
+
+    def wheelEvent(self, ev):
+        if self.hasFocus():
+            super(Int, self).wheelEvent(ev)
+        else:
+            ev.ignore()
 
 
 PATTERNS_UI = [("standard", "Plank"), ("herringbone", "Herring"), ("chevron", "Chevron"),
@@ -500,6 +585,7 @@ class TabladoDialog(QtWidgets.QDialog):
         self.setFont(_inter(9.5))
         self.setMinimumWidth(360)
         self.unit = _unit_suffix()
+        self._loading = False
         self.widgets = {}     # clave -> (widget, tipo)
         self.rows = {}        # clave -> (fila, patrones o None)
         self._groups = []
@@ -522,10 +608,24 @@ class TabladoDialog(QtWidgets.QDialog):
         titles.addWidget(title)
         hl.addLayout(titles)
         hl.addStretch(1)
+        right = QtWidgets.QVBoxLayout()
+        right.setSpacing(6)
+        live_row = QtWidgets.QHBoxLayout()
+        live_row.setSpacing(8)
+        live_lab = QtWidgets.QLabel("Live")
+        live_lab.setFont(_inter(8.5, QtGui.QFont.Medium))
+        self.live = Toggle()
+        self.live.setToolTip("Regenerate the selected floors while you change values")
+        live_row.addStretch(1)
+        live_row.addWidget(live_lab)
+        live_row.addWidget(self.live)
+        right.addLayout(live_row)
         self.sel_label = QtWidgets.QLabel("")
         self.sel_label.setObjectName("Muted")
         self.sel_label.setFont(_inter(8))
-        hl.addWidget(self.sel_label, 0, QtCore.Qt.AlignBottom)
+        self.sel_label.setAlignment(QtCore.Qt.AlignRight)
+        right.addWidget(self.sel_label)
+        hl.addLayout(right)
         outer.addWidget(head)
 
         # --- cuerpo con scroll
@@ -567,12 +667,6 @@ class TabladoDialog(QtWidgets.QDialog):
         self._row(g, "gaps", "Gap \u00b7 ends / sides",
                   self._pair(self._num("gap_length", 3, 0, 1e6, ""), self._num("gap_width", 3, 0, 1e6, u)))
 
-        g = self._group("Bevel", new=True)
-        self._row(g, "bevel", "Bevel edges", self._toggle("bevel"))
-        self._row(g, "bevel_size", "Size", self._num("bevel_size", 3, 0, 1e6, u))
-        self._row(g, "bevel_segments", "Segments", self._stepper("bevel_segments", 1, 8))
-        self._row(g, "bevel_ends", "Apply to", self._segmented("bevel_ends", (("All edges", True), ("Long edges", False))))
-
         g = self._group("Layout")
         self._row(g, "direction", "Direction", self._num("direction", 2, -360, 360, "\u00b0"))
         self._row(g, "row_offset", "Row offset", self._pair(self._num("row_offset_min", 1, 0, 100, ""),
@@ -580,6 +674,12 @@ class TabladoDialog(QtWidgets.QDialog):
                   ("standard",))
         self._row(g, "offset", "Offset X / Y", self._pair(self._num("offset_x", 3, -1e6, 1e6, ""),
                                                           self._num("offset_y", 3, -1e6, 1e6, u)))
+
+        g = self._group("Bevel", new=True)
+        self._row(g, "bevel", "Bevel edges", self._toggle("bevel"))
+        self._row(g, "bevel_size", "Size", self._num("bevel_size", 3, 0, 1e6, u))
+        self._row(g, "bevel_segments", "Segments", self._stepper("bevel_segments", 1, 8))
+        self._row(g, "bevel_ends", "Apply to", self._segmented("bevel_ends", (("All edges", True), ("Long edges", False))))
 
         g = self._group("Variation & mapping")
         self._row(g, "rotation_var", "Rotation \u00b1", self._num("rotation_var", 2, 0, 45, "\u00b0"))
@@ -638,6 +738,25 @@ class TabladoDialog(QtWidgets.QDialog):
 
         self.set_params(default_params())
         self.resize(392, 860)
+
+        # Live: regenera (con una pausa) cuando cambia cualquier valor
+        self._live_timer = QtCore.QTimer(self)
+        self._live_timer.setSingleShot(True)
+        self._live_timer.setInterval(350)
+        self._live_timer.timeout.connect(self._live_regenerate)
+        self._live_busy = False
+        for key, (w, kind) in self.widgets.items():
+            if kind == "seg":
+                for b in w:
+                    b.toggled.connect(self._changed)
+            elif kind == "bool":
+                w.toggled.connect(self._changed)
+            else:
+                w.valueChanged.connect(self._changed)
+        for t in self.tiles.values():
+            t.toggled.connect(self._changed)
+        for t in (self.to_poly, self.copy_mat):
+            t.toggled.connect(self._changed)
 
         self._sel_timer = QtCore.QTimer(self)
         self._sel_timer.timeout.connect(self._refresh_selection)
@@ -701,11 +820,13 @@ class TabladoDialog(QtWidgets.QDialog):
             w.setSuffix(" " + suffix if suffix not in ("\u00b0", "%") else suffix)
         w.setFixedWidth(96)
         w.setFocusPolicy(QtCore.Qt.StrongFocus)
+        w.setSingleStep(_STEPS.get(key, 1.0))
+        w.setToolTip("Drag left/right to change (Shift = faster, Alt = finer), or click to type")
         self.widgets[key] = (w, "float")
         return w
 
     def _int(self, key, lo, hi):
-        w = QtWidgets.QSpinBox()
+        w = Int()
         w.setObjectName("Val")
         w.setRange(lo, hi)
         w.setButtonSymbols(QtWidgets.QAbstractSpinBox.NoButtons)
@@ -818,6 +939,13 @@ class TabladoDialog(QtWidgets.QDialog):
         return p
 
     def set_params(self, p):
+        self._loading = True
+        try:
+            self._set_params(p)
+        finally:
+            self._loading = False
+
+    def _set_params(self, p):
         full = default_params()
         full.update(p or {})
         self.tiles.get(full.get("pattern"), self.tiles["standard"]).setChecked(True)
@@ -862,6 +990,28 @@ class TabladoDialog(QtWidgets.QDialog):
             self.sel_label.setText("%d surface%s selected" % (n, "" if n == 1 else "s") if n else "No surface selected")
         except Exception:
             self._sel_timer.stop()
+
+    def _changed(self, *args):
+        if self.live.isChecked() and not self._loading:
+            self._live_timer.start()
+
+    @_guarded
+    def _live_regenerate(self):
+        if self._live_busy:
+            self._live_timer.start()
+            return
+        nodes = [n for n in rt.selection if _is_surface(n)]
+        if not nodes:
+            return
+        self._live_busy = True
+        try:
+            created, errors = generate(nodes, self.get_params(), to_poly=self.to_poly.isChecked(),
+                                       hide_source=self.hide_src.isChecked(),
+                                       copy_material=self.copy_mat.isChecked())
+        finally:
+            self._live_busy = False
+        self.status.setText("\n".join(errors) if errors else "Live: %d floor%s updated." % (
+            len(created), "" if len(created) == 1 else "s"))
 
     # -- acciones
     def _log(self, text):
@@ -980,7 +1130,8 @@ class TabladoDialog(QtWidgets.QDialog):
     def closeEvent(self, event):
         try:
             self._sel_timer.stop()
-        except RuntimeError:
+            self._live_timer.stop()
+        except (RuntimeError, AttributeError):
             pass
         super(TabladoDialog, self).closeEvent(event)
 

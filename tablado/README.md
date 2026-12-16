@@ -63,8 +63,11 @@ recortan solas en los bordes y en los huecos. El grosor sigue la normal de la su
   se mantiene continua. Sube el valor si quieres que las tablas "doblen" una esquina.
 - Las tablas van del lado hacia donde apuntan las normales. Si salen al revés, activa
   **Invertir lado de la superficie** (o voltea las normales).
-- La dirección del patrón parte del eje X local del objeto (en muros, de la horizontal).
-  Rota el pivote o usa **Dirección** para girarla.
+- En muros las tablas van horizontales y las filas usan la vertical real de la escena, así coinciden
+  en altura de un muro a otro aunque el objeto esté rotado (por ejemplo un Plane parado como muro).
+  En pisos la dirección parte del eje X local del objeto. Gíralas con **Direction**.
+- **Mover el patrón:** arrastra cualquier valor a izquierda/derecha (Shift = más rápido, Alt = más fino)
+  o haz clic para escribirlo. Con **Live** activado, los pisos seleccionados se regeneran al soltar.
 - Para que la tabla siga bien la curva, la superficie necesita segmentos en la curva
   (como en cualquier modificador de deformación).
 

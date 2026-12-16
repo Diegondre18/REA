@@ -197,6 +197,37 @@ def run():
     ok(res.patches == 2, "parches = %d" % res.patches)
     ok(abs(res_area(res) - A) / A < 1e-6, "cobertura %.2f / %.2f" % (res_area(res), A))
 
+    print("Muro en L hecho con un plano parado (Z local horizontal), como en 3ds Max:")
+    # En coordenadas locales del plano: el muro 1 esta en XY (normal Z local) y
+    # el muro 2 doblado 90 grados. La vertical de la escena es el eje Y local.
+    v1, t1 = grid(4, 4, lambda s, u: (s * 300, u * 250, 0.0))
+    v2, t2 = grid(4, 4, lambda s, u: (300.0, u * 250, s * 200))
+    remap = {}
+    vv = list(v1)
+    for i, q in enumerate(v2):
+        j = next((k for k, w in enumerate(v1) if max(abs(a - b) for a, b in zip(q, w)) < 1e-6), None)
+        if j is None:
+            j = len(vv)
+            vv.append(q)
+        remap[i] = j
+    tt = list(t1) + [(remap[a], remap[c], remap[b]) for a, b, c in t2]
+    res = tc.build_floor(vv, tt, dict(FLAT, length=100.0, width=20.0), up=(0.0, 1.0, 0.0))
+    ok(res.patches == 2, "2 muros")
+    # las juntas entre filas deben quedar a la misma altura (Y local) en los dos muros
+    def row_heights(sel):
+        hs = set()
+        for i in range(res.num_faces):
+            f = res.faces[3 * i:3 * i + 3]
+            ps = [res.verts[3 * k:3 * k + 3] for k in f]
+            if all(sel(q) for q in ps):
+                for q in ps:
+                    hs.add(round(q[1], 4))
+        return hs
+    h1 = row_heights(lambda q: abs(q[2]) < 1e-6 and q[0] < 299.9)
+    h2 = row_heights(lambda q: abs(q[0] - 300.0) < 1e-6 and q[2] > 1e-6)
+    rows = set(round(20.0 * k, 4) for k in range(13))   # juntas entre filas (ancho 20)
+    ok(rows <= h1 and rows <= h2, "juntas entre filas a la misma altura en ambos muros")
+
     print("Caras con normales mezcladas:")
     v, t = plane(nx=6, ny=6)
     t = [(a, c, b) if i % 3 == 0 else (a, b, c) for i, (a, b, c) in enumerate(t)]

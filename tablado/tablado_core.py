@@ -26,7 +26,7 @@ import math
 import random
 from collections import deque
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 PATTERNS = ("standard", "herringbone", "chevron", "basket", "hexagon")
 
@@ -179,13 +179,20 @@ class _Patch(object):
         self.vnormals = {}   # vertice -> normal suavizada dentro del parche
 
 
-def _frame_u(n):
-    """Eje U del parche: X local proyectado (pisos) o una horizontal (muros)."""
-    if abs(n[2]) < 0.9:
-        return _normalize(_cross((0.0, 0.0, 1.0), n))
-    u = _sub((1.0, 0.0, 0.0), _mul(n, n[0]))
+def _frame_u(n, up=(0.0, 0.0, 1.0), ref=(1.0, 0.0, 0.0)):
+    """Eje U del parche.
+
+    up  = la vertical de la escena expresada en coordenadas del objeto.
+    ref = el eje X del objeto.
+    Muros (normal casi horizontal): U horizontal y V = la vertical, asi las
+    filas quedan a la misma altura en todos los muros, aunque el objeto este
+    rotado. Pisos y techos: U = el eje X del objeto proyectado."""
+    if abs(_dot(n, up)) < 0.9:
+        return _normalize(_cross(up, n))
+    u = _sub(ref, _mul(n, _dot(n, ref)))
     if _len(u) < 1e-6:
-        u = _sub((0.0, 1.0, 0.0), _mul(n, n[1]))
+        alt = _cross(up, ref)
+        u = _sub(alt, _mul(n, _dot(n, alt)))
     return _normalize(u)
 
 
@@ -219,8 +226,10 @@ def _orient(verts, ids, uv):
     return ids, uv, n
 
 
-def unfold(verts, tris, max_angle=60.0, flip=False):
+def unfold(verts, tris, max_angle=60.0, flip=False, up=(0.0, 0.0, 1.0), ref=(1.0, 0.0, 0.0)):
     """Desdobla la malla en parches 2D. Devuelve una lista de _Patch."""
+    up = _normalize(up)
+    ref = _normalize(ref)
     nt = len(tris)
     fn = []
     area = []
@@ -237,8 +246,8 @@ def unfold(verts, tris, max_angle=60.0, flip=False):
             edge_faces.setdefault(k, []).append(fi)
 
     cos_lim = math.cos(math.radians(max(0.0, min(179.0, max_angle))))
-    # Raices: primero las caras mas "de piso" (normal en Z) y mas grandes.
-    order = sorted(range(nt), key=lambda f: (-round(abs(fn[f][2]), 3), -area[f]))
+    # Raices: primero las caras mas "de piso" (normal vertical) y mas grandes.
+    order = sorted(range(nt), key=lambda f: (-round(abs(_dot(fn[f], up)), 3), -area[f]))
 
     patch_of = [-1] * nt
     face_uv = {}
@@ -249,7 +258,7 @@ def unfold(verts, tris, max_angle=60.0, flip=False):
         pid = len(patches)
         patch = _Patch()
         n0 = _mul(fn[root], -1.0) if flip else fn[root]
-        u = _frame_u(n0)
+        u = _frame_u(n0, up, ref)
         w = _cross(n0, u)
         ids = tris[root]
         uv = tuple((_dot(verts[v], u), _dot(verts[v], w)) for v in ids)
@@ -640,8 +649,9 @@ class FloorResult(object):
 _COS_FLAT = math.cos(math.radians(0.5))
 
 
-def build_floor(verts, tris, params=None, progress=None):
+def build_floor(verts, tris, params=None, progress=None, up=(0.0, 0.0, 1.0), ref=(1.0, 0.0, 0.0)):
     """verts: lista de (x,y,z); tris: lista de (a,b,c) base 0.
+    up: la vertical de la escena en las coordenadas de verts (por defecto Z).
     Devuelve FloorResult en las mismas coordenadas que verts."""
     p = merge_params(params)
     verts = [tuple(float(c) for c in v) for v in verts]
@@ -651,7 +661,7 @@ def build_floor(verts, tris, params=None, progress=None):
     if not tris:
         raise TabladoError("The surface has no faces.")
 
-    patches = unfold(verts, tris, p["max_angle"], p["flip"])
+    patches = unfold(verts, tris, p["max_angle"], p["flip"], up, ref)
     res = FloorResult()
     res.patches = len(patches)
 
