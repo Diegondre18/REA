@@ -39,6 +39,7 @@ _MXS = r'''
 global tabladoCleanTM
 global tabladoGetMesh
 global tabladoBuild
+global tabladoUpdate
 
 fn tabladoCleanTM obj = (
     -- transformacion del objeto sin escala: las medidas salen reales aunque
@@ -79,17 +80,32 @@ fn tabladoBuild nm vf ff ev mids mvf mff tm toPoly = (
         setEdgeVis m i 3 (ev[3*i] == 1)
     )
     local nmv = mvf.count / 3
+    if nmv > 0 do (
     meshop.setMapSupport m 1 true
     meshop.setNumMapVerts m 1 nmv
     meshop.setNumMapFaces m 1 nf
     for i = 1 to nmv do meshop.setMapVert m 1 i [mvf[3*i-2], mvf[3*i-1], mvf[3*i]]
     for i = 1 to nf do meshop.setMapFace m 1 i [mff[3*i-2] + 1, mff[3*i-1] + 1, mff[3*i] + 1]
+    )
     meshop.autoSmooth m #{1..nf} 35.0
     update m
     m.transform = tm
     m.name = nm
     if toPoly do convertToPoly m
     m
+)
+
+-- Vista previa de Live: reemplaza la malla del MISMO objeto (sin borrarlo,
+-- crearlo ni seleccionarlo, que es lo que vuelve lento el arrastre).
+fn tabladoUpdate m vf ff mids = (
+    local nv = vf.count / 3
+    local nf = ff.count / 3
+    local verts = for i = 1 to nv collect [vf[3*i-2], vf[3*i-1], vf[3*i]]
+    local faces = for i = 1 to nf collect [ff[3*i-2] + 1, ff[3*i-1] + 1, ff[3*i] + 1]
+    setMesh m vertices:verts faces:faces
+    for i = 1 to nf do setFaceMatID m i mids[i]
+    update m
+    ok
 )
 '''
 
@@ -213,7 +229,12 @@ def generate(nodes, params, to_poly=True, hide_source=False, copy_material=True,
             rt.enableSceneRedraw()
             rt.redrawViews()
     if created:
-        rt.select(created)
+        try:
+            current = set(_handle(n) for n in rt.selection)
+        except Exception:
+            current = set()
+        if set(_handle(n) for n in created) != current:
+            rt.select(created)   # reseleccionar refresca el panel Modify: solo si cambio
     return created, errors
 
 
@@ -249,11 +270,17 @@ def _generate_one(src, params, to_poly, copy_material, preview=False):
     if patches is None:
         patches = core.unfold(entry["verts"], entry["tris"], pkey[0], pkey[1], entry["up"])
         entry["patches"][pkey] = patches
-    res = core.build_floor(entry["verts"], entry["tris"], params, up=entry["up"], patches=patches)
+    build_params = dict(params, bevel=False) if preview else params   # el bisel vuelve al soltar
+    res = core.build_floor(entry["verts"], entry["tris"], build_params, up=entry["up"], patches=patches)
     if res.num_faces == 0:
         raise core.TabladoError("no boards were created (check sizes and offsets).")
 
     prev = entry.get("node")
+    if preview and entry.get("fast") and prev is not None and rt.isValidNode(prev):
+        # mismo objeto: solo se cambia su malla
+        rt.tabladoUpdate(prev, res.verts, res.faces, res.mat_ids)
+        return prev
+
     if prev is not None and rt.isValidNode(prev):
         old = [prev]
     else:
@@ -262,9 +289,12 @@ def _generate_one(src, params, to_poly, copy_material, preview=False):
     for n in old:
         rt.delete(n)
 
-    ev = [] if preview else res.edge_vis
-    node = rt.tabladoBuild(str(src.name) + "_Tablado", res.verts, res.faces, ev,
-                           res.mat_ids, res.map_verts, res.map_faces, entry["tm"], bool(to_poly and not preview))
+    if preview:
+        node = rt.tabladoBuild(str(src.name) + "_Tablado", res.verts, res.faces, [], res.mat_ids, [], [],
+                               entry["tm"], False)
+    else:
+        node = rt.tabladoBuild(str(src.name) + "_Tablado", res.verts, res.faces, res.edge_vis,
+                               res.mat_ids, res.map_verts, res.map_faces, entry["tm"], bool(to_poly))
     try:
         layer.addNode(node)
     except Exception:
@@ -275,6 +305,7 @@ def _generate_one(src, params, to_poly, copy_material, preview=False):
     rt.setAppData(node, APPDATA_SOURCE, str(h))
     rt.setAppData(node, APPDATA_PARAMS, json.dumps(params, sort_keys=True))
     entry["node"] = node
+    entry["fast"] = preview
     if not preview:
         print("Tablado: %s -> %d boards, %d patches, %d faces" % (src.name, res.boards, res.patches, res.num_faces))
     return node
@@ -1078,18 +1109,21 @@ class TabladoDialog(QtWidgets.QDialog):
         if not nodes:
             return
         self._live_busy = True
+        import time
+        t0 = time.time()
         try:
             created, errors = generate(nodes, self.get_params(), to_poly=self.to_poly.isChecked(),
                                        hide_source=self.hide_src.isChecked(),
                                        copy_material=self.copy_mat.isChecked(), preview=preview)
         finally:
             self._live_busy = False
+        ms = (time.time() - t0) * 1000.0
         if errors:
             self.status.setText("\n".join(errors))
         elif preview:
-            self.status.setText("Live preview\u2026 release to finish.")
+            self.status.setText("Live preview \u00b7 %d ms per update. Release to finish (bevel and UVs)." % ms)
         else:
-            self.status.setText("Live: %d floor%s updated." % (len(created), "" if len(created) == 1 else "s"))
+            self.status.setText("Live: %d floor%s updated (%d ms)." % (len(created), "" if len(created) == 1 else "s", ms))
 
     # -- acciones
     def _log(self, text):

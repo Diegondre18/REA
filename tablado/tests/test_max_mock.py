@@ -63,12 +63,22 @@ class RT(object):
         return [[c for v in n.verts for c in v], [i for t in n.tris for i in t]]
 
     def tabladoBuild(self, nm, vf, ff, ev, mids, mvf, mff, tm, toPoly):
-        assert len(ff) == len(ev) == len(mff) == 3 * len(mids)
-        assert max(ff) < len(vf) // 3 and max(mff) < len(mvf) // 3
+        assert len(ff) == 3 * len(mids)
+        assert len(ev) in (0, len(ff)) and len(mff) in (0, len(ff))   # vacios en la vista previa
+        assert max(ff) < len(vf) // 3 and (not mff or max(mff) < len(mvf) // 3)
         n = Node(nm)
         self.objects.append(n)
         self.built.append(n)
         return n
+
+    def tabladoUpdate(self, n, vf, ff, mids):
+        assert len(ff) == 3 * len(mids)
+        self.updates = getattr(self, "updates", 0) + 1
+        return True
+
+    @property
+    def selection(self):
+        return getattr(self, "_sel", [])
 
     def delete(self, n):
         self.objects.remove(n)
@@ -77,7 +87,8 @@ class RT(object):
         pass
 
     def select(self, l):
-        pass
+        self._sel = list(l)
+        self.selects = getattr(self, "selects", 0) + 1
 
     def disableSceneRedraw(self):
         pass
@@ -140,4 +151,18 @@ assert len([n for n in rt.objects if n.name == "Piso_Tablado"]) == 1
 # error claro con valores invalidos
 _, errors = tm.generate([a], dict(p, width=0.0))
 assert errors and "width" in errors[0], errors
+# Live: la primera vista previa crea el objeto, las siguientes solo cambian su malla
+before = len(rt.built)
+sel0 = getattr(rt, "selects", 0)
+c1, e1 = tm.generate([a], dict(p, offset_x=5.0), preview=True)
+c2, e2 = tm.generate(c1, dict(p, offset_x=10.0), preview=True)
+c3, e3 = tm.generate(c2, dict(p, offset_x=15.0), preview=True)
+assert not (e1 or e2 or e3), (e1, e2, e3)
+assert len(rt.built) == before + 1 and rt.updates == 2, (len(rt.built) - before, rt.updates)
+assert c1[0] is c2[0] is c3[0]
+assert rt.selects == sel0 + 1, "no debe reseleccionar en cada cuadro"
+# al soltar: version completa que reemplaza la vista previa
+c4, e4 = tm.generate(c3, dict(p, offset_x=15.0))
+assert not e4 and c4[0] is not c3[0] and c3[0] not in rt.objects
+assert len([n for n in rt.objects if n.name == "Piso_Tablado"]) == 1
 print("ok: capa de 3ds Max (simulada)")
