@@ -64,7 +64,8 @@ class RT(object):
 
     def tabladoBuild(self, nm, vf, ff, ev, mids, mvf, mff, tm, toPoly):
         assert len(ff) == 3 * len(mids)
-        assert len(ev) in (0, len(ff)) and len(mff) in (0, len(ff))   # vacios en la vista previa
+        assert all(0 <= k < len(ff) for k in ev)   # aristas a ocultar, cara*3+arista
+        assert len(mff) in (0, len(ff))   # sin UVs en la vista previa
         assert max(ff) < len(vf) // 3 and (not mff or max(mff) < len(mvf) // 3)
         n = Node(nm)
         self.objects.append(n)

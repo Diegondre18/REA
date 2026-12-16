@@ -73,11 +73,11 @@ fn tabladoBuild nm vf ff ev mids mvf mff tm toPoly = (
     local faces = for i = 1 to nf collect [ff[3*i-2] + 1, ff[3*i-1] + 1, ff[3*i] + 1]
     local m = mesh vertices:verts faces:faces
     for i = 1 to nf do setFaceMatID m i mids[i]
-    -- en la vista previa de Live (ev vacio) se salta: es lo mas lento
-    if ev.count > 0 do for i = 1 to nf do (
-        setEdgeVis m i 1 (ev[3*i-2] == 1)
-        setEdgeVis m i 2 (ev[3*i-1] == 1)
-        setEdgeVis m i 3 (ev[3*i] == 1)
+    -- ev = solo las aristas a ocultar, como cara*3+arista (base 0): todas las
+    -- demas ya nacen visibles. En la vista previa de Live viene vacio.
+    for k in ev do (
+        local f = k / 3
+        setEdgeVis m (f + 1) (k - f * 3 + 1) false
     )
     local nmv = mvf.count / 3
     if nmv > 0 do (
@@ -293,7 +293,8 @@ def _generate_one(src, params, to_poly, copy_material, preview=False):
         node = rt.tabladoBuild(str(src.name) + "_Tablado", res.verts, res.faces, [], res.mat_ids, [], [],
                                entry["tm"], False)
     else:
-        node = rt.tabladoBuild(str(src.name) + "_Tablado", res.verts, res.faces, res.edge_vis,
+        hidden = [i for i, v in enumerate(res.edge_vis) if not v]
+        node = rt.tabladoBuild(str(src.name) + "_Tablado", res.verts, res.faces, hidden,
                                res.mat_ids, res.map_verts, res.map_faces, entry["tm"], bool(to_poly))
     try:
         layer.addNode(node)
@@ -688,7 +689,9 @@ class TabladoDialog(QtWidgets.QDialog):
         live_lab = QtWidgets.QLabel("Live")
         live_lab.setFont(_inter(8.5, QtGui.QFont.Medium))
         self.live = Toggle()
-        self.live.setToolTip("Regenerate the selected floors while you change values")
+        self.live.setToolTip("Regenerate the selected floors while you change values. While Live is on "
+                             "floors stay Editable Mesh; they become Editable Poly when you turn it off.")
+        self.live.toggled.connect(self._live_toggled)
         live_row.addStretch(1)
         live_row.addWidget(live_lab)
         live_row.addWidget(self.live)
@@ -1097,6 +1100,19 @@ class TabladoDialog(QtWidgets.QDialog):
         if self._preview_pending and _SCRUBBING[0] > 0:
             self._preview_timer.start(15)
 
+    @_guarded
+    def _live_toggled(self, on=None):
+        if self.live.isChecked() or not self.to_poly.isChecked():
+            return
+        # Live apagado: los pisos que quedaron como Editable Mesh pasan a Editable Poly
+        done = 0
+        for n in list(rt.selection):
+            if rt.getAppData(n, APPDATA_SOURCE) and rt.classOf(n) == rt.Editable_Mesh:
+                rt.convertToPoly(n)
+                done += 1
+        if done:
+            self.status.setText("%d floor%s converted to Editable Poly." % (done, "" if done == 1 else "s"))
+
     def _live_regenerate(self):
         self._run_live(preview=False)
 
@@ -1112,7 +1128,8 @@ class TabladoDialog(QtWidgets.QDialog):
         import time
         t0 = time.time()
         try:
-            created, errors = generate(nodes, self.get_params(), to_poly=self.to_poly.isChecked(),
+            # con Live activo no se convierte a Editable Poly (era el tiron al soltar)
+            created, errors = generate(nodes, self.get_params(), to_poly=False,
                                        hide_source=self.hide_src.isChecked(),
                                        copy_material=self.copy_mat.isChecked(), preview=preview)
         finally:
@@ -1123,7 +1140,8 @@ class TabladoDialog(QtWidgets.QDialog):
         elif preview:
             self.status.setText("Live preview \u00b7 %d ms per update. Release to finish (bevel and UVs)." % ms)
         else:
-            self.status.setText("Live: %d floor%s updated (%d ms)." % (len(created), "" if len(created) == 1 else "s", ms))
+            self.status.setText("Live: %d floor%s updated (%d ms). Editable Mesh until Live is off." % (
+                len(created), "" if len(created) == 1 else "s", ms))
 
     # -- acciones
     def _log(self, text):
