@@ -26,7 +26,7 @@ import math
 import random
 from collections import deque
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 PATTERNS = ("standard", "herringbone", "chevron", "basket", "hexagon")
 
@@ -649,9 +649,12 @@ class FloorResult(object):
 _COS_FLAT = math.cos(math.radians(0.5))
 
 
-def build_floor(verts, tris, params=None, progress=None, up=(0.0, 0.0, 1.0), ref=(1.0, 0.0, 0.0)):
+def build_floor(verts, tris, params=None, progress=None, up=(0.0, 0.0, 1.0), ref=(1.0, 0.0, 0.0),
+                patches=None):
     """verts: lista de (x,y,z); tris: lista de (a,b,c) base 0.
     up: la vertical de la escena en las coordenadas de verts (por defecto Z).
+    patches: resultado de unfold() ya calculado para esta malla (lo reutiliza
+    el modo Live mientras se arrastra un valor).
     Devuelve FloorResult en las mismas coordenadas que verts."""
     p = merge_params(params)
     verts = [tuple(float(c) for c in v) for v in verts]
@@ -661,7 +664,8 @@ def build_floor(verts, tris, params=None, progress=None, up=(0.0, 0.0, 1.0), ref
     if not tris:
         raise TabladoError("The surface has no faces.")
 
-    patches = unfold(verts, tris, p["max_angle"], p["flip"], up, ref)
+    if patches is None:
+        patches = unfold(verts, tris, p["max_angle"], p["flip"], up, ref)
     res = FloorResult()
     res.patches = len(patches)
 

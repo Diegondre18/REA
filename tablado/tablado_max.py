@@ -71,8 +71,9 @@ fn tabladoBuild nm vf ff ev mids mvf mff tm toPoly = (
     local verts = for i = 1 to nv collect [vf[3*i-2], vf[3*i-1], vf[3*i]]
     local faces = for i = 1 to nf collect [ff[3*i-2] + 1, ff[3*i-1] + 1, ff[3*i] + 1]
     local m = mesh vertices:verts faces:faces
-    for i = 1 to nf do (
-        setFaceMatID m i mids[i]
+    for i = 1 to nf do setFaceMatID m i mids[i]
+    -- en la vista previa de Live (ev vacio) se salta: es lo mas lento
+    if ev.count > 0 do for i = 1 to nf do (
         setEdgeVis m i 1 (ev[3*i-2] == 1)
         setEdgeVis m i 2 (ev[3*i-1] == 1)
         setEdgeVis m i 3 (ev[3*i] == 1)
@@ -158,9 +159,20 @@ def _is_surface(node):
         return False
 
 
-def generate(nodes, params, to_poly=True, hide_source=False, copy_material=True, log=None):
-    """Genera (o regenera) el piso para cada nodo. Devuelve (creados, errores)."""
+# Cache del modo Live: mientras se arrastra un valor, la superficie se lee y se
+# desdobla una sola vez. Se vacia en cada generacion final.
+_live_cache = {}
+
+
+def generate(nodes, params, to_poly=True, hide_source=False, copy_material=True, log=None, preview=False):
+    """Genera (o regenera) el piso para cada nodo. Devuelve (creados, errores).
+
+    preview=True (Live, mientras se arrastra): usa la superficie en cache,
+    construye una malla rapida y no deja pasos en el historial de deshacer.
+    La generacion final (preview=False) rehace todo completo."""
     _ensure_mxs()
+    if not preview:
+        _live_cache.clear()
     sources = []
     seen = set()
     for n in nodes:
@@ -179,7 +191,7 @@ def generate(nodes, params, to_poly=True, hide_source=False, copy_material=True,
         errors.append("Select one or more surfaces (geometry objects).")
         return created, errors
 
-    with pymxs.undo(True, "Tablado"):
+    with pymxs.undo(not preview, "Tablado"):
         rt.disableSceneRedraw()
         try:
             for i, src in enumerate(sources):
@@ -187,7 +199,7 @@ def generate(nodes, params, to_poly=True, hide_source=False, copy_material=True,
                 if log:
                     log("Processing %s (%d/%d)..." % (name, i + 1, len(sources)))
                 try:
-                    node = _generate_one(src, params, to_poly, copy_material)
+                    node = _generate_one(src, params, to_poly, copy_material, preview)
                     if node is not None:
                         created.append(node)
                         if hide_source:
@@ -205,7 +217,7 @@ def generate(nodes, params, to_poly=True, hide_source=False, copy_material=True,
     return created, errors
 
 
-def _generate_one(src, params, to_poly, copy_material):
+def _read_surface(src):
     tm = rt.tabladoCleanTM(src)
     data = rt.tabladoGetMesh(src, tm)
     vf = list(data[0])
@@ -218,22 +230,41 @@ def _generate_one(src, params, to_poly, copy_material):
         raise core.TabladoError(
             "the surface has %d triangles; above 60000 it would be very slow. "
             "Reduce segments (ProOptimizer) or split the surface." % len(tris))
-
     try:
         up = tuple(float(c) for c in data[2])
     except Exception:
         up = (0.0, 0.0, 1.0)
-    res = core.build_floor(verts, tris, params, up=up)
+    return {"tm": tm, "verts": verts, "tris": tris, "up": up, "patches": {}, "node": None}
+
+
+def _generate_one(src, params, to_poly, copy_material, preview=False):
+    h = _handle(src)
+    entry = _live_cache.get(h) if preview else None
+    if entry is None:
+        entry = _read_surface(src)
+        if preview:
+            _live_cache[h] = entry
+    pkey = (round(float(params.get("max_angle", 60.0)), 6), bool(params.get("flip", False)))
+    patches = entry["patches"].get(pkey)
+    if patches is None:
+        patches = core.unfold(entry["verts"], entry["tris"], pkey[0], pkey[1], entry["up"])
+        entry["patches"][pkey] = patches
+    res = core.build_floor(entry["verts"], entry["tris"], params, up=entry["up"], patches=patches)
     if res.num_faces == 0:
         raise core.TabladoError("no boards were created (check sizes and offsets).")
 
-    old = _results_of(src)
+    prev = entry.get("node")
+    if prev is not None and rt.isValidNode(prev):
+        old = [prev]
+    else:
+        old = _results_of(src)
     layer = old[0].layer if old else src.layer
     for n in old:
         rt.delete(n)
 
-    node = rt.tabladoBuild(str(src.name) + "_Tablado", res.verts, res.faces, res.edge_vis,
-                           res.mat_ids, res.map_verts, res.map_faces, tm, bool(to_poly))
+    ev = [] if preview else res.edge_vis
+    node = rt.tabladoBuild(str(src.name) + "_Tablado", res.verts, res.faces, ev,
+                           res.mat_ids, res.map_verts, res.map_faces, entry["tm"], bool(to_poly and not preview))
     try:
         layer.addNode(node)
     except Exception:
@@ -241,9 +272,11 @@ def _generate_one(src, params, to_poly, copy_material):
     if copy_material and src.material is not None:
         node.material = src.material
     node.wirecolor = rt.Color(176, 122, 74)
-    rt.setAppData(node, APPDATA_SOURCE, str(_handle(src)))
+    rt.setAppData(node, APPDATA_SOURCE, str(h))
     rt.setAppData(node, APPDATA_PARAMS, json.dumps(params, sort_keys=True))
-    print("Tablado: %s -> %d boards, %d patches, %d faces" % (src.name, res.boards, res.patches, res.num_faces))
+    entry["node"] = node
+    if not preview:
+        print("Tablado: %s -> %d boards, %d patches, %d faces" % (src.name, res.boards, res.patches, res.num_faces))
     return node
 
 
@@ -276,9 +309,10 @@ def _max_main_window():
 def _guarded(fn):
     """Ningun error de un boton debe tumbar 3ds Max: se muestra y se registra."""
     @functools.wraps(fn)
-    def wrapper(self, *args):
+    def wrapper(self, *args, **kwargs):
+        # los argumentos posicionales que manda Qt (p. ej. 'checked') se ignoran
         try:
-            return fn(self)
+            return fn(self, **kwargs)
         except Exception as exc:
             traceback.print_exc()
             try:
@@ -495,10 +529,15 @@ _STEPS = {"gap_length": 0.05, "gap_width": 0.05, "bevel_size": 0.05, "thickness"
           "rotation_var": 0.1, "uv_size": 5.0, "hex_radius": 0.5}
 
 
+_SCRUBBING = [0]   # cuantos valores se estan arrastrando ahora
+
+
 class _Scrub(QtCore.QObject):
     """Arrastrar un valor con el mouse (izquierda/derecha) lo cambia, como los
     spinners de 3ds Max. Un clic sin arrastrar sigue permitiendo escribir.
     Shift = 10x mas rapido, Alt = 10x mas fino."""
+
+    released = QtCore.Signal()
 
     def __init__(self, spin):
         super(_Scrub, self).__init__(spin)
@@ -518,6 +557,7 @@ class _Scrub(QtCore.QObject):
             dx = _gx(ev) - self.start[0]
             if not self.dragging and abs(dx) > 3:
                 self.dragging = True
+                _SCRUBBING[0] += 1
             if self.dragging:
                 k = 1.0
                 mods = ev.modifiers()
@@ -535,7 +575,9 @@ class _Scrub(QtCore.QObject):
             self.start = None
             self.dragging = False
             if was:
+                _SCRUBBING[0] = max(0, _SCRUBBING[0] - 1)
                 self.spin.lineEdit().deselect()
+                self.released.emit()
                 return True
         return False
 
@@ -742,9 +784,14 @@ class TabladoDialog(QtWidgets.QDialog):
         # Live: regenera (con una pausa) cuando cambia cualquier valor
         self._live_timer = QtCore.QTimer(self)
         self._live_timer.setSingleShot(True)
-        self._live_timer.setInterval(350)
+        self._live_timer.setInterval(300)
         self._live_timer.timeout.connect(self._live_regenerate)
         self._live_busy = False
+        # vista previa mientras se arrastra un valor
+        self._preview_pending = False
+        self._preview_timer = QtCore.QTimer(self)
+        self._preview_timer.setSingleShot(True)
+        self._preview_timer.timeout.connect(self._preview_tick)
         for key, (w, kind) in self.widgets.items():
             if kind == "seg":
                 for b in w:
@@ -753,6 +800,9 @@ class TabladoDialog(QtWidgets.QDialog):
                 w.toggled.connect(self._changed)
             else:
                 w.valueChanged.connect(self._changed)
+                scrub = getattr(w, "_scrub", None)
+                if scrub is not None:
+                    scrub.released.connect(self._scrub_released)
         for t in self.tiles.values():
             t.toggled.connect(self._changed)
         for t in (self.to_poly, self.copy_mat):
@@ -992,13 +1042,37 @@ class TabladoDialog(QtWidgets.QDialog):
             self._sel_timer.stop()
 
     def _changed(self, *args):
-        if self.live.isChecked() and not self._loading:
+        if not self.live.isChecked() or self._loading:
+            return
+        if _SCRUBBING[0] > 0:
+            # arrastrando: vista previa lo antes posible, sin acumular
+            self._preview_pending = True
+            if not self._preview_timer.isActive() and not self._live_busy:
+                self._preview_timer.start(15)
+        else:
             self._live_timer.start()
 
-    @_guarded
+    def _scrub_released(self):
+        if self.live.isChecked():
+            self._preview_timer.stop()
+            self._preview_pending = False
+            self._live_timer.start(120)   # al soltar: la version final completa
+
+    def _preview_tick(self):
+        if not self._preview_pending:
+            return
+        self._preview_pending = False
+        self._run_live(preview=True)
+        if self._preview_pending and _SCRUBBING[0] > 0:
+            self._preview_timer.start(15)
+
     def _live_regenerate(self):
+        self._run_live(preview=False)
+
+    @_guarded
+    def _run_live(self, preview):
         if self._live_busy:
-            self._live_timer.start()
+            (self._preview_timer if preview else self._live_timer).start()
             return
         nodes = [n for n in rt.selection if _is_surface(n)]
         if not nodes:
@@ -1007,11 +1081,15 @@ class TabladoDialog(QtWidgets.QDialog):
         try:
             created, errors = generate(nodes, self.get_params(), to_poly=self.to_poly.isChecked(),
                                        hide_source=self.hide_src.isChecked(),
-                                       copy_material=self.copy_mat.isChecked())
+                                       copy_material=self.copy_mat.isChecked(), preview=preview)
         finally:
             self._live_busy = False
-        self.status.setText("\n".join(errors) if errors else "Live: %d floor%s updated." % (
-            len(created), "" if len(created) == 1 else "s"))
+        if errors:
+            self.status.setText("\n".join(errors))
+        elif preview:
+            self.status.setText("Live preview\u2026 release to finish.")
+        else:
+            self.status.setText("Live: %d floor%s updated." % (len(created), "" if len(created) == 1 else "s"))
 
     # -- acciones
     def _log(self, text):
@@ -1131,6 +1209,7 @@ class TabladoDialog(QtWidgets.QDialog):
         try:
             self._sel_timer.stop()
             self._live_timer.stop()
+            self._preview_timer.stop()
         except (RuntimeError, AttributeError):
             pass
         super(TabladoDialog, self).closeEvent(event)
