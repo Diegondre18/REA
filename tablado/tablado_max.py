@@ -689,9 +689,7 @@ class TabladoDialog(QtWidgets.QDialog):
         live_lab = QtWidgets.QLabel("Live")
         live_lab.setFont(_inter(8.5, QtGui.QFont.Medium))
         self.live = Toggle()
-        self.live.setToolTip("Regenerate the selected floors while you change values. While Live is on "
-                             "floors stay Editable Mesh; they become Editable Poly when you turn it off.")
-        self.live.toggled.connect(self._live_toggled)
+        self.live.setToolTip("Regenerate the selected floors while you change values")
         live_row.addStretch(1)
         live_row.addWidget(live_lab)
         live_row.addWidget(self.live)
@@ -1100,19 +1098,6 @@ class TabladoDialog(QtWidgets.QDialog):
         if self._preview_pending and _SCRUBBING[0] > 0:
             self._preview_timer.start(15)
 
-    @_guarded
-    def _live_toggled(self, on=None):
-        if self.live.isChecked() or not self.to_poly.isChecked():
-            return
-        # Live apagado: los pisos que quedaron como Editable Mesh pasan a Editable Poly
-        done = 0
-        for n in list(rt.selection):
-            if rt.getAppData(n, APPDATA_SOURCE) and rt.classOf(n) == rt.Editable_Mesh:
-                rt.convertToPoly(n)
-                done += 1
-        if done:
-            self.status.setText("%d floor%s converted to Editable Poly." % (done, "" if done == 1 else "s"))
-
     def _live_regenerate(self):
         self._run_live(preview=False)
 
@@ -1128,8 +1113,7 @@ class TabladoDialog(QtWidgets.QDialog):
         import time
         t0 = time.time()
         try:
-            # con Live activo no se convierte a Editable Poly (era el tiron al soltar)
-            created, errors = generate(nodes, self.get_params(), to_poly=False,
+            created, errors = generate(nodes, self.get_params(), to_poly=self.to_poly.isChecked(),
                                        hide_source=self.hide_src.isChecked(),
                                        copy_material=self.copy_mat.isChecked(), preview=preview)
         finally:
@@ -1140,7 +1124,7 @@ class TabladoDialog(QtWidgets.QDialog):
         elif preview:
             self.status.setText("Live preview \u00b7 %d ms per update. Release to finish (bevel and UVs)." % ms)
         else:
-            self.status.setText("Live: %d floor%s updated (%d ms). Editable Mesh until Live is off." % (
+            self.status.setText("Live: %d floor%s updated (%d ms)." % (
                 len(created), "" if len(created) == 1 else "s", ms))
 
     # -- acciones
