@@ -596,3 +596,6 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - `servidor/pb_hooks/miro-lib.js` + ruta `POST /api/lap/miro/importar` { tablero, token, titulo }. Lee `/v2/boards/{id}`, `/items` y `/connectors` (API REST v2, paginada de a 50); crea una libreta tipo tablero del usuario.
 - sticky_note → nota (color aproximado), text → texto, shape → forma (rect/elipse/rombo/triángulo), frame → marco, card → nota, image → imagen (se descarga al NAS), connector → flecha/línea recta. Lo demás se cuenta en `omitidos`.
 - La clave no se guarda. `LAP_MIRO_API` permite apuntar a un servidor de prueba.
+
+## 2.62.1 — Ver todo en tableros grandes
+- Zoom mínimo del tablero 0,02 (`ZMIN`); «Ver todo» usa el 96 % central de los elementos cuando hay más de 25.

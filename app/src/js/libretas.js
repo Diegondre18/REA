@@ -510,6 +510,8 @@
   const GROSORES = [{ s: 2, n: "Fino" }, { s: 4, n: "Medio" }, { s: 8, n: "Grueso" }, { s: 14, n: "Muy grueso" }];
   const ICONOS = ["✅", "❌", "⚠️", "❓", "❗", "⭐", "❤️", "👍", "👎", "💡", "📌", "📍", "🔥", "⏰", "📅", "💰", "📐", "📏", "🏠", "🏗️", "🚪", "🪟", "🛋️", "🌳", "🚗", "☀️", "💧", "⚡", "🔒", "🎯", "✏️", "👀", "🎉", "1️⃣", "2️⃣", "3️⃣"];
   const DIBUJO = new Set(["trazo", "linea", "flecha"]);
+  // Zoom mínimo: bajo para que un tablero grande (por ejemplo, uno traído de Miro) quepa entero.
+  const ZMIN = 0.02;
   const FORMAS = { rect: "Rectángulo", elipse: "Círculo", rombo: "Rombo", triangulo: "Triángulo" };
   const TOOLS = [
     { id: "mano", n: "Seleccionar y mover", k: "v" }, { id: "pincel", n: "Pincel", k: "p" }, { id: "resaltador", n: "Resaltador", k: "h" },
@@ -751,7 +753,7 @@
       const r = view.current.getBoundingClientRect();
       const c = camRef.current;
       if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { setCam({ ...c, x: c.x - e.deltaX }); return; }
-      const z = Math.max(0.15, Math.min(3, c.z * Math.exp(-e.deltaY * 0.0015)));
+      const z = Math.max(ZMIN, Math.min(3, c.z * Math.exp(-e.deltaY * 0.0015)));
       const mx = e.clientX - r.left, my = e.clientY - r.top;
       setCam({ z, x: mx - ((mx - c.x) / c.z) * z, y: my - ((my - c.y) / c.z) * z });
     };
@@ -810,12 +812,16 @@
     const fit = () => {
       if (!items.length) { setCam({ x: 40, y: 40, z: 1 }); return; }
       const r = view.current.getBoundingClientRect();
-      const x0 = Math.min(...items.map((i) => i.x || 0)), y0 = Math.min(...items.map((i) => i.y || 0));
-      const x1 = Math.max(...items.map((i) => (i.x || 0) + (i.w || 0))), y1 = Math.max(...items.map((i) => (i.y || 0) + (i.h || 0)));
-      const z = Math.max(0.15, Math.min(1.5, Math.min((r.width - 80) / (x1 - x0 || 1), (r.height - 80) / (y1 - y0 || 1))));
+      const n = (v) => (Number.isFinite(+v) ? +v : 0);
+      // Con muchos elementos, uno suelto muy lejos no deja todo diminuto: se encuadra el 96 % central.
+      const cuant = (arr, k) => { const v = [...arr].sort((a, c) => a - c); return v[Math.min(v.length - 1, Math.max(0, Math.round((v.length - 1) * k)))]; };
+      const corte = items.length > 25 ? 0.02 : 0;
+      const x0 = cuant(items.map((i) => n(i.x)), corte), y0 = cuant(items.map((i) => n(i.y)), corte);
+      const x1 = cuant(items.map((i) => n(i.x) + n(i.w)), 1 - corte), y1 = cuant(items.map((i) => n(i.y) + n(i.h)), 1 - corte);
+      const z = Math.max(ZMIN, Math.min(1.5, Math.min((r.width - 80) / (x1 - x0 || 1), (r.height - 80) / (y1 - y0 || 1))));
       setCam({ z, x: 40 - x0 * z + (r.width - 80 - (x1 - x0) * z) / 2, y: 40 - y0 * z + (r.height - 80 - (y1 - y0) * z) / 2 });
     };
-    const zoomBy = (k) => { const r = view.current.getBoundingClientRect(), c = camRef.current; const z = Math.max(0.15, Math.min(3, c.z * k)); const mx = r.width / 2, my = r.height / 2; setCam({ z, x: mx - ((mx - c.x) / c.z) * z, y: my - ((my - c.y) / c.z) * z }); };
+    const zoomBy = (k) => { const r = view.current.getBoundingClientRect(), c = camRef.current; const z = Math.max(ZMIN, Math.min(3, c.z * k)); const mx = r.width / 2, my = r.height / 2; setCam({ z, x: mx - ((mx - c.x) / c.z) * z, y: my - ((my - c.y) / c.z) * z }); };
     const sorted = [...items].sort((a, b) => (a.z || 0) - (b.z || 0));
     // Lo que muestran los controles de estilo: el del dibujo seleccionado, o el actual.
     const fs = conEstilo ? selItem.forma || {} : null;
@@ -865,7 +871,7 @@
         <button type="button" class="btn sm ghost" onClick=${() => zoomBy(1.2)} aria-label="Acercar">+</button>
         <button type="button" class="btn sm ghost" onClick=${fit}>Ver todo</button></div>`}
       <div class=${L.cx("board-view", draw && "drawing", draw && "tool-" + tool)} ref=${view} onPointerDown=${onBgDown} onDragOver=${(e) => edit && e.preventDefault()} onDrop=${onDropFiles}
-        style=${{ backgroundSize: `${24 * cam.z}px ${24 * cam.z}px`, backgroundPosition: `${cam.x}px ${cam.y}px` }}>
+        style=${{ backgroundSize: `${24 * Math.max(cam.z, 0.25)}px ${24 * Math.max(cam.z, 0.25)}px`, backgroundPosition: `${cam.x}px ${cam.y}px` }}>
         <div class="board-world" style=${{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` }}>
           ${sorted.map((it) => {
             const p = { ...it, ...(live[it.id] || {}) };

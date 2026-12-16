@@ -1,3 +1,1 @@
-- Libretas → «Importar desde Miro»: pegas el enlace de un tablero de Miro y la clave, y se crea un tablero libre con sus notas, textos, formas, flechas, marcos, tarjetas e imágenes en su lugar. Después se trabaja todo en el Cerebro.
-- La clave de Miro se usa solo durante la importación y no se guarda en ninguna parte.
-- Al terminar, el Cerebro dice cuántos elementos pasaron y qué quedó por fuera (por ejemplo, contenidos incrustados o mapas mentales).
+- Tableros: «Ver todo» ahora encuadra tableros muy grandes, como los traídos de Miro. El zoom baja hasta 2 % y un elemento suelto muy lejos ya no deja el resto diminuto.
