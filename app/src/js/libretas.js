@@ -929,11 +929,12 @@
     const [tablero, setTablero] = useState("");
     const [token, setToken] = useState("");
     const [titulo, setTitulo] = useState("");
+    const [escala, setEscala] = useState("");
     const [busy, setBusy] = useState(false);
     const save = async () => {
       if (busy || !tablero.trim() || !token.trim()) return;
       setBusy(true);
-      const r = await act().miroImportar({ tablero: tablero.trim(), token: token.trim(), titulo: titulo.trim() });
+      const r = await act().miroImportar({ tablero: tablero.trim(), token: token.trim(), titulo: titulo.trim(), escala: escala ? Number(escala) : 0 });
       setBusy(false);
       if (!r) return;
       const om = Object.entries(r.omitidos || {});
@@ -949,6 +950,9 @@
       <p class="hint">Se crea un tablero libre nuevo con las notas, textos, formas, flechas, marcos e imágenes del tablero de Miro. Después se trabaja todo aquí.</p>
       <${L.Field} label="Enlace del tablero de Miro" id="miro-b"><input id="miro-b" value=${tablero} onInput=${(e) => setTablero(e.target.value)} placeholder="https://miro.com/app/board/…" /><//>
       <${L.Field} label="Clave de Miro (access token)" id="miro-t" hint="Se usa solo para esta importación y no se guarda."><input id="miro-t" type="password" autocomplete="off" value=${token} onInput=${(e) => setToken(e.target.value)} /><//>
+      <${L.Field} label="Tamaño" id="miro-e" hint="Automático ajusta la escala para que los textos se lean bien junto a las imágenes."><select id="miro-e" value=${escala} onChange=${(e) => setEscala(e.target.value)}>
+        <option value="">Automático (recomendado)</option><option value="1">Igual que en Miro (100 %)</option><option value="0.5">50 %</option><option value="0.25">25 %</option><option value="0.1">10 %</option><option value="0.05">5 %</option>
+      </select><//>
       <${L.Field} label="Nombre del tablero (opcional)" id="miro-n"><input id="miro-n" value=${titulo} maxlength="120" onInput=${(e) => setTitulo(e.target.value)} placeholder="Si lo dejas vacío, usa el nombre que tiene en Miro" /><//>
     <//>`;
   }

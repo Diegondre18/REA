@@ -599,3 +599,6 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 
 ## 2.62.1 — Ver todo en tableros grandes
 - Zoom mínimo del tablero 0,02 (`ZMIN`); «Ver todo» usa el 96 % central de los elementos cuando hay más de 25.
+
+## 2.62.2 — Escala al importar de Miro
+- miro-lib: escala k = 16 / tamaño de letra mediano (textos y formas), o 200 / ancho mediano de notas; las notas no bajan de ~120 px. `escala` en el cuerpo la fuerza.

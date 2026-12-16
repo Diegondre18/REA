@@ -1,1 +1,2 @@
-- Tableros: «Ver todo» ahora encuadra tableros muy grandes, como los traídos de Miro. El zoom baja hasta 2 % y un elemento suelto muy lejos ya no deja el resto diminuto.
+- Importar desde Miro: ahora ajusta la escala del tablero para que los textos se lean bien junto a las imágenes (antes los textos quedaban diminutos y las imágenes gigantes).
+- Nuevo campo «Tamaño» al importar: Automático (recomendado), igual que en Miro, 50 %, 25 %, 10 % o 5 %.

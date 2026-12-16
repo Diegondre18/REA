@@ -89,7 +89,21 @@ function importar(e) {
   }
   items.forEach((it) => cajaDe(it, 0));
   const xs = Object.keys(caja).map((k) => caja[k].x), ys = Object.keys(caja).map((k) => caja[k].y);
-  const ox = xs.length ? Math.min.apply(null, xs) - 80 : 0, oy = ys.length ? Math.min.apply(null, ys) - 80 : 0;
+  const mx = xs.length ? Math.min.apply(null, xs) : 0, my = ys.length ? Math.min.apply(null, ys) : 0;
+  // Escala: en Miro el texto tiene su propio tamaño de letra; en el Cerebro es fijo (≈16 px).
+  // Se escala todo el tablero para que el tamaño de letra más común quede en 16 px y no se vean
+  // textos diminutos junto a imágenes gigantes. Sin textos, se toma el ancho típico de las notas (200).
+  const mediana = (v) => { v = v.filter((x) => x > 0).sort((a, c) => a - c); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+  const letras = mediana(items.filter((it) => it.type === "text" || it.type === "shape").map((it) => parseFloat((it.style || {}).fontSize) || 0));
+  const notas = mediana(items.filter((it) => it.type === "sticky_note").map((it) => caja[it.id].w));
+  let k = letras ? 16 / letras : notas ? 200 / notas : 1;
+  // Las notas tampoco deben quedar diminutas (su texto también es fijo): mínimo ~120 px de ancho.
+  if (notas && notas * k < 120) k = 120 / notas;
+  if (b.escala && Number(b.escala) > 0) k = Number(b.escala);
+  k = Math.min(2, Math.max(0.02, k));
+  for (const id in caja) { const c = caja[id]; c.x = (c.x - mx) * k + 80; c.y = (c.y - my) * k + 80; c.w *= k; c.h *= k; }
+  const ox = 0, oy = 0;
+  const absX = (v) => (Number(v) - mx) * k + 80, absY = (v) => (Number(v) - my) * k + 80;
   const R = (n) => Math.round(n * 10) / 10;
 
   // Libreta nueva.
@@ -104,7 +118,7 @@ function importar(e) {
   const col = app.findCollectionByNameOrId("libreta_items");
   const capa = { frame: 0, image: 1, shape: 2, card: 3, sticky_note: 3, app_card: 3, text: 4 };
   const orden = items.slice().sort((a, c) => (capa[a.type] == null ? 3 : capa[a.type]) - (capa[c.type] == null ? 3 : capa[c.type]));
-  const res = { libreta: lib.id, creados: 0, omitidos: {}, imagenesFallidas: 0 };
+  const res = { libreta: lib.id, creados: 0, omitidos: {}, imagenesFallidas: 0, escala: Math.round(k * 1000) / 1000 };
   const omitir = (t) => { res.omitidos[t] = (res.omitidos[t] || 0) + 1; };
   let z = 1;
   function nuevo(tipo, c, extra) {
@@ -160,7 +174,7 @@ function importar(e) {
       const fx = p.x != null ? parseFloat(String(p.x)) / 100 : 0.5, fy = p.y != null ? parseFloat(String(p.y)) / 100 : 0.5;
       return [k.x + k.w * (isNaN(fx) ? 0.5 : fx) - ox, k.y + k.h * (isNaN(fy) ? 0.5 : fy) - oy];
     }
-    if (ext.position && ext.position.x != null) return [Number(ext.position.x) - ox, Number(ext.position.y) - oy];
+    if (ext.position && ext.position.x != null) return [absX(ext.position.x), absY(ext.position.y)];
     return null;
   };
   for (const cn of conectores) {
