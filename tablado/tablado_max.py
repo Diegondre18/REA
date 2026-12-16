@@ -12,6 +12,7 @@ from __future__ import division
 
 import functools
 import json
+import math
 import os
 import subprocess
 import traceback
@@ -30,7 +31,7 @@ APPDATA_SOURCE = 0x7AB10   # en el resultado: handle de la superficie original
 APPDATA_PARAMS = 0x7AB11   # en el resultado: parametros usados (JSON, unidades de escena)
 
 LENGTH_KEYS = ("length", "length_min", "width", "gap_length", "gap_width", "hex_radius",
-               "offset_x", "offset_y", "thickness", "height_var", "uv_size")
+               "offset_x", "offset_y", "thickness", "height_var", "uv_size", "bevel_size")
 
 # ---------------------------------------------------------------- MAXScript
 
@@ -80,7 +81,7 @@ fn tabladoBuild nm vf ff ev mids mvf mff tm toPoly = (
     meshop.setNumMapFaces m 1 nf
     for i = 1 to nmv do meshop.setMapVert m 1 i [mvf[3*i-2], mvf[3*i-1], mvf[3*i]]
     for i = 1 to nf do meshop.setMapFace m 1 i [mff[3*i-2] + 1, mff[3*i-1] + 1, mff[3*i] + 1]
-    meshop.autoSmooth m #{1..nf} 30.0
+    meshop.autoSmooth m #{1..nf} 35.0
     update m
     m.transform = tm
     m.name = nm
@@ -173,7 +174,7 @@ def generate(nodes, params, to_poly=True, hide_source=False, copy_material=True,
     created = []
     errors = []
     if not sources:
-        errors.append("Selecciona una o mas superficies (objetos de geometria).")
+        errors.append("Select one or more surfaces (geometry objects).")
         return created, errors
 
     with pymxs.undo(True, "Tablado"):
@@ -182,7 +183,7 @@ def generate(nodes, params, to_poly=True, hide_source=False, copy_material=True,
             for i, src in enumerate(sources):
                 name = str(src.name)
                 if log:
-                    log("Procesando %s (%d/%d)..." % (name, i + 1, len(sources)))
+                    log("Processing %s (%d/%d)..." % (name, i + 1, len(sources)))
                 try:
                     node = _generate_one(src, params, to_poly, copy_material)
                     if node is not None:
@@ -193,7 +194,7 @@ def generate(nodes, params, to_poly=True, hide_source=False, copy_material=True,
                     errors.append("%s: %s" % (name, e))
                 except Exception as e:
                     traceback.print_exc()
-                    errors.append("%s: error inesperado (%s). Detalle en el MAXScript Listener." % (name, e))
+                    errors.append("%s: unexpected error (%s). Details in the MAXScript Listener." % (name, e))
         finally:
             rt.enableSceneRedraw()
             rt.redrawViews()
@@ -208,17 +209,17 @@ def _generate_one(src, params, to_poly, copy_material):
     vf = list(data[0])
     ff = list(data[1])
     if not ff:
-        raise core.TabladoError("la superficie no tiene caras.")
+        raise core.TabladoError("the surface has no faces.")
     verts = [(vf[i], vf[i + 1], vf[i + 2]) for i in range(0, len(vf), 3)]
     tris = [(int(ff[i]), int(ff[i + 1]), int(ff[i + 2])) for i in range(0, len(ff), 3)]
     if len(tris) > 60000:
         raise core.TabladoError(
-            "la superficie tiene %d triangulos; con mas de 60000 seria muy lento. "
-            "Reduce segmentos (ProOptimizer) o divide la superficie." % len(tris))
+            "the surface has %d triangles; above 60000 it would be very slow. "
+            "Reduce segments (ProOptimizer) or split the surface." % len(tris))
 
     res = core.build_floor(verts, tris, params)
     if res.num_faces == 0:
-        raise core.TabladoError("no se genero ninguna tabla (revisa tamanos y desplazamientos).")
+        raise core.TabladoError("no boards were created (check sizes and offsets).")
 
     old = _results_of(src)
     layer = old[0].layer if old else src.layer
@@ -236,7 +237,7 @@ def _generate_one(src, params, to_poly, copy_material):
     node.wirecolor = rt.Color(176, 122, 74)
     rt.setAppData(node, APPDATA_SOURCE, str(_handle(src)))
     rt.setAppData(node, APPDATA_PARAMS, json.dumps(params, sort_keys=True))
-    print("Tablado: %s -> %d tablas, %d parches, %d caras" % (src.name, res.boards, res.patches, res.num_faces))
+    print("Tablado: %s -> %d boards, %d patches, %d faces" % (src.name, res.boards, res.patches, res.num_faces))
     return node
 
 
@@ -250,56 +251,7 @@ def params_from_node(node):
         return None
 
 
-# ---------------------------------------------------------------- interfaz
-
-PATTERN_LABELS = [
-    ("standard", "Standard (tablas corridas)"),
-    ("herringbone", "Espiga (herringbone)"),
-    ("chevron", "Chevron"),
-    ("basket", "Cesto (basket weave)"),
-    ("hexagon", "Hexagono"),
-]
-
-# clave, etiqueta, tipo, minimo, maximo, decimales, patrones donde se muestra (None = todos)
-FIELDS = [
-    ("Tabla", [
-        ("length", "Largo", "len", 0.001, 1e6, 3, None),
-        ("length_min", "Largo minimo", "len", 0.0, 1e6, 3, ("standard",)),
-        ("width", "Ancho", "len", 0.001, 1e6, 3, ("standard", "herringbone", "chevron")),
-        ("basket_boards", "Tablas por bloque", "int", 1, 20, 0, ("basket",)),
-        ("hex_radius", "Radio", "len", 0.001, 1e6, 3, ("hexagon",)),
-        ("chevron_angle", "Angulo chevron", "float", 5.0, 80.0, 2, ("chevron",)),
-        ("gap_length", "Junta en cabezas", "len", 0.0, 1e6, 3, ("standard", "herringbone", "chevron", "basket")),
-        ("gap_width", "Junta lateral", "len", 0.0, 1e6, 3, None),
-        ("row_offset_min", "Desfase filas min %", "float", 0.0, 100.0, 1, ("standard",)),
-        ("row_offset_max", "Desfase filas max %", "float", 0.0, 100.0, 1, ("standard",)),
-    ]),
-    ("Posicion del patron", [
-        ("direction", "Direccion (grados)", "float", -360.0, 360.0, 2, None),
-        ("offset_x", "Desplazamiento X", "len", -1e6, 1e6, 3, None),
-        ("offset_y", "Desplazamiento Y", "len", -1e6, 1e6, 3, None),
-    ]),
-    ("Grosor y variacion", [
-        ("thickness", "Grosor", "len", 0.0, 1e6, 3, None),
-        ("height_var", "Variacion de altura", "len", 0.0, 1e6, 3, None),
-        ("rotation_var", "Rotacion aleatoria +/-", "float", 0.0, 45.0, 2, None),
-    ]),
-    ("Superficie", [
-        ("max_angle", "Separar en pliegues de mas de (grados)", "float", 1.0, 179.0, 1, None),
-        ("flip", "Invertir lado de la superficie", "bool", 0, 0, 0, None),
-    ]),
-    ("Mapeo y material", [
-        ("uv_size", "Tamano de textura", "len", 0.001, 1e6, 3, None),
-        ("uv_random_offset", "Desplazamiento UV aleatorio por tabla", "bool", 0, 0, 0, None),
-        ("uv_random_flip", "Volteo UV aleatorio por tabla", "bool", 0, 0, 0, None),
-        ("mat_ids", "IDs de material (1..N)", "int", 1, 999, 0, None),
-    ]),
-    ("General", [
-        ("seed", "Semilla", "int", 0, 2147483647, 0, None),
-        ("max_boards", "Max. tablas por superficie", "int", 1, 10000000, 0, None),
-    ]),
-]
-
+# ---------------------------------------------------------------- ventana
 
 def _max_main_window():
     try:
@@ -325,121 +277,542 @@ def _guarded(fn):
             traceback.print_exc()
             try:
                 QtWidgets.QApplication.restoreOverrideCursor()
-                self.status.setText("Error: %s (detalle en el MAXScript Listener)" % exc)
+                self.status.setText("Error: %s (details in the MAXScript Listener)" % exc)
             except RuntimeError:
                 pass
     return wrapper
 
 
+# ---------------------------------------------------------------- interfaz (scene, direccion A)
+
+try:
+    from PySide6 import QtGui
+except ImportError:
+    from PySide2 import QtGui
+
+ORANGE = "#FF551E"
+WHITE = "#FAF9F6"
+BLACK = "#1A1A1A"
+CARD = "#222222"
+LINE = "#2E2E2E"
+MUTED = "#9A9A9A"
+STUDIO = "@SCENE.ARCH  \u00b7  SCENEARCH.COM"
+
+FONTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
+
+
+def _fonts():
+    """Registra Syne e Inter UNA vez por sesion de 3ds Max (compartido con
+    REALIZE: misma clave en builtins). Registrar en cada recarga acumula
+    copias y vuelve lento Max."""
+    import builtins
+    fam = getattr(builtins, "_scene_fonts", None)
+    if fam:
+        return fam
+    fam = {}
+    for key, fname in (("syne", "Syne-ExtraBold.ttf"), ("inter", "Inter.ttf")):
+        fid = QtGui.QFontDatabase.addApplicationFont(os.path.join(FONTS_DIR, fname))
+        names = QtGui.QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
+        fam[key] = names[0] if names else "Segoe UI"
+    builtins._scene_fonts = fam
+    return fam
+
+
+def _inter(pt, weight=None, spacing=0.0, caps=False):
+    f = QtGui.QFont(_fonts()["inter"])
+    f.setPointSizeF(pt)
+    if weight is not None:
+        f.setWeight(weight)
+    if spacing:
+        f.setLetterSpacing(QtGui.QFont.AbsoluteSpacing, spacing)
+    if caps:
+        f.setCapitalization(QtGui.QFont.AllUppercase)
+    return f
+
+
+def _wordmark(pt):
+    f = QtGui.QFont(_fonts()["syne"])
+    f.setPointSizeF(pt)
+    f.setItalic(True)
+    return f
+
+
+_UNIT_SHORT = {"millimeters": "mm", "centimeters": "cm", "meters": "m", "kilometers": "km",
+               "inches": "in", "feet": "ft", "miles": "mi"}
+
+
+def _unit_suffix():
+    return _UNIT_SHORT.get(_unit_name().lower(), "")
+
+
+_QSS = """
+QDialog#Tablado { background: %(black)s; }
+QWidget { color: %(white)s; }
+QScrollArea, QWidget#Body { background: %(black)s; border: none; }
+QFrame#Group { background: %(card)s; border-radius: 12px; }
+QWidget#Row { background: transparent; border-top: 1px solid %(line)s; }
+QWidget#RowFirst { background: transparent; border: none; }
+QLabel#Cap { color: %(muted)s; }
+QLabel#CapNew { color: %(orange)s; }
+QLabel#Muted, QLabel#Status { color: %(muted)s; }
+QAbstractSpinBox#Val { background: transparent; border: none; color: %(white)s;
+    selection-background-color: %(orange)s; selection-color: %(black)s; }
+QAbstractSpinBox#Val:focus { color: %(orange)s; }
+QFrame#Stepper { background: %(line)s; border-radius: 8px; }
+QToolButton#Step { background: transparent; border: none; color: %(white)s; }
+QToolButton#Step:pressed { color: %(orange)s; }
+QPushButton#Seg { background: transparent; border: 1px solid #3A3A3A; border-radius: 8px;
+    color: %(muted)s; padding: 4px 10px; }
+QPushButton#Seg:checked { border-color: %(orange)s; color: %(white)s; }
+QPushButton#Primary { background: %(orange)s; color: %(black)s; border: none; border-radius: 12px; }
+QPushButton#Primary:hover { background: #FF6A3A; }
+QPushButton#Primary:pressed { background: #E64A15; }
+QPushButton#Link { background: transparent; border: none; color: %(orange)s; padding: 4px 2px; }
+QPushButton#Link:hover { color: #FF7A4D; }
+QMenu { background: %(card)s; color: %(white)s; border: 1px solid %(line)s; padding: 4px; }
+QMenu::item { padding: 6px 18px; border-radius: 6px; }
+QMenu::item:selected { background: %(orange)s; color: %(black)s; }
+QScrollBar:vertical { background: transparent; width: 6px; margin: 2px; }
+QScrollBar::handle:vertical { background: #3A3A3A; border-radius: 3px; min-height: 30px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }
+QToolTip { background: %(card)s; color: %(white)s; border: 1px solid %(line)s; }
+""" % {"black": BLACK, "white": WHITE, "card": CARD, "line": LINE, "muted": MUTED, "orange": ORANGE}
+
+
+class Toggle(QtWidgets.QAbstractButton):
+    """Interruptor tipo iOS."""
+
+    def __init__(self, parent=None):
+        super(Toggle, self).__init__(parent)
+        self.setCheckable(True)
+        self.setCursor(QtCore.Qt.PointingHandCursor)
+        self.setFixedSize(44, 26)
+
+    def sizeHint(self):
+        return QtCore.QSize(44, 26)
+
+    def paintEvent(self, event):
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        p.setPen(QtCore.Qt.NoPen)
+        p.setBrush(QtGui.QColor(ORANGE if self.isChecked() else "#3A3A3A"))
+        p.drawRoundedRect(QtCore.QRectF(0, 0, 44, 26), 13, 13)
+        p.setBrush(QtGui.QColor(WHITE))
+        x = 21 if self.isChecked() else 3
+        p.drawEllipse(QtCore.QRectF(x, 3, 20, 20))
+        p.end()
+
+
+def _pattern_path(key):
+    """Iconos de patron dibujados (26x18), sin depender de SVG."""
+    path = QtGui.QPainterPath()
+
+    def poly(*pts):
+        path.moveTo(*pts[0])
+        for q in pts[1:]:
+            path.lineTo(*q)
+
+    if key == "standard":
+        path.addRect(1, 1, 24, 16)
+        for y in (6.3, 11.6):
+            poly((1, y), (25, y))
+        for x, y0, y1 in ((10, 1, 6.3), (18, 6.3, 11.6), (6, 11.6, 17), (20, 11.6, 17)):
+            poly((x, y0), (x, y1))
+    elif key == "herringbone":
+        for ox in (0, 6, 12):
+            poly((2 + ox, 12), (8 + ox, 6), (11 + ox, 9), (5 + ox, 15), (2 + ox, 12))
+    elif key == "chevron":
+        for y in (6, 11, 16):
+            poly((1, y), (7, y - 4), (13, y), (19, y - 4), (25, y))
+    elif key == "basket":
+        path.addRect(1, 1, 24, 16)
+        for x in (9, 17):
+            poly((x, 1), (x, 17))
+        for (x0, x1, y) in ((1, 9, 9), (17, 25, 9), (9, 17, 5), (9, 17, 13)):
+            poly((x0, y), (x1, y))
+    else:  # hexagon: panal de tres
+        r = 4.6
+        for cx, cy in ((8.6, 5.2), (17.4, 5.2), (13, 12.8)):
+            pts = [(cx + r * math.cos(math.radians(30 + 60 * k)), cy + r * math.sin(math.radians(30 + 60 * k)))
+                   for k in range(7)]
+            poly(*pts)
+    return path
+
+
+class PatternTile(QtWidgets.QAbstractButton):
+    def __init__(self, key, label, parent=None):
+        super(PatternTile, self).__init__(parent)
+        self.key = key
+        self.label = label
+        self.setCheckable(True)
+        self.setCursor(QtCore.Qt.PointingHandCursor)
+        self.setMinimumHeight(64)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        self.setToolTip(label)
+        self._path = _pattern_path(key)
+
+    def sizeHint(self):
+        return QtCore.QSize(64, 64)
+
+    def paintEvent(self, event):
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        r = QtCore.QRectF(self.rect()).adjusted(0.75, 0.75, -0.75, -0.75)
+        on = self.isChecked()
+        p.setBrush(QtGui.QColor(CARD))
+        p.setPen(QtGui.QPen(QtGui.QColor(ORANGE if on else CARD), 1.5))
+        p.drawRoundedRect(r, 10, 10)
+        col = QtGui.QColor(ORANGE if on else MUTED)
+        p.save()
+        p.translate(r.center().x() - 13, r.top() + 13)
+        p.setPen(QtGui.QPen(col, 1.2))
+        p.setBrush(QtCore.Qt.NoBrush)
+        p.drawPath(self._path)
+        p.restore()
+        p.setPen(QtGui.QColor(WHITE if on else MUTED))
+        p.setFont(_inter(7.5, QtGui.QFont.Medium))
+        p.drawText(QtCore.QRectF(r.left(), r.top() + 38, r.width(), 18), QtCore.Qt.AlignHCenter | QtCore.Qt.AlignTop,
+                   self.label)
+        p.end()
+
+
+class Num(QtWidgets.QDoubleSpinBox):
+    """Numero sin ceros sobrantes: 180 cm, 0.3 cm, 12.5°."""
+
+    def textFromValue(self, value):
+        txt = "%.*f" % (self.decimals(), value)
+        if "." in txt:
+            txt = txt.rstrip("0").rstrip(".")
+        return "0" if txt in ("-0", "") else txt
+
+
+PATTERNS_UI = [("standard", "Plank"), ("herringbone", "Herring"), ("chevron", "Chevron"),
+               ("basket", "Basket"), ("hexagon", "Hex")]
+
+
 class TabladoDialog(QtWidgets.QDialog):
     def __init__(self, parent=None):
         super(TabladoDialog, self).__init__(parent)
-        self.setWindowTitle("Tablado %s" % core.__version__)
-        self.setMinimumWidth(380)
-        self.widgets = {}
-        self.rows = {}   # clave -> (label, widget, patrones)
+        self.setObjectName("Tablado")
+        self.setWindowTitle("Tablado")
+        self.setStyleSheet(_QSS)
+        self.setFont(_inter(9.5))
+        self.setMinimumWidth(360)
+        self.unit = _unit_suffix()
+        self.widgets = {}     # clave -> (widget, tipo)
+        self.rows = {}        # clave -> (fila, patrones o None)
+        self._groups = []
 
         outer = QtWidgets.QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        # --- cabecera
+        head = QtWidgets.QWidget()
+        hl = QtWidgets.QHBoxLayout(head)
+        hl.setContentsMargins(20, 18, 20, 10)
+        titles = QtWidgets.QVBoxLayout()
+        titles.setSpacing(2)
+        mark = QtWidgets.QLabel('<span style="color:%s">scene</span>' % ORANGE)
+        mark.setFont(_wordmark(14))
+        title = QtWidgets.QLabel("Tablado")
+        title.setFont(_inter(17, QtGui.QFont.DemiBold))
+        titles.addWidget(mark)
+        titles.addWidget(title)
+        hl.addLayout(titles)
+        hl.addStretch(1)
+        self.sel_label = QtWidgets.QLabel("")
+        self.sel_label.setObjectName("Muted")
+        self.sel_label.setFont(_inter(8))
+        hl.addWidget(self.sel_label, 0, QtCore.Qt.AlignBottom)
+        outer.addWidget(head)
+
+        # --- cuerpo con scroll
         scroll = QtWidgets.QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         body = QtWidgets.QWidget()
-        lay = QtWidgets.QVBoxLayout(body)
+        body.setObjectName("Body")
+        self.body = QtWidgets.QVBoxLayout(body)
+        self.body.setContentsMargins(16, 8, 16, 16)
+        self.body.setSpacing(20)
         scroll.setWidget(body)
-        outer.addWidget(scroll)
+        outer.addWidget(scroll, 1)
 
-        units = _unit_name()
-        info = QtWidgets.QLabel("Medidas en unidades de escena%s." % (" (%s)" % units if units else ""))
-        info.setWordWrap(True)
-        lay.addWidget(info)
+        # patron
+        sec, lay = self._section("Pattern")
+        grid = QtWidgets.QHBoxLayout()
+        grid.setSpacing(6)
+        self.pattern_group = QtWidgets.QButtonGroup(self)
+        self.pattern_group.setExclusive(True)
+        self.tiles = {}
+        for key, label in PATTERNS_UI:
+            t = PatternTile(key, label)
+            self.pattern_group.addButton(t)
+            self.tiles[key] = t
+            grid.addWidget(t)
+            t.toggled.connect(self._update_visibility)
+        lay.addLayout(grid)
 
-        pbox = QtWidgets.QGroupBox("Patron")
-        pl = QtWidgets.QVBoxLayout(pbox)
-        self.pattern = QtWidgets.QComboBox()
-        for key, label in PATTERN_LABELS:
-            self.pattern.addItem(label, key)
-        self.pattern.currentIndexChanged.connect(self._update_visibility)
-        pl.addWidget(self.pattern)
-        lay.addWidget(pbox)
+        u = self.unit
+        g = self._group("Board")
+        self._row(g, "length", "Length", self._num("length", 3, 0.001, 1e6, u))
+        self._row(g, "length_min", "Min length", self._num("length_min", 3, 0, 1e6, u), ("standard",))
+        self._row(g, "width", "Width", self._num("width", 3, 0.001, 1e6, u), ("standard", "herringbone", "chevron"))
+        self._row(g, "basket_boards", "Boards per block", self._int("basket_boards", 1, 20), ("basket",))
+        self._row(g, "hex_radius", "Radius", self._num("hex_radius", 3, 0.001, 1e6, u), ("hexagon",))
+        self._row(g, "chevron_angle", "Angle", self._num("chevron_angle", 1, 5, 80, "\u00b0"), ("chevron",))
+        self._row(g, "thickness", "Thickness", self._num("thickness", 3, 0, 1e6, u))
+        self._row(g, "gaps", "Gap \u00b7 ends / sides",
+                  self._pair(self._num("gap_length", 3, 0, 1e6, ""), self._num("gap_width", 3, 0, 1e6, u)))
 
-        for title, fields in FIELDS:
-            box = QtWidgets.QGroupBox(title)
-            form = QtWidgets.QFormLayout(box)
-            for key, label, kind, lo, hi, dec, pats in fields:
-                if kind == "bool":
-                    w = QtWidgets.QCheckBox(label)
-                    form.addRow(w)
-                    lab = None
-                else:
-                    if kind == "int":
-                        w = QtWidgets.QSpinBox()
-                        w.setRange(int(lo), int(hi))
-                    else:
-                        w = QtWidgets.QDoubleSpinBox()
-                        w.setDecimals(dec)
-                        w.setRange(lo, hi)
-                        w.setSingleStep(1.0 if kind != "len" else 0.5)
-                    w.setKeyboardTracking(False)
-                    lab = QtWidgets.QLabel(label)
-                    form.addRow(lab, w)
-                self.widgets[key] = (w, kind)
-                self.rows[key] = (lab, w, pats)
-            lay.addWidget(box)
+        g = self._group("Bevel", new=True)
+        self._row(g, "bevel", "Bevel edges", self._toggle("bevel"))
+        self._row(g, "bevel_size", "Size", self._num("bevel_size", 3, 0, 1e6, u))
+        self._row(g, "bevel_segments", "Segments", self._stepper("bevel_segments", 1, 8))
+        self._row(g, "bevel_ends", "Apply to", self._segmented("bevel_ends", (("All edges", True), ("Long edges", False))))
 
-        obox = QtWidgets.QGroupBox("Resultado")
-        ol = QtWidgets.QVBoxLayout(obox)
-        self.to_poly = QtWidgets.QCheckBox("Convertir a Editable Poly")
+        g = self._group("Layout")
+        self._row(g, "direction", "Direction", self._num("direction", 2, -360, 360, "\u00b0"))
+        self._row(g, "row_offset", "Row offset", self._pair(self._num("row_offset_min", 1, 0, 100, ""),
+                                                              self._num("row_offset_max", 1, 0, 100, "%"), "\u2013"),
+                  ("standard",))
+        self._row(g, "offset", "Offset X / Y", self._pair(self._num("offset_x", 3, -1e6, 1e6, ""),
+                                                          self._num("offset_y", 3, -1e6, 1e6, u)))
+
+        g = self._group("Variation & mapping")
+        self._row(g, "rotation_var", "Rotation \u00b1", self._num("rotation_var", 2, 0, 45, "\u00b0"))
+        self._row(g, "height_var", "Height", self._num("height_var", 3, 0, 1e6, u))
+        self._row(g, "uv_size", "Texture size", self._num("uv_size", 2, 0.001, 1e6, u))
+        self._row(g, "uv_random_offset", "Random UV offset", self._toggle("uv_random_offset"))
+        self._row(g, "uv_random_flip", "Random UV flip", self._toggle("uv_random_flip"))
+        self._row(g, "mat_ids", "Material IDs", self._int("mat_ids", 1, 999))
+        self._row(g, "seed", "Seed", self._int("seed", 0, 2147483647))
+
+        g = self._group("Surface & output")
+        self._row(g, "max_angle", "Split at folds over", self._num("max_angle", 1, 1, 179, "\u00b0"))
+        self._row(g, "flip", "Flip surface side", self._toggle("flip"))
+        self.to_poly = Toggle()
         self.to_poly.setChecked(True)
-        self.copy_mat = QtWidgets.QCheckBox("Usar el material de la superficie")
+        self._row(g, "_poly", "Editable Poly", self.to_poly)
+        self.copy_mat = Toggle()
         self.copy_mat.setChecked(True)
-        self.hide_src = QtWidgets.QCheckBox("Ocultar la superficie original")
-        for w in (self.to_poly, self.copy_mat, self.hide_src):
-            ol.addWidget(w)
-        lay.addWidget(obox)
-        lay.addStretch(1)
+        self._row(g, "_mat", "Use surface material", self.copy_mat)
+        self.hide_src = Toggle()
+        self._row(g, "_hide", "Hide original surface", self.hide_src)
+        self._row(g, "max_boards", "Max boards", self._int("max_boards", 1, 10000000))
+        self.body.addStretch(1)
 
+        # --- pie
+        foot = QtWidgets.QWidget()
+        fl = QtWidgets.QVBoxLayout(foot)
+        fl.setContentsMargins(16, 10, 16, 14)
+        fl.setSpacing(8)
         self.status = QtWidgets.QLabel("")
+        self.status.setObjectName("Status")
         self.status.setWordWrap(True)
-        outer.addWidget(self.status)
-
-        b1 = QtWidgets.QHBoxLayout()
-        gen = QtWidgets.QPushButton("Generar / actualizar seleccion")
-        gen.setMinimumHeight(32)
+        self.status.setFont(_inter(8.5))
+        fl.addWidget(self.status)
+        gen = QtWidgets.QPushButton("Generate floor")
+        gen.setObjectName("Primary")
+        gen.setMinimumHeight(48)
+        gen.setFont(_inter(10.5, QtGui.QFont.DemiBold))
+        gen.setCursor(QtCore.Qt.PointingHandCursor)
         gen.clicked.connect(self.on_generate)
-        b1.addWidget(gen)
-        outer.addLayout(b1)
-
-        b2 = QtWidgets.QHBoxLayout()
-        for text, cb in (("Leer del seleccionado", self.on_load_from_node),
-                         ("Guardar preset", self.on_save_preset),
-                         ("Cargar preset", self.on_load_preset),
-                         ("Valores por defecto", self.on_defaults)):
-            b = QtWidgets.QPushButton(text)
-            b.clicked.connect(cb)
-            b2.addWidget(b)
-        outer.addLayout(b2)
-
-        b3 = QtWidgets.QHBoxLayout()
-        ver = QtWidgets.QLabel("Tablado v%s" % core.__version__)
-        ver.setEnabled(False)
-        b3.addWidget(ver)
-        b3.addStretch(1)
-        upd = QtWidgets.QPushButton("Actualizar plugin")
-        upd.setToolTip("Descarga la ultima version desde GitHub (git pull) y reabre la ventana")
-        upd.clicked.connect(self.on_update_plugin)
-        b3.addWidget(upd)
-        outer.addLayout(b3)
+        fl.addWidget(gen)
+        links = QtWidgets.QHBoxLayout()
+        self.presets_btn = self._link("Presets", self.on_presets_menu)
+        links.addWidget(self._link("Load from selected", self.on_load_from_node))
+        links.addStretch(1)
+        links.addWidget(self.presets_btn)
+        links.addStretch(1)
+        links.addWidget(self._link("Update plugin", self.on_update_plugin))
+        fl.addLayout(links)
+        cap = QtWidgets.QLabel("%s  \u00b7  V%s" % (STUDIO, core.__version__))
+        cap.setObjectName("Muted")
+        cap.setAlignment(QtCore.Qt.AlignCenter)
+        cap.setFont(_inter(6.5, QtGui.QFont.Light, 1.6))
+        fl.addWidget(cap)
+        outer.addWidget(foot)
 
         self.set_params(default_params())
-        self.resize(420, 760)
+        self.resize(392, 860)
+
+        self._sel_timer = QtCore.QTimer(self)
+        self._sel_timer.timeout.connect(self._refresh_selection)
+        self._sel_timer.start(800)
+        self._refresh_selection()
+
+    # -- construccion
+    def _section(self, title, new=False):
+        w = QtWidgets.QWidget()
+        lay = QtWidgets.QVBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        cap = QtWidgets.QLabel(title + ("  \u00b7  new" if new else ""))
+        cap.setObjectName("CapNew" if new else "Cap")
+        cap.setFont(_inter(7, QtGui.QFont.DemiBold, 1.6, caps=True))
+        cap.setContentsMargins(16, 0, 0, 0)
+        lay.addWidget(cap)
+        w.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Maximum)
+        self.body.addWidget(w)
+        return w, lay
+
+    def _group(self, title, new=False):
+        _, lay = self._section(title, new)
+        frame = QtWidgets.QFrame()
+        frame.setObjectName("Group")
+        frame.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Maximum)
+        fl = QtWidgets.QVBoxLayout(frame)
+        fl.setContentsMargins(0, 0, 0, 0)
+        fl.setSpacing(0)
+        lay.addWidget(frame)
+        self._groups.append(fl)
+        return fl
+
+    def _row(self, group, key, label, widget, patterns=None):
+        row = QtWidgets.QWidget()
+        row.setObjectName("Row")
+        row.setAttribute(QtCore.Qt.WA_StyledBackground, True)
+        row.setFixedHeight(44)
+        rl = QtWidgets.QHBoxLayout(row)
+        rl.setContentsMargins(16, 4, 12, 4)
+        lab = QtWidgets.QLabel(label)
+        lab.setFont(_inter(9.5))
+        rl.addWidget(lab)
+        rl.addStretch(1)
+        rl.addWidget(widget)
+        group.addWidget(row)
+        self.rows[key] = (row, patterns, group)
+        return row
+
+    def _num(self, key, decimals, lo, hi, suffix):
+        w = Num()
+        w.setObjectName("Val")
+        w.setDecimals(decimals)
+        w.setRange(lo, hi)
+        w.setButtonSymbols(QtWidgets.QAbstractSpinBox.NoButtons)
+        w.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        w.setKeyboardTracking(False)
+        w.setFrame(False)
+        w.setFont(_inter(9.5, QtGui.QFont.Medium))
+        if suffix:
+            w.setSuffix(" " + suffix if suffix not in ("\u00b0", "%") else suffix)
+        w.setFixedWidth(96)
+        w.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.widgets[key] = (w, "float")
+        return w
+
+    def _int(self, key, lo, hi):
+        w = QtWidgets.QSpinBox()
+        w.setObjectName("Val")
+        w.setRange(lo, hi)
+        w.setButtonSymbols(QtWidgets.QAbstractSpinBox.NoButtons)
+        w.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        w.setKeyboardTracking(False)
+        w.setFrame(False)
+        w.setFont(_inter(9.5, QtGui.QFont.Medium))
+        w.setFixedWidth(110)
+        w.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.widgets[key] = (w, "int")
+        return w
+
+    def _pair(self, a, b, sep="/"):
+        w = QtWidgets.QWidget()
+        l = QtWidgets.QHBoxLayout(w)
+        l.setContentsMargins(0, 0, 0, 0)
+        l.setSpacing(4)
+        a.setFixedWidth(52)
+        b.setFixedWidth(72)
+        s = QtWidgets.QLabel(sep)
+        s.setObjectName("Muted")
+        l.addWidget(a)
+        l.addWidget(s)
+        l.addWidget(b)
+        return w
+
+    def _toggle(self, key):
+        w = Toggle()
+        self.widgets[key] = (w, "bool")
+        return w
+
+    def _stepper(self, key, lo, hi):
+        frame = QtWidgets.QFrame()
+        frame.setObjectName("Stepper")
+        l = QtWidgets.QHBoxLayout(frame)
+        l.setContentsMargins(0, 0, 0, 0)
+        l.setSpacing(0)
+        spin = QtWidgets.QSpinBox()
+        spin.setObjectName("Val")
+        spin.setRange(lo, hi)
+        spin.setButtonSymbols(QtWidgets.QAbstractSpinBox.NoButtons)
+        spin.setAlignment(QtCore.Qt.AlignCenter)
+        spin.setFrame(False)
+        spin.setFixedWidth(28)
+        spin.setFont(_inter(9.5, QtGui.QFont.Medium))
+        for text, delta in (("\u2212", -1), (None, 0), ("+", 1)):
+            if text is None:
+                l.addWidget(spin)
+                continue
+            b = QtWidgets.QToolButton()
+            b.setObjectName("Step")
+            b.setText(text)
+            b.setFixedSize(32, 28)
+            b.setFont(_inter(11))
+            b.setAccessibleName("Fewer" if delta < 0 else "More")
+            b.clicked.connect(lambda checked=False, d=delta: spin.setValue(spin.value() + d))
+            l.addWidget(b)
+        self.widgets[key] = (spin, "int")
+        return frame
+
+    def _segmented(self, key, options):
+        w = QtWidgets.QWidget()
+        l = QtWidgets.QHBoxLayout(w)
+        l.setContentsMargins(0, 0, 0, 0)
+        l.setSpacing(6)
+        grp = QtWidgets.QButtonGroup(w)
+        grp.setExclusive(True)
+        buttons = []
+        for text, value in options:
+            b = QtWidgets.QPushButton(text)
+            b.setObjectName("Seg")
+            b.setCheckable(True)
+            b.setFont(_inter(8.5, QtGui.QFont.Medium))
+            b.setCursor(QtCore.Qt.PointingHandCursor)
+            b.setProperty("value", value)
+            grp.addButton(b)
+            l.addWidget(b)
+            buttons.append(b)
+        self.widgets[key] = (buttons, "seg")
+        return w
+
+    def _link(self, text, cb):
+        b = QtWidgets.QPushButton(text)
+        b.setObjectName("Link")
+        b.setFont(_inter(8.5))
+        b.setCursor(QtCore.Qt.PointingHandCursor)
+        b.clicked.connect(cb)
+        return b
 
     # -- valores
+    def current_pattern(self):
+        for key, t in self.tiles.items():
+            if t.isChecked():
+                return key
+        return "standard"
+
     def get_params(self):
-        p = {"pattern": self.pattern.currentData()}
+        p = {"pattern": self.current_pattern()}
         for key, (w, kind) in self.widgets.items():
             if kind == "bool":
                 p[key] = bool(w.isChecked())
             elif kind == "int":
                 p[key] = int(w.value())
+            elif kind == "seg":
+                for b in w:
+                    if b.isChecked():
+                        p[key] = b.property("value")
             else:
                 p[key] = float(w.value())
         return p
@@ -447,8 +820,7 @@ class TabladoDialog(QtWidgets.QDialog):
     def set_params(self, p):
         full = default_params()
         full.update(p or {})
-        idx = self.pattern.findData(full.get("pattern", "standard"))
-        self.pattern.setCurrentIndex(max(0, idx))
+        self.tiles.get(full.get("pattern"), self.tiles["standard"]).setChecked(True)
         for key, (w, kind) in self.widgets.items():
             v = full.get(key)
             if v is None:
@@ -457,20 +829,39 @@ class TabladoDialog(QtWidgets.QDialog):
                 w.setChecked(bool(v))
             elif kind == "int":
                 w.setValue(int(v))
+            elif kind == "seg":
+                for b in w:
+                    b.setChecked(b.property("value") == v)
             else:
                 w.setValue(float(v))
         self._update_visibility()
 
     def _update_visibility(self, *args):
-        pat = self.pattern.currentData()
-        for key, (lab, w, pats) in self.rows.items():
-            vis = pats is None or pat in pats
-            w.setVisible(vis)
-            if lab is not None:
-                lab.setVisible(vis)
-        lab = self.rows["length"][0]
-        if lab is not None:
-            lab.setText({"standard": "Largo maximo", "basket": "Tamano de bloque"}.get(pat, "Largo"))
+        pat = self.current_pattern()
+        for key, (row, pats, group) in self.rows.items():
+            row.setVisible(pats is None or pat in pats)
+        # sin linea arriba en la primera fila visible de cada grupo
+        for group in self._groups:
+            first = True
+            for i in range(group.count()):
+                row = group.itemAt(i).widget()
+                if row is None or row.isHidden():
+                    continue
+                name = "RowFirst" if first else "Row"
+                if row.objectName() != name:
+                    row.setObjectName(name)
+                    row.style().unpolish(row)
+                    row.style().polish(row)
+                first = False
+        lab = self.rows["length"][0].findChild(QtWidgets.QLabel)
+        lab.setText({"standard": "Max length", "basket": "Block size"}.get(pat, "Length"))
+
+    def _refresh_selection(self):
+        try:
+            n = sum(1 for x in rt.selection if _is_surface(x))
+            self.sel_label.setText("%d surface%s selected" % (n, "" if n == 1 else "s") if n else "No surface selected")
+        except Exception:
+            self._sel_timer.stop()
 
     # -- acciones
     def _log(self, text):
@@ -481,18 +872,16 @@ class TabladoDialog(QtWidgets.QDialog):
     def on_generate(self):
         nodes = list(rt.selection)
         if not nodes:
-            self.status.setText("Selecciona una o mas superficies.")
+            self.status.setText("Select one or more surfaces.")
             return
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         try:
-            created, errors = generate(nodes, self.get_params(),
-                                       to_poly=self.to_poly.isChecked(),
+            created, errors = generate(nodes, self.get_params(), to_poly=self.to_poly.isChecked(),
                                        hide_source=self.hide_src.isChecked(),
-                                       copy_material=self.copy_mat.isChecked(),
-                                       log=self._log)
+                                       copy_material=self.copy_mat.isChecked(), log=self._log)
         finally:
             QtWidgets.QApplication.restoreOverrideCursor()
-        msg = "%d objeto(s) generado(s)." % len(created)
+        msg = "%d floor%s created." % (len(created), "" if len(created) == 1 else "s")
         if errors:
             msg += "\n" + "\n".join(errors)
             QtWidgets.QMessageBox.warning(self, "Tablado", "\n".join(errors))
@@ -504,38 +893,49 @@ class TabladoDialog(QtWidgets.QDialog):
             p = params_from_node(n)
             if p:
                 self.set_params(p)
-                self.status.setText("Valores leidos de %s." % n.name)
+                self.status.setText("Settings loaded from %s." % n.name)
                 return
-        self.status.setText("El objeto seleccionado no es un resultado de Tablado.")
+        self.status.setText("The selected object is not a Tablado floor.")
+
+    @_guarded
+    def on_presets_menu(self):
+        m = QtWidgets.QMenu(self)
+        m.setFont(_inter(9))
+        m.addAction("Save preset\u2026", self.on_save_preset)
+        m.addAction("Load preset\u2026", self.on_load_preset)
+        m.addSeparator()
+        m.addAction("Reset to defaults", self.on_defaults)
+        pos = self.presets_btn.mapToGlobal(QtCore.QPoint(0, self.presets_btn.height()))
+        (getattr(m, "exec", None) or m.exec_)(pos)
 
     @_guarded
     def on_update_plugin(self):
         """Igual que REALIZE: git pull en la carpeta clonada y reabrir la ventana
         con el codigo nuevo, sin reiniciar 3ds Max."""
         folder = os.path.dirname(PANEL_FILE or os.path.abspath(__file__))
-        self._log("Buscando actualizaciones...")
+        self._log("Checking for updates\u2026")
         kwargs = {"creationflags": 0x08000000} if os.name == "nt" else {}  # sin ventana de consola
         try:
             res = subprocess.run(["git", "pull", "--ff-only"], cwd=folder, stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=90, **kwargs)
         except (IOError, OSError):
-            self.status.setText("No se encontro Git. Instala 'Git for Windows' (git-scm.com) y vuelve a intentar.")
+            self.status.setText("Git was not found. Install Git for Windows (git-scm.com) and try again.")
             return
         except subprocess.TimeoutExpired:
-            self.status.setText("GitHub no respondio. Prueba de nuevo o usa 'git pull' en la consola.")
+            self.status.setText("GitHub did not respond. Try again, or run 'git pull' in a console.")
             return
         out = res.stdout.decode("utf-8", "replace").strip()
         if res.returncode != 0:
             if "not a git repository" in out:
-                self.status.setText("La carpeta %s no esta conectada a GitHub (se descargo como ZIP). "
-                                    "Instalala una vez con 'git clone' para actualizar desde aqui." % folder)
+                self.status.setText("%s is not linked to GitHub (it was downloaded as a ZIP). "
+                                    "Install it once with 'git clone' to update from here." % folder)
             else:
-                self.status.setText("No se pudo actualizar: %s" % (out.splitlines()[-1] if out else res.returncode))
+                self.status.setText("Could not update: %s" % (out.splitlines()[-1] if out else res.returncode))
             return
         if "Already up to date" in out or "Ya est" in out:
-            self.status.setText("Ya tienes la ultima version (v%s)." % core.__version__)
+            self.status.setText("You already have the latest version (v%s)." % core.__version__)
             return
-        self._log("Actualizado. Reabriendo...")
+        self._log("Updated. Reopening\u2026")
         import builtins
         builtins._tablado_params = self.get_params()   # conservar los valores en la ventana nueva
         QtCore.QTimer.singleShot(300, lambda: _reopen(self))
@@ -543,10 +943,11 @@ class TabladoDialog(QtWidgets.QDialog):
     @_guarded
     def on_defaults(self):
         self.set_params(default_params())
+        self.status.setText("Defaults restored.")
 
     @_guarded
     def on_save_preset(self):
-        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Guardar preset", "", "Preset Tablado (*.json)")
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save preset", "", "Tablado preset (*.json)")
         if not path:
             return
         p = self.get_params()
@@ -556,25 +957,32 @@ class TabladoDialog(QtWidgets.QDialog):
         p["_units"] = "cm"
         with open(path, "w") as f:
             json.dump(p, f, indent=2, sort_keys=True)
-        self.status.setText("Preset guardado.")
+        self.status.setText("Preset saved.")
 
     @_guarded
     def on_load_preset(self):
-        path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Cargar preset", "", "Preset Tablado (*.json)")
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Load preset", "", "Tablado preset (*.json)")
         if not path:
             return
         try:
             with open(path) as f:
                 p = json.load(f)
         except (IOError, ValueError) as e:
-            QtWidgets.QMessageBox.warning(self, "Tablado", "No se pudo leer el preset: %s" % e)
+            QtWidgets.QMessageBox.warning(self, "Tablado", "Could not read the preset: %s" % e)
             return
         k = _units_per_cm()
         for key in LENGTH_KEYS:
             if key in p:
                 p[key] = float(p[key]) * k
         self.set_params(p)
-        self.status.setText("Preset cargado.")
+        self.status.setText("Preset loaded.")
+
+    def closeEvent(self, event):
+        try:
+            self._sel_timer.stop()
+        except RuntimeError:
+            pass
+        super(TabladoDialog, self).closeEvent(event)
 
 
 PANEL_FILE = None   # lo fija tablado_panel.py al abrirse
@@ -589,8 +997,8 @@ def _reopen(current=None):
         traceback.print_exc()
         if current is not None:
             try:
-                current.status.setText("Actualizado, pero no se pudo reabrir solo (%s). "
-                                       "Cierrala y abrela con el boton Tablado." % exc)
+                current.status.setText("Updated, but the window could not reopen by itself (%s). "
+                                       "Close it and open it with the Tablado button." % exc)
             except RuntimeError:
                 pass
 
@@ -611,7 +1019,7 @@ def show():
     if params:
         dlg.set_params(params)
         builtins._tablado_params = None
-        dlg.status.setText("Actualizado a la version %s." % core.__version__)
+        dlg.status.setText("Updated to version %s." % core.__version__)
     dlg.show()
     builtins._tablado_dialog = dlg
     return dlg

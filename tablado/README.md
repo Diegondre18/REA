@@ -39,6 +39,16 @@ al pie de la ventana. Solo hay que volver a correr `install_tablado.ms` si mueve
 
 Todo se puede deshacer con Ctrl+Z.
 
+### Interfaz
+Ventana en inglés con la marca scene (dirección A: grupos tipo iOS, tema oscuro). Las tipografías Inter y
+Syne van en `fonts/` (licencia OFL) y se registran una sola vez por sesión, compartidas con REALIZE.
+
+### Bisel
+**Bevel edges** baja las aristas superiores de cada tabla: 1 segmento = chaflán recto, 2 o más =
+redondeado. *All edges* incluye las cabezas; *Long edges* solo los costados largos. Si el bisel es
+más grande que la tabla, se reduce solo. Las tablas cortadas contra el borde de la superficie quedan
+sin bisel en ese corte, como un piso real contra el muro.
+
 ### Patrones
 Standard (tablas corridas con largo y desfase aleatorios), espiga, chevron, cesto y hexágono.
 
@@ -64,7 +74,6 @@ recortan solas en los bordes y en los huecos. El grosor sigue la normal de la su
 - Superficies que se cierran sobre sí mismas (un cilindro completo) pueden repetir
   tablas en la costura.
 - Los vértices de la superficie deben estar soldados; si no, cada cara queda como pieza aparte.
-- Aún no hace bisel en las tablas: usa un modificador Chamfer sobre el resultado.
 - No es un modificador "vivo": se regenera con el botón.
 
 ## Archivos
@@ -72,6 +81,7 @@ recortan solas en los bordes y en los huecos. El grosor sigue la normal de la su
 |---|---|
 | `tablado_core.py` | Geometría (Python puro, sin 3ds Max) |
 | `tablado_max.py` | Ventana e integración con 3ds Max |
+| `fonts/` | Inter y Syne (OFL) |
 | `tablado_panel.py` | Abre la ventana (recarga el código cada vez) |
 | `install_tablado.ms` | Crea el botón en 3ds Max |
 | `tests/` | Pruebas que corren fuera de 3ds Max (`python3 tests/test_core.py`) |

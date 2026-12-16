@@ -110,14 +110,13 @@ class _Undo(object):
 
 pymxs.undo = _Undo
 sys.modules["pymxs"] = pymxs
+from unittest import mock  # noqa: E402
 qt = types.ModuleType("PySide2")
-qt.QtCore = types.ModuleType("QtCore")
-w = types.ModuleType("QtWidgets")
-w.QDialog = object
-qt.QtWidgets = w
+for _sub in ("QtCore", "QtWidgets", "QtGui"):
+    setattr(qt, _sub, mock.MagicMock())
+    sys.modules["PySide2." + _sub] = getattr(qt, _sub)
 sys.modules["PySide2"] = qt
-sys.modules["PySide2.QtCore"] = qt.QtCore
-sys.modules["PySide2.QtWidgets"] = w
+sys.modules.setdefault("PySide6", None)   # fuerza el camino PySide2 simulado
 
 import tablado_max as tm  # noqa: E402
 
@@ -140,5 +139,5 @@ assert tm.params_from_node(created2[0])["pattern"] == "herringbone"
 assert len([n for n in rt.objects if n.name == "Piso_Tablado"]) == 1
 # error claro con valores invalidos
 _, errors = tm.generate([a], dict(p, width=0.0))
-assert errors and "ancho" in errors[0], errors
+assert errors and "width" in errors[0], errors
 print("ok: capa de 3ds Max (simulada)")

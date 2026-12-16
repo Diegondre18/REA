@@ -225,6 +225,26 @@ def run():
         mids = set(res.mat_ids)
         ok(mids <= {1, 2, 3, 4}, "  IDs de material %s" % sorted(mids))
 
+    print("Bisel (chaflan y redondeado, todas las aristas o solo largas):")
+    vp, tp = plane()
+    for segs in (1, 3):
+        for ends in (True, False):
+            for pat in tc.PATTERNS:
+                res = tc.build_floor(vp, tp, dict(pattern=pat, length=90.0, width=12.0, thickness=2.0,
+                                                  bevel=True, bevel_size=0.4, bevel_segments=segs,
+                                                  bevel_ends=ends, direction=30.0, rotation_var=0.5))
+                zs = [res.verts[3 * i + 2] for i in range(res.num_verts)]
+                tops = sorted(set(round(z, 6) for z in zs if z > 1e-9))
+                ok(check_closed(res) == 0 and check_finite(res) and abs(max(zs) - 2.0) < 1e-6
+                   and abs(min(tops) - 1.6) < 1e-6,
+                   "%-11s segs=%d ends=%-5s cerrado, alto %.2f, arista %.2f, %d caras"
+                   % (pat, segs, ends, max(zs), min(tops), res.num_faces))
+    res = tc.build_floor(v, t, dict(length=90.0, width=12.0, thickness=1.5, bevel=True,
+                                    bevel_size=0.3, bevel_segments=2, mat_ids=3))
+    ok(check_closed(res) == 0, "bisel sobre la media cana: tablas cerradas")
+    res = tc.build_floor(vp, tp, dict(length=90.0, width=2.0, thickness=2.0, bevel=True, bevel_size=1.5))
+    ok(check_closed(res) == 0 and res.boards > 0, "bisel mas grande que la tabla: se reduce solo")
+
     print("Determinismo (misma semilla = mismo resultado):")
     r1 = tc.build_floor(v, t, dict(length=90.0, width=12.0, rotation_var=2.0))
     r2 = tc.build_floor(v, t, dict(length=90.0, width=12.0, rotation_var=2.0))

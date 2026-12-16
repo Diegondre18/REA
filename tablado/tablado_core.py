@@ -26,7 +26,7 @@ import math
 import random
 from collections import deque
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
 
 PATTERNS = ("standard", "herringbone", "chevron", "basket", "hexagon")
 
@@ -58,6 +58,10 @@ DEFAULTS = {
     "mat_ids": 1,             # IDs de material aleatorios 1..N
     "seed": 12345,
     "max_boards": 20000,
+    "bevel": False,           # bisel en las aristas superiores de cada tabla
+    "bevel_size": 0.3,        # tamano del bisel
+    "bevel_segments": 1,      # 1 = chaflan recto, 2+ = redondeado
+    "bevel_ends": True,       # True: todas las aristas; False: solo las largas
 }
 
 
@@ -135,25 +139,28 @@ def merge_params(params=None):
         elif isinstance(v, float):
             p[k] = float(p[k])
     if p["pattern"] not in PATTERNS:
-        raise TabladoError("Patron desconocido: %s" % p["pattern"])
+        raise TabladoError("Unknown pattern: %s" % p["pattern"])
     if p["length"] <= 0 or p["width"] <= 0:
-        raise TabladoError("El largo y el ancho de la tabla deben ser mayores que 0.")
+        raise TabladoError("Board length and width must be greater than 0.")
     if p["gap_length"] < 0 or p["gap_width"] < 0:
-        raise TabladoError("Las juntas no pueden ser negativas.")
+        raise TabladoError("Gaps cannot be negative.")
     if p["gap_length"] >= p["length"] or p["gap_width"] >= p["width"]:
-        raise TabladoError("Las juntas son mas grandes que la tabla.")
+        raise TabladoError("The gaps are larger than the board.")
     if p["thickness"] < 0 or p["height_var"] < 0:
-        raise TabladoError("El grosor no puede ser negativo.")
+        raise TabladoError("Thickness cannot be negative.")
     if p["uv_size"] <= 0:
-        raise TabladoError("El tamano de textura (UV) debe ser mayor que 0.")
+        raise TabladoError("Texture size must be greater than 0.")
     if p["pattern"] == "chevron" and not (5.0 <= p["chevron_angle"] <= 80.0):
-        raise TabladoError("El angulo de chevron debe estar entre 5 y 80 grados.")
+        raise TabladoError("Chevron angle must be between 5 and 80 degrees.")
     if p["pattern"] == "basket" and p["basket_boards"] < 1:
-        raise TabladoError("El cesto necesita al menos 1 tabla por bloque.")
+        raise TabladoError("Basket weave needs at least 1 board per block.")
     if p["pattern"] == "hexagon" and p["hex_radius"] <= 0:
-        raise TabladoError("El radio del hexagono debe ser mayor que 0.")
+        raise TabladoError("Hexagon radius must be greater than 0.")
     p["mat_ids"] = max(1, p["mat_ids"])
     p["max_boards"] = max(1, p["max_boards"])
+    if p["bevel_size"] < 0:
+        raise TabladoError("Bevel size cannot be negative.")
+    p["bevel_segments"] = max(1, min(8, p["bevel_segments"]))
     if p["row_offset_max"] < p["row_offset_min"]:
         p["row_offset_min"], p["row_offset_max"] = p["row_offset_max"], p["row_offset_min"]
     return p
@@ -442,7 +449,7 @@ def _gen_herringbone(bb, p):
     L, W = p["length"], p["width"]
     gl, gw = p["gap_length"], p["gap_width"]
     if L <= W:
-        raise TabladoError("En espiga el largo debe ser mayor que el ancho.")
+        raise TabladoError("Herringbone needs a length greater than the width.")
     corners = ((xmin, ymin), (xmax, ymin), (xmax, ymax), (xmin, ymax))
     iis = [(x + y) / (2.0 * W) for x, y in corners]
     jjs = [(x - y) / (2.0 * L) for x, y in corners]
@@ -506,7 +513,7 @@ def _gen_basket(bb, p):
     w = S / n
     gl, gw = p["gap_length"], p["gap_width"]
     if gw >= w:
-        raise TabladoError("En cesto la junta es mas ancha que cada tabla (largo / tablas por bloque).")
+        raise TabladoError("In basket weave the gap is wider than each board (block size / boards per block).")
     a0, a1 = int(math.floor(xmin / S)) - 1, int(math.ceil(xmax / S)) + 1
     b0, b1 = int(math.floor(ymin / S)) - 1, int(math.ceil(ymax / S)) + 1
     half = math.pi * 0.5
@@ -642,7 +649,7 @@ def build_floor(verts, tris, params=None, progress=None):
     nv = len(verts)
     tris = [t for t in tris if len(set(t)) == 3 and all(0 <= i < nv for i in t)]
     if not tris:
-        raise TabladoError("La superficie no tiene caras.")
+        raise TabladoError("The surface has no faces.")
 
     patches = unfold(verts, tris, p["max_angle"], p["flip"])
     res = FloorResult()
@@ -662,8 +669,8 @@ def build_floor(verts, tris, params=None, progress=None):
             est += abs(_area2(t))
     if est / cell_area > p["max_boards"] * 1.2:
         raise TabladoError(
-            "Se crearian unas %d tablas y el maximo es %d. Sube 'Max. tablas' "
-            "o usa tablas mas grandes." % (int(est / cell_area), p["max_boards"]))
+            "This would create about %d boards and the limit is %d. Raise 'Max boards' "
+            "or use larger boards." % (int(est / cell_area), p["max_boards"]))
 
     uvs = p["uv_size"]
     for pi, patch in enumerate(patches):
@@ -704,25 +711,87 @@ def build_floor(verts, tris, params=None, progress=None):
             by1 = max(q[1] for q in poly)
             if bx1 < pbb[0] or bx0 > pbb[2] or by1 < pbb[1] or by0 > pbb[3]:
                 continue
+            regions, bev = _bevel_regions(poly, p, qeps)
             pieces = []
             for ti in grid.query(bx0, by0, bx1, by1):
-                piece = _clip_tri(poly, patch.uv[ti])
-                if len(piece) >= 3 and _area2(piece) > qeps * qeps:
-                    pieces.append((ti, piece))
+                for reg in regions:
+                    piece = _clip_tri(reg, patch.uv[ti])
+                    if len(piece) >= 3 and _area2(piece) > qeps * qeps:
+                        pieces.append((ti, piece))
             if not pieces:
                 continue
             res.boards += 1
             if res.boards > p["max_boards"]:
                 raise TabladoError(
-                    "Se paso el maximo de %d tablas. Sube 'Max. tablas' o usa "
-                    "tablas mas grandes." % p["max_boards"])
-            _emit_board(res, verts, patch, pieces, center, ang, rng, p, qeps, uvs)
+                    "More than %d boards. Raise 'Max boards' or use "
+                    "larger boards." % p["max_boards"])
+            _emit_board(res, verts, patch, pieces, center, ang, rng, p, qeps, uvs, bev)
         if progress:
             progress(pi + 1, len(patches))
     return res
 
 
-def _emit_board(res, verts, patch, pieces, center, ang, rng, p, qeps, uvs):
+def _bevel_regions(poly, p, qeps):
+    """Divide la tabla en regiones convexas para el bisel: el centro plano y
+    una franja (o varias, si es redondeado) a lo largo de cada arista.
+    Devuelve (regiones, bisel) con bisel = (tamano, segmentos, aristas) o None."""
+    b = p["bevel_size"]
+    if not p["bevel"] or b <= 0 or p["thickness"] <= 0:
+        return [poly], None
+    b = min(b, p["thickness"] * 0.95)
+    n = len(poly)
+    lens = [math.hypot(poly[(i + 1) % n][0] - poly[i][0], poly[(i + 1) % n][1] - poly[i][1]) for i in range(n)]
+    longest = max(lens)
+    # aristas con bisel: todas, o solo las largas (las cabezas son las cortas)
+    on = [1.0 if (p["bevel_ends"] or l > 0.6 * longest) else 0.0 for l in lens]
+    segs = p["bevel_segments"]
+    for _ in range(4):
+        dists = [b * (1.0 - math.cos(0.5 * math.pi * k / segs)) if segs > 1 else b * k for k in range(segs + 1)]
+        rings = [list(poly)]
+        ok = True
+        for d in dists[1:]:
+            r = _inset(poly, [d * o for o in on])
+            if r is None:
+                ok = False
+                break
+            rings.append(r)
+        if ok:
+            break
+        b *= 0.5   # tabla muy angosta para ese bisel: se reduce
+    else:
+        return [poly], None
+    regions = [rings[-1]]
+    for k in range(segs):
+        outer, inner = rings[k], rings[k + 1]
+        for i in range(n):
+            if not on[i]:
+                continue
+            j = (i + 1) % n
+            q = [outer[i], outer[j], inner[j], inner[i]]
+            if _area2(q) > qeps * qeps:
+                regions.append(q)
+    edges = [(poly[i], poly[(i + 1) % n]) for i in range(n) if on[i]]
+    return regions, (b, segs, edges)
+
+
+def _bevel_drop(P, bev):
+    """Cuanto baja la cara superior en el punto P por el bisel (0 en el centro)."""
+    b, segs, edges = bev
+    d = b
+    for (a, c) in edges:
+        ex, ey = c[0] - a[0], c[1] - a[1]
+        l2 = ex * ex + ey * ey
+        t = ((P[0] - a[0]) * ex + (P[1] - a[1]) * ey) / l2 if l2 > 0 else 0.0
+        t = max(0.0, min(1.0, t))
+        dd = math.hypot(P[0] - a[0] - ex * t, P[1] - a[1] - ey * t)
+        if dd < d:
+            d = dd
+    if segs == 1:
+        return b - d
+    return b - math.sqrt(max(0.0, b * b - (b - d) * (b - d)))
+
+
+def _emit_board(res, verts, patch, pieces, center, ang, rng, p, qeps, uvs, bev=None):
     # --- soldar vertices de los pedazos (clave = posicion 2D cuantizada)
     key_idx = {}
     pos2 = []
@@ -801,8 +870,9 @@ def _emit_board(res, verts, patch, pieces, center, ang, rng, p, qeps, uvs):
     for q in pos3:
         res.verts.extend(q)
     if solid:
-        for q, n in zip(pos3, nrm3):
-            res.verts.extend((q[0] + n[0] * thick, q[1] + n[1] * thick, q[2] + n[2] * thick))
+        for P, q, n in zip(pos2, pos3, nrm3):
+            h = thick - (_bevel_drop(P, bev) if bev else 0.0)
+            res.verts.extend((q[0] + n[0] * h, q[1] + n[1] * h, q[2] + n[2] * h))
     for u, v in uv:
         res.map_verts.extend((u, v, 0.0))
 
