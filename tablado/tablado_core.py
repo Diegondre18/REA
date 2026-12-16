@@ -26,7 +26,7 @@ import math
 import random
 from collections import deque
 
-__version__ = "0.4.4"
+__version__ = "0.5.0"
 
 PATTERNS = ("standard", "herringbone", "chevron", "basket", "hexagon")
 
@@ -62,7 +62,32 @@ DEFAULTS = {
     "bevel_size": 0.3,        # tamano del bisel
     "bevel_segments": 1,      # 1 = chaflan recto, 2+ = redondeado
     "bevel_ends": True,       # True: todas las aristas; False: solo las largas
+    # --- ajustes al estilo de los generadores de piso clasicos
+    "width_min": 0.0,         # standard: ancho minimo por fila (0 = ancho fijo)
+    "length_spread": 0.5,     # reparto entre min y max: 0.5 parejo, menos = cerca del min
+    "width_spread": 0.5,
+    "herringbone_boards": 1,  # espiga: tablas paralelas por brazo (2 = espiga doble)
+    "bevel_outline": 0.0,     # bisel: entrada horizontal (0 = igual a la altura)
+    "rot_min": 0.0,           # variacion por tabla (se aplica con signo aleatorio)
+    "rot_max": 0.0,           # grados
+    "rot_spread": 0.5,
+    "shift_x_min": 0.0,       # desplazamiento por tabla a lo largo
+    "shift_x_max": 0.0,
+    "shift_x_spread": 0.5,
+    "shift_y_min": 0.0,       # desplazamiento por tabla a lo ancho
+    "shift_y_max": 0.0,
+    "shift_y_spread": 0.5,
+    "tilt_min": 0.0,          # inclinacion por tabla, grados
+    "tilt_max": 0.0,
+    "tilt_spread": 0.5,
+    "scale": 100.0,           # escala del patron, %
+    "uv_flip_u": None,        # None = usar uv_random_flip / uv_random_offset
+    "uv_flip_v": None,
+    "uv_offset_u": None,
+    "uv_offset_v": None,
 }
+
+SCALED_KEYS = ("length", "length_min", "width", "width_min", "hex_radius")
 
 
 class TabladoError(Exception):
@@ -119,6 +144,27 @@ def _area2(poly):
     return 0.5 * s
 
 
+def _pick(u, lo, hi, spread=0.5):
+    """Valor entre lo y hi a partir de u en [0,1). spread 0.5 = parejo;
+    menos = mas valores cerca de lo; mas = cerca de hi."""
+    if hi <= lo:
+        return hi
+    e = 2.0 ** ((0.5 - spread) * 4.0)
+    return lo + (hi - lo) * (u ** e)
+
+
+def _vary(rng, lo, hi, spread):
+    """Variacion por tabla: magnitud entre lo y hi, con signo aleatorio."""
+    lo, hi = abs(lo), abs(hi)
+    if hi < lo:
+        lo, hi = hi, lo
+    u = rng.random()
+    sign = -1.0 if rng.random() < 0.5 else 1.0
+    if hi <= 0:
+        return 0.0
+    return sign * _pick(u, lo, hi, spread)
+
+
 def _rot2(p, c, s):
     return (p[0] * c - p[1] * s, p[0] * s + p[1] * c)
 
@@ -132,7 +178,9 @@ def merge_params(params=None):
             if k in DEFAULTS:
                 p[k] = v
     for k, v in DEFAULTS.items():
-        if isinstance(v, bool):
+        if v is None:
+            p[k] = None if p[k] is None else bool(p[k])
+        elif isinstance(v, bool):
             p[k] = bool(p[k])
         elif isinstance(v, int):
             p[k] = int(round(float(p[k])))
@@ -140,6 +188,21 @@ def merge_params(params=None):
             p[k] = float(p[k])
     if p["pattern"] not in PATTERNS:
         raise TabladoError("Unknown pattern: %s" % p["pattern"])
+    if p["scale"] <= 0:
+        raise TabladoError("Scale must be greater than 0.")
+    if p["scale"] != 100.0:
+        for k in SCALED_KEYS:
+            p[k] = p[k] * p["scale"] / 100.0
+    # compatibilidad: rotation_var (+/-) equivale a rot_max
+    if p["rotation_var"] > 0 and p["rot_max"] == 0:
+        p["rot_max"] = abs(p["rotation_var"])
+    for k, old in (("uv_flip_u", "uv_random_flip"), ("uv_flip_v", "uv_random_flip"),
+                   ("uv_offset_u", "uv_random_offset"), ("uv_offset_v", "uv_random_offset")):
+        if p[k] is None:
+            p[k] = p[old]
+    for k in ("length_spread", "width_spread", "rot_spread", "shift_x_spread", "shift_y_spread", "tilt_spread"):
+        p[k] = max(0.0, min(1.0, p[k]))
+    p["herringbone_boards"] = max(1, p["herringbone_boards"])
     if p["length"] <= 0 or p["width"] <= 0:
         raise TabladoError("Board length and width must be greater than 0.")
     if p["gap_length"] < 0 or p["gap_width"] < 0:
@@ -405,11 +468,35 @@ def _gen_standard(bb, p):
     L = p["length"]
     Lmin = p["length_min"] if 0 < p["length_min"] < L else L
     W = p["width"]
+    Wmin = p["width_min"] if 0 < p["width_min"] < W else W
     gl, gw = p["gap_length"], p["gap_width"]
     omin, omax = p["row_offset_min"] / 100.0, p["row_offset_max"] / 100.0
     seed = p["seed"]
-    r0 = int(math.floor(ymin / W)) - 1
-    r1 = int(math.ceil(ymax / W)) + 1
+
+    def row_w(r):
+        if Wmin >= W:
+            return W
+        return _pick(_rng(seed, 3, r).random(), Wmin, W, p["width_spread"])
+
+    # filas ancladas en y = 0 (con ancho aleatorio, cada fila arranca donde
+    # termina la anterior)
+    rows = []
+    y, r = 0.0, 0
+    while y < ymax + W:
+        w = row_w(r)
+        if y + w > ymin - W:
+            rows.append((r, y, w))
+        y += w
+        r += 1
+    y, r = 0.0, -1
+    while y > ymin - W:
+        w = row_w(r)
+        y -= w
+        if y < ymax + W:
+            rows.append((r, y, w))
+        r -= 1
+    r0 = min(q[0] for q in rows)
+    r1 = max(q[0] for q in rows)
 
     def delta(r):
         return _rng(seed, 1, r).uniform(omin, omax) * L
@@ -417,72 +504,79 @@ def _gen_standard(bb, p):
     # desfase acumulado anclado en la fila 0: el patron no salta si cambia
     # el tamano de la superficie
     shifts = {0: 0.0}
-    for r in range(1, max(r1, 0) + 1):
-        shifts[r] = (shifts[r - 1] + delta(r)) % L
-    for r in range(-1, min(r0, 0) - 1, -1):
-        shifts[r] = (shifts[r + 1] - delta(r + 1)) % L
+    for k in range(1, max(r1, 0) + 1):
+        shifts[k] = (shifts[k - 1] + delta(k)) % L
+    for k in range(-1, min(r0, 0) - 1, -1):
+        shifts[k] = (shifts[k + 1] - delta(k + 1)) % L
+
+    def blen(r, j):
+        if Lmin >= L:
+            return L
+        return _pick(_rng(seed, 2, r, j).random(), Lmin, L, p["length_spread"])
 
     out = []
-    for r in range(r0, r1 + 1):
-        y = r * W
+    for r, y, w in rows:
         x0 = shifts[r]
-        # hacia la derecha
+        cy = y + w * 0.5
         x = x0
         j = 0
         while x < xmax:
-            l = _rng(seed, 2, r, j).uniform(Lmin, L)
+            l = blen(r, j)
             if x + l > xmin:
-                b = _rect_board(x + l * 0.5, y + W * 0.5, l, W, 0.0, gl, gw)
+                b = _rect_board(x + l * 0.5, cy, l, w, 0.0, gl, gw)
                 if b:
-                    out.append((b, (x + l * 0.5, y + W * 0.5), 0.0, (r, j)))
+                    out.append((b, (x + l * 0.5, cy), 0.0, (r, j)))
             x += l
             j += 1
-        # hacia la izquierda
         x = x0
         j = -1
         while x > xmin:
-            l = _rng(seed, 2, r, j).uniform(Lmin, L)
+            l = blen(r, j)
             if x - l < xmax:
-                b = _rect_board(x - l * 0.5, y + W * 0.5, l, W, 0.0, gl, gw)
+                b = _rect_board(x - l * 0.5, cy, l, w, 0.0, gl, gw)
                 if b:
-                    out.append((b, (x - l * 0.5, y + W * 0.5), 0.0, (r, j)))
+                    out.append((b, (x - l * 0.5, cy), 0.0, (r, j)))
             x -= l
             j -= 1
     return out
 
 
 def _gen_herringbone(bb, p):
-    # Pareja: tabla horizontal [0,L]x[0,W] y vertical [0,W]x[W,W+L].
-    # Red: v1 = (W, W), v2 = (L, -L).
+    # Pareja de brazos: horizontal [0,L]x[0,A] y vertical [0,A]x[A,A+L], con
+    # A = n tablas de ancho W (n = tablas paralelas; 1 = espiga simple).
+    # Red: v1 = (A, A), v2 = (L, -L).
     xmin, ymin, xmax, ymax = bb
     L, W = p["length"], p["width"]
+    n = p["herringbone_boards"]
+    A = n * W
     gl, gw = p["gap_length"], p["gap_width"]
-    if L <= W:
-        raise TabladoError("Herringbone needs a length greater than the width.")
+    if L <= A:
+        raise TabladoError("Herringbone needs a length greater than the width of each arm "
+                           "(width x parallel boards).")
     corners = ((xmin, ymin), (xmax, ymin), (xmax, ymax), (xmin, ymax))
-    iis = [(x + y) / (2.0 * W) for x, y in corners]
+    iis = [(x + y) / (2.0 * A) for x, y in corners]
     jjs = [(x - y) / (2.0 * L) for x, y in corners]
-    mi = int(math.ceil(L / W)) + 2   # una tabla se aleja hasta L del origen de su pareja
+    mi = int(math.ceil(L / A)) + 2   # una tabla se aleja hasta L del origen de su pareja
     i0, i1 = int(math.floor(min(iis))) - mi, int(math.ceil(max(iis))) + mi
     j0, j1 = int(math.floor(min(jjs))) - 2, int(math.ceil(max(jjs))) + 2
     out = []
     half = math.pi * 0.5
+    m = L + A
     for i in range(i0, i1 + 1):
         for j in range(j0, j1 + 1):
-            ox = i * W + j * L
-            oy = i * W - j * L
-            # horizontal
-            cx, cy = ox + L * 0.5, oy + W * 0.5
-            if xmin - L < cx < xmax + L and ymin - L < cy < ymax + L:
+            ox = i * A + j * L
+            oy = i * A - j * L
+            if not (xmin - m < ox < xmax + m and ymin - m < oy < ymax + m):
+                continue
+            for k in range(n):
+                cx, cy = ox + L * 0.5, oy + (k + 0.5) * W
                 b = _rect_board(cx, cy, L, W, 0.0, gl, gw)
                 if b:
-                    out.append((b, (cx, cy), 0.0, (i, j, 0)))
-            # vertical
-            cx, cy = ox + W * 0.5, oy + W + L * 0.5
-            if xmin - L < cx < xmax + L and ymin - L < cy < ymax + L:
+                    out.append((b, (cx, cy), 0.0, (i, j, 0, k)))
+                cx, cy = ox + (k + 0.5) * W, oy + A + L * 0.5
                 b = _rect_board(cx, cy, L, W, half, gl, gw)
                 if b:
-                    out.append((b, (cx, cy), half, (i, j, 1)))
+                    out.append((b, (cx, cy), half, (i, j, 1, k)))
     return out
 
 
@@ -672,7 +766,9 @@ def build_floor(verts, tris, params=None, progress=None, up=(0.0, 0.0, 1.0), ref
     dir_r = math.radians(p["direction"])
     dc, ds = math.cos(dir_r), math.sin(dir_r)
     ox, oy = p["offset_x"], p["offset_y"]
-    rot_var = math.radians(abs(p["rotation_var"]))
+    has_rot = p["rot_max"] > 0 or p["rot_min"] > 0
+    has_shift = any(p[k] for k in ("shift_x_min", "shift_x_max", "shift_y_min", "shift_y_max"))
+    has_tilt = p["tilt_max"] > 0 or p["tilt_min"] > 0
     gen = _GENERATORS[p["pattern"]]
     cell_area = _cell_area(p)
 
@@ -711,14 +807,22 @@ def build_floor(verts, tris, params=None, progress=None, up=(0.0, 0.0, 1.0), ref
             cx, cy = center
             center = (cx * dc - cy * ds + ox, cx * ds + cy * dc + oy)
             ang = ang + dir_r
-            if rot_var > 0:
-                a = rng.uniform(-rot_var, rot_var)
+            if has_shift:
+                sx = _vary(rng, p["shift_x_min"], p["shift_x_max"], p["shift_x_spread"])
+                sy = _vary(rng, p["shift_y_min"], p["shift_y_max"], p["shift_y_spread"])
+                ca, sa = math.cos(ang), math.sin(ang)
+                dx, dy = sx * ca - sy * sa, sx * sa + sy * ca
+                poly = [(x + dx, y + dy) for x, y in poly]
+                center = (center[0] + dx, center[1] + dy)
+            if has_rot:
+                a = math.radians(_vary(rng, p["rot_min"], p["rot_max"], p["rot_spread"]))
                 c, s = math.cos(a), math.sin(a)
                 poly = [(center[0] + (x - center[0]) * c - (y - center[1]) * s,
                          center[1] + (x - center[0]) * s + (y - center[1]) * c) for x, y in poly]
                 ang += a
             else:
                 rng.random()
+            tilt = math.radians(_vary(rng, p["tilt_min"], p["tilt_max"], p["tilt_spread"])) if has_tilt else 0.0
             bx0 = min(q[0] for q in poly)
             bx1 = max(q[0] for q in poly)
             by0 = min(q[1] for q in poly)
@@ -739,7 +843,7 @@ def build_floor(verts, tris, params=None, progress=None, up=(0.0, 0.0, 1.0), ref
                 raise TabladoError(
                     "More than %d boards. Raise 'Max boards' or use "
                     "larger boards." % p["max_boards"])
-            _emit_board(res, verts, patch, pieces, center, ang, rng, p, qeps, uvs, bev)
+            _emit_board(res, verts, patch, pieces, center, ang, rng, p, qeps, uvs, bev, tilt)
         if progress:
             progress(pi + 1, len(patches))
     return res
@@ -748,11 +852,12 @@ def build_floor(verts, tris, params=None, progress=None, up=(0.0, 0.0, 1.0), ref
 def _bevel_regions(poly, p, qeps):
     """Divide la tabla en regiones convexas para el bisel: el centro plano y
     una franja (o varias, si es redondeado) a lo largo de cada arista.
-    Devuelve (regiones, bisel) con bisel = (tamano, segmentos, aristas) o None."""
-    b = p["bevel_size"]
-    if not p["bevel"] or b <= 0 or p["thickness"] <= 0:
+    Devuelve (regiones, bisel) con bisel = (alto, entrada, segmentos, aristas) o None."""
+    bh = p["bevel_size"]
+    if not p["bevel"] or bh <= 0 or p["thickness"] <= 0:
         return [poly], None
-    b = min(b, p["thickness"] * 0.95)
+    bh = min(bh, p["thickness"] * 0.95)
+    bo = p["bevel_outline"] if p["bevel_outline"] > 0 else bh
     n = len(poly)
     lens = [math.hypot(poly[(i + 1) % n][0] - poly[i][0], poly[(i + 1) % n][1] - poly[i][1]) for i in range(n)]
     longest = max(lens)
@@ -760,7 +865,7 @@ def _bevel_regions(poly, p, qeps):
     on = [1.0 if (p["bevel_ends"] or l > 0.6 * longest) else 0.0 for l in lens]
     segs = p["bevel_segments"]
     for _ in range(4):
-        dists = [b * (1.0 - math.cos(0.5 * math.pi * k / segs)) if segs > 1 else b * k for k in range(segs + 1)]
+        dists = [bo * (1.0 - math.cos(0.5 * math.pi * k / segs)) if segs > 1 else bo * k for k in range(segs + 1)]
         rings = [list(poly)]
         ok = True
         for d in dists[1:]:
@@ -771,7 +876,7 @@ def _bevel_regions(poly, p, qeps):
             rings.append(r)
         if ok:
             break
-        b *= 0.5   # tabla muy angosta para ese bisel: se reduce
+        bo *= 0.5   # tabla muy angosta para ese bisel: se reduce
     else:
         return [poly], None
     regions = [rings[-1]]
@@ -785,13 +890,13 @@ def _bevel_regions(poly, p, qeps):
             if _area2(q) > qeps * qeps:
                 regions.append(q)
     edges = [(poly[i], poly[(i + 1) % n]) for i in range(n) if on[i]]
-    return regions, (b, segs, edges)
+    return regions, (bh, bo, segs, edges)
 
 
 def _bevel_drop(P, bev):
     """Cuanto baja la cara superior en el punto P por el bisel (0 en el centro)."""
-    b, segs, edges = bev
-    d = b
+    bh, bo, segs, edges = bev
+    d = bo
     for (a, c) in edges:
         ex, ey = c[0] - a[0], c[1] - a[1]
         l2 = ex * ex + ey * ey
@@ -800,12 +905,13 @@ def _bevel_drop(P, bev):
         dd = math.hypot(P[0] - a[0] - ex * t, P[1] - a[1] - ey * t)
         if dd < d:
             d = dd
+    x = 1.0 - d / bo          # 1 en la arista, 0 donde termina el bisel
     if segs == 1:
-        return b - d
-    return b - math.sqrt(max(0.0, b * b - (b - d) * (b - d)))
+        return bh * x
+    return bh * (1.0 - math.sqrt(max(0.0, 1.0 - x * x)))
 
 
-def _emit_board(res, verts, patch, pieces, center, ang, rng, p, qeps, uvs, bev=None):
+def _emit_board(res, verts, patch, pieces, center, ang, rng, p, qeps, uvs, bev=None, tilt=0.0):
     # --- soldar vertices de los pedazos (clave = posicion 2D cuantizada)
     key_idx = {}
     pos2 = []
@@ -867,10 +973,10 @@ def _emit_board(res, verts, patch, pieces, center, ang, rng, p, qeps, uvs, bev=N
 
     # --- UV de la tabla en su propio eje (la veta sigue la tabla)
     ca, sa = math.cos(-ang), math.sin(-ang)
-    offu = rng.uniform(0.0, uvs) if p["uv_random_offset"] else 0.0
-    offv = rng.uniform(0.0, uvs) if p["uv_random_offset"] else 0.0
-    fu = -1.0 if (p["uv_random_flip"] and rng.random() < 0.5) else 1.0
-    fv = -1.0 if (p["uv_random_flip"] and rng.random() < 0.5) else 1.0
+    offu = rng.uniform(0.0, uvs) if p["uv_offset_u"] else 0.0
+    offv = rng.uniform(0.0, uvs) if p["uv_offset_v"] else 0.0
+    fu = -1.0 if (p["uv_flip_u"] and rng.random() < 0.5) else 1.0
+    fv = -1.0 if (p["uv_flip_v"] and rng.random() < 0.5) else 1.0
     uv = []
     for P in pos2:
         lx, ly = P[0] - center[0], P[1] - center[1]
@@ -884,8 +990,13 @@ def _emit_board(res, verts, patch, pieces, center, ang, rng, p, qeps, uvs, bev=N
     for q in pos3:
         res.verts.extend(q)
     if solid:
+        tt = math.tan(tilt) if tilt else 0.0
         for P, q, n in zip(pos2, pos3, nrm3):
             h = thick - (_bevel_drop(P, bev) if bev else 0.0)
+            if tt:
+                # inclinacion: la cara superior gira sobre el eje largo de la tabla
+                lv = (P[0] - center[0]) * sa + (P[1] - center[1]) * ca
+                h = max(thick * 0.05, h + tt * lv)
             res.verts.extend((q[0] + n[0] * h, q[1] + n[1] * h, q[2] + n[2] * h))
     for u, v in uv:
         res.map_verts.extend((u, v, 0.0))

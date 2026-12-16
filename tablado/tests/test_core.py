@@ -276,6 +276,32 @@ def run():
     res = tc.build_floor(vp, tp, dict(length=90.0, width=2.0, thickness=2.0, bevel=True, bevel_size=1.5))
     ok(check_closed(res) == 0 and res.boards > 0, "bisel mas grande que la tabla: se reduce solo")
 
+    print("Ajustes clasicos (ancho aleatorio, espiga doble, variacion por tabla, escala):")
+    vp, tp = plane()
+    A = mesh_area(vp, tp)
+    res = tc.build_floor(vp, tp, dict(FLAT, length=120.0, length_min=60.0, width=20.0, width_min=8.0,
+                                      width_spread=0.3, length_spread=0.8))
+    ok(abs(res_area(res) - A) / A < 1e-6, "ancho aleatorio por fila cubre la superficie")
+    for n in (2, 3):
+        res = tc.build_floor(vp, tp, dict(FLAT, pattern="herringbone", length=90.0, width=10.0,
+                                          herringbone_boards=n, direction=45.0))
+        ok(abs(res_area(res) - A) / A < 1e-6, "espiga con %d tablas paralelas cubre la superficie" % n)
+    res = tc.build_floor(vp, tp, dict(FLAT, length=50.0, width=10.0, scale=200.0))
+    r2 = tc.build_floor(vp, tp, dict(FLAT, length=100.0, width=20.0))
+    ok(res.verts == r2.verts, "scale 200% = tablas al doble")
+    res = tc.build_floor(vp, tp, dict(length=90.0, width=12.0, thickness=2.0, rot_min=0.2, rot_max=1.0,
+                                      shift_x_min=0.0, shift_x_max=3.0, shift_y_max=0.5,
+                                      tilt_min=0.5, tilt_max=2.0, uv_flip_u=False, uv_offset_v=False))
+    zs = [res.verts[3 * i + 2] for i in range(res.num_verts)]
+    ok(check_closed(res) == 0 and check_finite(res) and max(zs) > 2.0 and min(z for z in zs if z > 1e-9) < 2.0,
+       "rotacion, desplazamiento e inclinacion: tablas cerradas, alturas %.2f..%.2f" % (
+           min(z for z in zs if z > 1e-9), max(zs)))
+    res = tc.build_floor(vp, tp, dict(length=90.0, width=12.0, thickness=2.0, bevel=True,
+                                      bevel_size=0.5, bevel_outline=1.0))
+    zs = sorted(set(round(res.verts[3 * i + 2], 6) for i in range(res.num_verts) if res.verts[3 * i + 2] > 1e-9))
+    ok(check_closed(res) == 0 and abs(zs[0] - 1.5) < 1e-6 and abs(zs[-1] - 2.0) < 1e-6,
+       "bisel alto 0.5 con outline 1.0: arista a %.2f" % zs[0])
+
     print("Determinismo (misma semilla = mismo resultado):")
     r1 = tc.build_floor(v, t, dict(length=90.0, width=12.0, rotation_var=2.0))
     r2 = tc.build_floor(v, t, dict(length=90.0, width=12.0, rotation_var=2.0))

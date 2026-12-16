@@ -1,90 +1,80 @@
 # Tablado
 
-Generador de pisos de tablas para **3ds Max 2021 en adelante**, escrito en Python.
-Funciona sobre superficies **planas y curvas**: un piso que sube en media caña a un muro,
-una rampa, un plano doblado con Bend o FFD, un segmento de cilindro, etc. También
-procesa **varios objetos a la vez**, cada uno en su propia orientación.
+Modificador de pisos de tablas para **3ds Max 2021 en adelante** (scene · @scene.arch).
+Funciona sobre superficies **planas y curvas** (un plano que luego se curva, rampas, medias cañas,
+muros en L, segmentos de cilindro) y como cualquier modificador: se aplica sobre la superficie,
+sus parámetros están en el panel Modify y se actualiza en vivo al mover los spinners.
 
 ![Pisos sobre una media caña](docs/preview_curva.png)
-![Piso y muro en un mismo objeto, y medio cilindro](docs/preview_varios.png)
 
 ## Instalación (Windows, una sola vez)
 
-Mismo método que REALIZE: se descarga con git para poder actualizar desde la propia ventana.
+Mismo método que REALIZE: se descarga con git para poder actualizarlo desde el propio modificador.
 
-1. Necesitas **Git for Windows** (git-scm.com); si ya instalaste REALIZE, ya lo tienes.
+1. Instala **Git for Windows** (git-scm.com) si no lo tienes.
 2. En una consola (`cmd`):
    ```bash
-   git clone -b claude/eager-cray-wwff18 https://github.com/Diegondre18/REA.git %USERPROFILE%\Downloads\Tablado
+   git clone --single-branch -b claude/eager-cray-wwff18 https://github.com/Diegondre18/REA.git %USERPROFILE%\Downloads\Tablado
    ```
 3. En 3ds Max: **Scripting → Run Script…** → `Downloads\Tablado\tablado\install_tablado.ms`.
-4. **Customize → Customize User Interface → Toolbars**, categoría **Tablado**, arrastra el botón a una barra.
 
-También puedes abrir la ventana directamente con **Scripting → Run Script…** → `tablado_panel.py`.
-
-## Actualizar (sin reiniciar 3ds Max)
-
-En la ventana de Tablado pulsa **Actualizar plugin** (abajo a la derecha). Hace `git pull`,
-vuelve a cargar el código y reabre la ventana conservando tus valores. La versión aparece
-al pie de la ventana. Solo hay que volver a correr `install_tablado.ms` si mueves la carpeta.
+El instalador carga el modificador, deja un script de arranque para que esté disponible en cada
+sesión de 3ds Max y crea el botón **Tablado** (categoría *Tablado* en *Customize User Interface*),
+que agrega el modificador a lo seleccionado.
 
 ## Uso
 
-1. Selecciona una o varias superficies (Plane, Editable Poly, un plano con Bend…).
-2. Ajusta los valores y pulsa **Generar / actualizar selección**.
-3. Se crea `<nombre>_Tablado` por cada superficie, con el mismo pivote.
-4. Para cambiar algo: selecciona el resultado (o la superficie), cambia valores y
-   vuelve a generar: el resultado anterior se reemplaza. **Leer del seleccionado**
-   carga en la ventana los valores con los que se hizo un resultado.
+1. Selecciona una superficie (Plane, Editable Poly, un plano con Bend…).
+2. Agrega **Tablado** desde la Modifier List (o con el botón de la barra).
+3. Ajusta los rollouts; el piso se actualiza al mover cada spinner.
 
-Todo se puede deshacer con Ctrl+Z.
+Mientras arrastras un spinner se ve una versión rápida (sin bisel ni UVs); al soltar se construye
+la versión completa. Si una escena es pesada, cambia **Update** a *Manually* y usa el botón *Update*.
 
-### Interfaz
-Ventana en inglés con la marca scene (dirección A: grupos tipo iOS, tema oscuro). Las tipografías Inter y
-Syne van en `fonts/` (licencia OFL) y se registran una sola vez por sesión, compartidas con REALIZE.
+### Rollouts (al estilo de Floor Generator)
+- **Floor Pattern:** Standard, Herringbone (con *Parallel Boards* para espiga doble o triple),
+  Chevron, Basket Weave, Hexagon.
+- **Board Size:**
+  - *Exact size:* largo y ancho exactos de cada tabla (activado por defecto).
+  - *Random range:* con *Use exact size* apagado, el largo va de *Min Length* a *Length* y el ancho
+    de *Min Width* a *Width*, por fila. *Spread* 0.5 = parejo; menos = más tablas cerca del mínimo;
+    más = cerca del máximo.
+  - Grout (juntas) en cabezas y costados, desfase entre filas (%), Extrude (alto) y Bevel
+    (alto, *Outline* = entrada horizontal, segmentos: 1 = chaflán, 2+ = redondeado; todas las
+    aristas o solo las largas).
+- **Variation Per Board:** rotación, desplazamiento X/Y e inclinación (*tilt*) con mínimo, máximo
+  y *Spread*, variación de altura e IDs de material aleatorios.
+- **General:** Scale %, Direction, Seed, Offset X/Y, *Split Angle* (a partir de qué ángulo entre
+  caras se separan las piezas) y *Flip side*.
+- **UV Settings:** canal, tamaño del mapa y volteo/desplazamiento aleatorio en U y V.
+- **Warnings:** máximo de tablas (evita colgar 3ds Max con tablas diminutas).
+- **Update / About:** Always o Manually, estado, versión y **Update plugin**.
 
-### Bisel
-**Bevel edges** baja las aristas superiores de cada tabla: 1 segmento = chaflán recto, 2 o más =
-redondeado. *All edges* incluye las cabezas; *Long edges* solo los costados largos. Si el bisel es
-más grande que la tabla, se reduce solo. Las tablas cortadas contra el borde de la superficie quedan
-sin bisel en ese corte, como un piso real contra el muro.
+### Curvas, muros y esquinas
+- La superficie se desdobla en plano conservando las medidas, se dibuja el patrón y cada tabla se
+  pega a la curva. Las tablas se recortan solas en bordes y huecos.
+- En muros las tablas van horizontales y las filas usan la vertical real de la escena: coinciden
+  de un muro a otro aunque el objeto esté rotado. En pisos la dirección parte del eje X local.
+- Donde dos caras forman más de *Split Angle* (60°), cada parte lleva su propia dirección. Súbelo a
+  100° para que las tablas den la vuelta a una esquina.
+- El tamaño de las tablas no cambia si el objeto está escalado.
 
-### Patrones
-Standard (tablas corridas con largo y desfase aleatorios), espiga, chevron, cesto y hexágono.
+## Actualizar (sin reiniciar 3ds Max)
 
-### Cómo trabaja con curvas
-La superficie se "desdobla" en plano conservando las medidas, se dibuja el patrón y
-cada tabla se vuelve a pegar sobre la superficie siguiendo su curvatura. Las tablas se
-recortan solas en los bordes y en los huecos. El grosor sigue la normal de la superficie.
+En el modificador, rollout **About → Update plugin**. Hace `git pull` y recarga el modificador;
+vuelve a seleccionar el objeto para refrescar el panel.
 
-- Donde dos caras forman un ángulo mayor que **Separar en pliegues de más de** (60° por
-  defecto), la superficie se trata como piezas separadas, cada una con su propia dirección
-  (por ejemplo piso + muro en un mismo objeto). Una curva suave con suficientes segmentos
-  se mantiene continua. Sube el valor si quieres que las tablas "doblen" una esquina.
-- Las tablas van del lado hacia donde apuntan las normales. Si salen al revés, activa
-  **Invertir lado de la superficie** (o voltea las normales).
-- En muros las tablas van horizontales y las filas usan la vertical real de la escena, así coinciden
-  en altura de un muro a otro aunque el objeto esté rotado (por ejemplo un Plane parado como muro).
-  En pisos la dirección parte del eje X local del objeto. Gíralas con **Direction**.
-- **Mover el patrón:** arrastra cualquier valor a izquierda/derecha (Shift = más rápido, Alt = más fino)
-  o haz clic para escribirlo. Con **Live** activado, los pisos seleccionados se regeneran al soltar.
-- Para que la tabla siga bien la curva, la superficie necesita segmentos en la curva
-  (como en cualquier modificador de deformación).
-
-### Límites conocidos
-- Superficies con doble curvatura (domos, esferas) no se pueden desdoblar sin
-  deformación: funciona, pero pueden aparecer pequeñas aberturas entre tablas.
-- Superficies que se cierran sobre sí mismas (un cilindro completo) pueden repetir
-  tablas en la costura.
-- Los vértices de la superficie deben estar soldados; si no, cada cara queda como pieza aparte.
-- No es un modificador "vivo": se regenera con el botón.
+## Límites conocidos
+- Superficies con doble curvatura (domos) no se desdoblan sin deformación: pueden quedar aberturas pequeñas.
+- Superficies cerradas sobre sí mismas (cilindro completo) pueden repetir tablas en la costura.
+- Los vértices de la superficie deben estar soldados.
 
 ## Archivos
 | Archivo | Qué es |
 |---|---|
 | `tablado_core.py` | Geometría (Python puro, sin 3ds Max) |
-| `tablado_max.py` | Ventana e integración con 3ds Max |
-| `fonts/` | Inter y Syne (OFL) |
-| `tablado_panel.py` | Abre la ventana (recarga el código cada vez) |
-| `install_tablado.ms` | Crea el botón en 3ds Max |
-| `tests/` | Pruebas que corren fuera de 3ds Max (`python3 tests/test_core.py`) |
+| `tablado_bridge.py` | Puente entre el modificador y el núcleo |
+| `tablado_modifier.ms` | El modificador (generado por `tools/build_modifier.py`) |
+| `install_tablado.ms` | Instalador |
+| `tablado_panel.py` | Puente desde la versión anterior (ventana) |
+| `tests/` | Pruebas fuera de 3ds Max: `python3 tests/test_core.py`, `python3 tests/test_bridge_mock.py` |
