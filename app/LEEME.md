@@ -602,3 +602,14 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 
 ## 2.62.2 — Escala al importar de Miro
 - miro-lib: escala k = 16 / tamaño de letra mediano (textos y formas), o 200 / ancho mediano de notas; las notas no bajan de ~120 px. `escala` en el cuerpo la fuerza.
+
+## 2.63.0 — Agilidad, clientes y finanzas
+- Pestañas de sección (`sec:…`) con `L.abrirEnPestana(hash)`; menú contextual `.ctx-menu`, Ctrl+clic y clic del medio.
+- `L.Commitments` con `guess` y `onProject` (reuniones sin proyecto); `L.adivinarProyecto(texto)`.
+- `saveTask` no entrega con checklist incompleto; Telegram «tc» igual.
+- Google: ocurrencias de una reunión repetitiva comparten `serie = "g" + md5(recurringEventId)`.
+- `contactos.comercial` (migración 1767300000), `L.nombreCliente`, `L.sincronizarCliente`, aviso de cruces en Directorio.
+- Migración 1767400000: `proyecto_finanzas.mobiliario`, `cobros.trm` y tipo «mobiliario», `contratos.retenciones` / `conIva`, `pagos_proveedor.notas`.
+- gestion.js: `calcParte` (mobiliario AIU/comisión, adicionales sin AIU o con % propios, moneda/TRM), `trmDe`, `cliente()` con total/retenciones/pagado/saldo por parte, `calcProv`, `proveedores()` con retenciones y saldo, `rentabilidad()` con retenciones y gastos fijos siempre.
+- Hojas nuevas `g-contrato-prov` y `g-pago-prov`.
+- Administración y Gestión: si falta el salario de alguien del equipo, la vista principal pide ponerlo (`L.SalariosPendientes`).

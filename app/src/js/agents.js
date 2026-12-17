@@ -213,7 +213,7 @@
       if (!cli) add("cliente", "info", "sincli" + p.id, `${pname(p.id)} no tiene el cliente del directorio`, p.client ? "Dice «" + p.client + "»: elígelo o créalo en el directorio." : "Elígelo en los datos del proyecto.", cargo(p), p.id, go);
       else {
         const falta = [!cli.identificacion && "CC o NIT", !cli.carpeta && "carpeta de documentos (RUT)"].filter(Boolean);
-        if (falta.length) add("cliente", "info", "datos" + cli.id, `A ${cli.nombre} le falta ${falta.join(" y ")}`, "Se necesita para facturar y para el contrato. Complétalo en el directorio.", [...cargo(p), ...finIds], p.id, "#directorio");
+        if (falta.length) add("cliente", "info", "datos" + cli.id, `A ${L.nombreCliente(cli)} le falta ${falta.join(" y ")}`, "Se necesita para facturar y para el contrato. Complétalo en el directorio.", [...cargo(p), ...finIds], p.id, "#directorio");
       }
     }
 

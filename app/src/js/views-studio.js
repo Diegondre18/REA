@@ -67,24 +67,56 @@
 
   /* ---------- directorio ---------- */
   // Proyectos de un contacto: los que tiene marcados y, si es cliente, los proyectos que lo tienen como cliente.
-  const proysDe = (c) => [...new Set([...(c.proyectos || []), ...L.state.proyectos.filter((p) => p.cliente === c.id).map((p) => p.id)])];
+  // Un proyecto tiene un solo cliente, el que dice el proyecto. De la lista del directorio solo cuentan los
+  // proyectos que aún no tienen cliente (datos viejos).
+  const proysDe = (c) => {
+    if (c.tipo !== "cliente") return [...new Set([...(c.proyectos || []), ...L.state.proyectos.filter((p) => p.cliente === c.id).map((p) => p.id)])];
+    const propios = L.state.proyectos.filter((p) => p.cliente === c.id).map((p) => p.id);
+    const viejos = (c.proyectos || []).filter((pid) => { const p = q.project(pid); return p && !p.cliente; });
+    return [...new Set([...propios, ...viejos])];
+  };
+  // Proyectos que el directorio tiene en un cliente pero el proyecto dice otro.
+  const cruces = () => {
+    const out = [];
+    for (const c of L.state.contactos.filter((x) => x.tipo === "cliente")) for (const pid of c.proyectos || []) {
+      const p = q.project(pid);
+      if (p && p.cliente && p.cliente !== c.id) out.push({ p, en: c, dice: L.state.contactos.find((x) => x.id === p.cliente) });
+    }
+    return out;
+  };
+  async function ponerCliente(p, cli) {
+    await act.saveProject(p.id, { cliente: cli.id, client: L.nombreCliente(cli) });
+    for (const c of L.state.contactos.filter((x) => x.tipo === "cliente" && x.id !== cli.id && (x.proyectos || []).includes(p.id))) await act.silencioso("contactos", c.id, { proyectos: c.proyectos.filter((x) => x !== p.id) });
+    const cur = L.state.contactos.find((x) => x.id === cli.id);
+    if (cur && !(cur.proyectos || []).includes(p.id)) await act.silencioso("contactos", cur.id, { proyectos: [...(cur.proyectos || []), p.id] });
+  }
+  // Al guardar un cliente en el directorio: sus proyectos pasan a tenerlo como cliente (y salen de los demás).
+  L.sincronizarCliente = async (c, antes) => {
+    for (const pid of c.proyectos || []) { const p = q.project(pid); if (p && (p.cliente !== c.id || p.client !== L.nombreCliente(c))) await ponerCliente(p, c); }
+    const quitados = ((antes && antes.proyectos) || []).filter((pid) => !(c.proyectos || []).includes(pid));
+    for (const pid of quitados) { const p = q.project(pid); if (p && p.cliente === c.id) await act.saveProject(p.id, { cliente: "", client: "" }); }
+  };
   function Directorio() {
     const s = L.useStore();
     const [tipo, setTipo] = useState("");
     const [text, setText] = useState("");
-    const list = s.contactos.filter((c) => (!tipo || c.tipo === tipo) && (!text || norm([c.nombre, c.empresa, c.especialidad, c.ciudad, c.cargo, c.identificacion].join(" ")).includes(norm(text))))
-      .sort((a, b) => (a.empresa || a.nombre).localeCompare(b.empresa || b.nombre, "es"));
+    const list = s.contactos.filter((c) => (!tipo || c.tipo === tipo) && (!text || norm([c.nombre, c.comercial, c.empresa, c.especialidad, c.ciudad, c.cargo, c.identificacion].join(" ")).includes(norm(text))))
+      .sort((a, b) => (a.empresa || L.nombreCliente(a)).localeCompare(b.empresa || L.nombreCliente(b), "es"));
+    const cr = q.isFin() ? cruces() : [];
     const copy = (v) => L.copyText(v);
     return html`
       <${L.PageHead} title="Directorio" sub="Clientes, proveedores, contratistas, consultores y entidades, con los proyectos en que han estado.">
         <button type="button" class="btn primary" onClick=${() => openTool("contactos", null, {})}><${Icon} name="plus" size=${12} /> Nuevo contacto</button>
       <//>
+      ${cr.length > 0 && html`<div class="glass cruces"><b>${L.plural(cr.length, "proyecto aparece", "proyectos aparecen")} en dos clientes.</b> <span class="muted">Un proyecto tiene un solo cliente: elige con cuál queda.</span>
+        ${cr.map((x) => html`<div class="cruce" key=${x.p.id + x.en.id}><span><b>${x.p.code ? x.p.code + " · " : ""}${x.p.name}</b>: el proyecto dice <b>${L.nombreCliente(x.dice) || "otro"}</b> y el directorio también lo tiene en <b>${L.nombreCliente(x.en)}</b>.</span>
+          <span class="inline">${x.dice && html`<button type="button" class="btn sm" onClick=${() => ponerCliente(x.p, x.dice)}>Dejar en ${L.nombreCliente(x.dice)}</button>`}<button type="button" class="btn sm" onClick=${() => ponerCliente(x.p, x.en)}>Pasar a ${L.nombreCliente(x.en)}</button></span></div>`)}</div>`}
       <div class="toolbar"><${Seg} label="Tipo" value=${tipo} onChange=${setTipo} options=${[{ id: "", label: "Todos" }, ...L.CONTACTO_TIPOS.map((t) => ({ ...t, count: s.contactos.filter((c) => c.tipo === t.id).length || null }))]} />
         <span class="spacer"></span><input class="search-inline" value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Buscar por nombre, empresa, especialidad…" aria-label="Buscar contacto" /></div>
       ${list.length ? html`<div class="cards">${list.map((c) => html`
         <article class="glass ccard" key=${c.id}>
           <div class="pcard-top"><span class="tag">${label(L.CONTACTO_TIPOS, c.tipo)}</span><span class="spacer"></span><button type="button" class="btn icon ghost sm" title="Editar" aria-label="Editar" onClick=${() => openTool("contactos", c.id)}><${Icon} name="edit" /></button></div>
-          ${c.tipo === "cliente" ? html`<h3>${c.nombre}</h3>${c.identificacion && html`<p class="muted mono">${c.tipoId ? c.tipoId + " " : ""}${c.identificacion}</p>`}
+          ${c.tipo === "cliente" ? html`<h3>${L.nombreCliente(c)}</h3>${c.comercial && c.comercial.trim() && c.comercial.trim() !== c.nombre && html`<p class="muted">${c.nombre}</p>`}${c.identificacion && html`<p class="muted mono">${c.tipoId ? c.tipoId + " " : ""}${c.identificacion}</p>`}
             ${c.carpeta ? (/^https?:\/\//i.test(c.carpeta) ? html`<a class="btn sm" href=${c.carpeta} target="_blank" rel="noopener"><${Icon} name="folder" /> Documentos (RUT…)</a>`
               : html`<button type="button" class="btn sm" onClick=${() => L.openPath(c.carpeta)}><${Icon} name="folder" /> Documentos (RUT…)</button>`)
               : html`<button type="button" class="btn sm ghost" onClick=${() => openTool("contactos", c.id)}>Falta la carpeta de documentos</button>`}` : html`

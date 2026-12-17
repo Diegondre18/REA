@@ -47,7 +47,7 @@
         <button type="button" class="x" aria-label=${"Quitar " + x.t} onClick=${(e) => { e.preventDefault(); onChange(items.filter((_, j) => j !== i)); }}>✕</button></label>`)}</div>
       <div class="cl-add"><input value=${txt} onInput=${(e) => setTxt(e.target.value)} onKeyDown=${(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} placeholder=${items.length ? "Otro paso…" : "Divide la tarea en pasos: planta, cortes, fachadas…"} aria-label="Nuevo paso" />
         <button type="button" class="btn sm" disabled=${!txt.trim()} onClick=${add}>Agregar</button></div>
-      ${items.length > 0 && html`<span class="hint">El avance de la tarea se calcula con los pasos hechos.</span>`}
+      ${items.length > 0 && html`<span class="hint">El avance se calcula con los pasos hechos, y la tarea solo se puede entregar cuando todos estén marcados.</span>`}
     </div>`;
   }
 
@@ -324,7 +324,9 @@
           <${Field} label="Se repite" id="e-frec"><select id="e-frec" value=${frec} onChange=${(e) => setFrec(e.target.value)}><option value="">No se repite</option><option value="semanal">Cada semana</option><option value="quincenal">Cada 15 días</option><option value="mensual">Cada mes</option></select><//>
           ${frec && html`<${Field} label="Hasta" id="e-hasta" hint=${L.plural(L.fechasSerie(f.date, frec, hasta).length, "reunión", "reuniones")}><input id="e-hasta" type="date" value=${hasta} min=${f.date} onInput=${(e) => setHasta(e.target.value)} /><//>`}
         </div>`}
-        ${id && serieId && html`<label class="check"><input type="checkbox" checked=${todas} onChange=${(e) => setTodas(e.target.checked)} /><span><b>Aplicar también a las siguientes de la serie</b><small>${ev.frecuencia === "mensual" ? "Se repite cada mes" : ev.frecuencia === "quincenal" ? "Se repite cada 15 días" : "Se repite cada semana"}. Sus fechas no cambian.</small></span></label>`}
+        ${id && serieId && html`<div class="fld"><span class="lbl">Esta reunión se repite. ¿Qué cambios aplicar?</span>
+          <${Pills} options=${[{ id: "una", label: "Solo esta reunión" }, { id: "todas", label: "Esta y las siguientes" }]} value=${todas ? "todas" : "una"} onChange=${(v) => setTodas(v === "todas")} />
+          <span class="hint">${String(serieId).startsWith("g") ? "Viene de una reunión repetitiva de Google Calendar." : ev.frecuencia === "mensual" ? "Se repite cada mes." : ev.frecuencia === "quincenal" ? "Se repite cada 15 días." : "Se repite cada semana."} ${todas ? "Se cambian el nombre, la hora, los asistentes, el lugar y la agenda de las siguientes; sus fechas no se mueven." : "Las demás reuniones de la serie quedan igual."}</span></div>`}
         <div class="fld"><span class="lbl">Asisten</span><${PeoplePicker} candidates=${candidates} value=${f.attendees || []} onChange=${set("attendees")} /></div>
         <${Field} label="Lugar" id="e-place"><input id="e-place" value=${f.place} onInput=${set("place")} placeholder="Sala de reuniones, oficina del cliente…" /><//>
         <${Field} label="Enlace de Meet" id="e-meet" hint="Pégalo aquí después de agendarla en Google Calendar."><input id="e-meet" class="mono" value=${f.meetUrl} onInput=${set("meetUrl")} placeholder="https://meet.google.com/…" /><//>
@@ -353,7 +355,7 @@
       if (!cli) { L.toast("Elige el cliente del directorio (o créalo aquí mismo)."); return; }
       const [apoyo = "", ...apoyos] = todos;
       const members = [...new Set([f.leader, ...todos, ...(f.members || [])].filter(Boolean))];
-      const rec = await act.saveProject(id, { name: f.name.trim(), code: (f.code || "").trim(), cliente: cli.id, client: cli.nombre, phase: f.phase, status: f.status, leader: f.leader, apoyo, apoyos, members, areas: f.areas || [], start: f.start || "", end: f.end || "", folder: (f.folder || "").trim(), fotosFinales: (f.fotosFinales || "").trim(), notes: f.notes || "" });
+      const rec = await act.saveProject(id, { name: f.name.trim(), code: (f.code || "").trim(), cliente: cli.id, client: L.nombreCliente(cli), phase: f.phase, status: f.status, leader: f.leader, apoyo, apoyos, members, areas: f.areas || [], start: f.start || "", end: f.end || "", folder: (f.folder || "").trim(), fotosFinales: (f.fotosFinales || "").trim(), notes: f.notes || "" });
       if (rec) {
         // El proyecto queda en "Proyectos asociados" del cliente (y sale del cliente anterior si cambió).
         const antes = p && p.cliente && p.cliente !== cli.id ? s.contactos.find((c) => c.id === p.cliente) : null;
@@ -373,7 +375,7 @@
     const pickFolder = async () => { const dir = await L.desk.pickFolder(f.folder || ""); if (dir) setF((x) => ({ ...x, folder: dir })); };
     const pickFotos = async () => { const dir = await L.desk.pickFolder(f.fotosFinales || f.folder || ""); if (dir) setF((x) => ({ ...x, fotosFinales: dir })); };
     const ro = !can;
-    const clientes = s.contactos.filter((c) => c.tipo === "cliente").sort((a, b) => (a.nombre || "").localeCompare(b.nombre || "", "es"));
+    const clientes = s.contactos.filter((c) => c.tipo === "cliente").sort((a, b) => L.nombreCliente(a).localeCompare(L.nombreCliente(b), "es"));
     // Crear un cliente sin salir del formulario del proyecto.
     const [nuevo, setNuevo] = useState(null);
     const crearCliente = async () => {
@@ -396,7 +398,7 @@
         <div class="two">
           <${Field} label="Código" id="p-code"><input id="p-code" class="mono" value=${f.code} onInput=${set("code")} disabled=${ro} placeholder="TA-24" /><//>
           <${Field} label="Cliente (del directorio)" id="p-cliente" hint=${!f.cliente && f.client ? "Antes decía «" + f.client + "»: elígelo o créalo en el directorio." : ""}><select id="p-cliente" value=${f.cliente || ""} onChange=${(e) => { if (e.target.value === "__nuevo") { setNuevo({ nombre: "", tipoId: "NIT", identificacion: "" }); return; } set("cliente")(e); }} disabled=${ro}>
-            <option value="">Elige el cliente…</option>${clientes.map((c) => html`<option key=${c.id} value=${c.id}>${c.nombre}${c.identificacion ? " · " + (c.tipoId ? c.tipoId + " " : "") + c.identificacion : ""}</option>`)}
+            <option value="">Elige el cliente…</option>${clientes.map((c) => html`<option key=${c.id} value=${c.id}>${L.nombreCliente(c)}${c.comercial && c.comercial.trim() && c.comercial.trim() !== c.nombre ? " (" + c.nombre + ")" : ""}${c.identificacion ? " · " + (c.tipoId ? c.tipoId + " " : "") + c.identificacion : ""}</option>`)}
             ${!ro && html`<option value="__nuevo">＋ Nuevo cliente…</option>`}</select><//>
         </div>
         ${nuevo && html`<div class="nuevo-cliente glass"><b>Nuevo cliente</b>

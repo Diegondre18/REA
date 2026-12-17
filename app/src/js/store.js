@@ -730,6 +730,11 @@
         if (touched3 && next.status !== "terminado" && next.due === L.todayIso() && paraOtros && !String(next.urgencia || "").trim()) { toast("Es para hoy: escribe por qué es urgente."); return null; }
         // Carga: con lo que ya tiene cada persona, ¿le alcanza el tiempo?
         if (touched3 && L.cargaNoAlcanza) { const cg = L.cargaNoAlcanza(next, id); if (cg) { toast(cg.text); return null; } }
+        // Una tarea con pasos (checklist) no se entrega hasta marcarlos todos.
+        if (body.status === "terminado" && (!prev || prev.status !== "terminado")) {
+          const falta = (next.checklist || []).filter((x) => !x.ok && String(x.t || x.text || "").trim() !== "");
+          if (falta.length) { toast("Faltan " + falta.length + (falta.length === 1 ? " paso" : " pasos") + " por marcar: «" + String(falta[0].t || falta[0].text || "").slice(0, 60) + "»" + (falta.length > 1 ? " y otros" : "") + ". Márcalos para entregar la tarea."); return null; }
+        }
         if (body.status === "terminado") { body.progress = 100; if (!prev || prev.status !== "terminado") body.doneAt = L.todayIso(); }
         else if (body.status) body.doneAt = "";
         if (body.status && body.status !== "en_curso") body.stage = "";

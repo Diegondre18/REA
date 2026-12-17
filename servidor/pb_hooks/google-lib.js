@@ -207,6 +207,8 @@ function aplicarDeGoogle(app, c, it, correos) {
     r.set("project", proyectoDe(app, it.summary));
   }
   r.set("gId", it.id); if (!r.getString("gUid")) r.set("gUid", uid(it));
+  // Reunión repetitiva de Google: todas sus ocurrencias comparten la misma serie («g…»).
+  if (it.recurringEventId && !r.getString("serie")) r.set("serie", "g" + $security.md5(String(it.recurringEventId)).slice(0, 18));
   if (it.summary || nueva) r.set("title", String(it.summary || "(Sin título)").slice(0, 200));
   fechasDe(r, it);
   if (it.location !== undefined || nueva) r.set("place", String(it.location || "").slice(0, 300));

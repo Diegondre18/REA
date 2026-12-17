@@ -83,7 +83,8 @@
         { k: "tipo", label: "Tipo", type: "pills", options: () => L.CONTACTO_TIPOS },
         // De los clientes solo se guarda el nombre o la razón social, la identificación y sus proyectos.
         { k: "nombre", label: "Nombre", required: true, when: (f) => f.tipo !== "cliente" },
-        { k: "nombre", label: "Nombre / Razón social", required: true, when: (f) => f.tipo === "cliente" },
+        { k: "nombre", label: "Razón social", required: true, placeholder: "Blue Promociones S.A.S.", when: (f) => f.tipo === "cliente" },
+        { k: "comercial", label: "Nombre comercial (como lo conocemos)", placeholder: "Mejía Villegas", hint: "Es el que se muestra en el Cerebro. En contratos, cobros y propuestas va la razón social.", when: (f) => f.tipo === "cliente" },
         { row: [{ k: "tipoId", label: "Identificación", type: "select", options: () => [{ id: "", label: "Tipo…" }, { id: "CC", label: "CC" }, { id: "NIT", label: "NIT" }, { id: "CE", label: "CE" }] }, { k: "identificacion", label: "Número", mono: true, placeholder: "900.123.456-7" }], when: (f) => f.tipo === "cliente" },
         { row: [{ k: "empresa", label: "Empresa" }, { k: "cargo", label: "Cargo" }], when: (f) => f.tipo !== "cliente" },
         { row: [{ k: "telefono", label: "Teléfono", mono: true }, { k: "email", label: "Correo" }], when: (f) => f.tipo !== "cliente" },
@@ -96,16 +97,19 @@
         { k: "carpeta", label: "Carpeta de documentos (RUT, cámara de comercio…)", type: "path", hint: "Una carpeta de la red o de Dropbox, o un enlace que empiece por https://", when: (f) => f.tipo === "cliente" },
         { k: "notas", label: "Notas", type: "textarea", when: (f) => f.tipo !== "cliente" },
       ],
+      // Un proyecto tiene un solo cliente: lo que se marque aquí pasa al proyecto y sale de los demás clientes.
+      after: (c, antes) => { if (c.tipo === "cliente" && L.sincronizarCliente) L.sincronizarCliente(c, antes); },
     },
     cobros: {
       title: "Cobro",
       initial: (d) => ({ estado: "pendiente", fechaEsperada: today(), ...d }),
       fields: [
-        { k: "tipo", label: "Es de", type: "pills", options: () => [{ id: "diseno", label: "Diseño" }, { id: "obra", label: "Obra" }] },
+        { k: "tipo", label: "Es de", type: "pills", options: () => [{ id: "diseno", label: "Diseño" }, { id: "obra", label: "Obra" }, { id: "mobiliario", label: "Mobiliario / Dotación" }] },
         { k: "concepto", label: "Concepto", required: true, placeholder: "Anticipo, entrega del anteproyecto…" },
-        { row: [{ k: "valor", label: "Valor (COP)", type: "number", min: 0, required: true }, { k: "fechaEsperada", label: "Fecha esperada", type: "date" }] },
+        { row: [{ k: "valor", label: "Valor", labelFn: (f) => "Valor (" + monedaCobro(f) + ")", type: "number", min: 0, required: true }, { k: "fechaEsperada", label: "Fecha esperada", type: "date" }] },
         { k: "estado", label: "Estado", type: "pills", options: () => L.COBRO_ESTADOS },
         { row: [{ k: "factura", label: "Factura", mono: true }, { k: "fechaPago", label: "Pagado el", type: "date" }] },
+        { k: "trm", label: "TRM del día del pago (pesos por dólar)", type: "number", min: 0, step: 0.01, hint: "Con esta TRM se pasa el pago a pesos para la rentabilidad.", when: (f) => monedaCobro(f) === "USD" },
         { k: "notas", label: "Notas", type: "textarea" },
       ],
     },
@@ -216,7 +220,7 @@
         default: return html`<input id=${id2} class=${x.mono ? "mono" : ""} value=${v} placeholder=${x.placeholder || ""} onInput=${(e) => set(x.k, e.target.value)} />`;
       }
     };
-    const field = (x) => (x.adminOnly && !q.isDirector() ? null : x.type === "bool" ? html`<div class="tool-check" key=${x.k}>${input(x)}</div>` : html`<${Field} key=${x.k} label=${x.label} id=${"tf-" + x.k} hint=${x.hint}>${input(x)}<//>`);
+    const field = (x) => (x.adminOnly && !q.isDirector() ? null : x.type === "bool" ? html`<div class="tool-check" key=${x.k}>${input(x)}</div>` : html`<${Field} key=${x.k} label=${x.labelFn ? x.labelFn(f) : x.label} id=${"tf-" + x.k} hint=${x.hint}>${input(x)}<//>`);
     const footer = html`${id && html`<${DeleteButton} onConfirm=${remove} />`}<span class="spacer"></span>
       <button type="button" class="btn ghost" onClick=${L.closeSheet}>Cancelar</button><button type="submit" class="btn primary" disabled=${busy}>${id ? "Guardar" : "Agregar"}</button>`;
     return html`<${Sheet} title=${sc.title} onClose=${L.closeSheet} onSubmit=${save} footer=${footer}>
@@ -276,28 +280,60 @@
   }
 
   /* ---------- compromisos: tareas que salen de un acta o de una visita de obra ---------- */
-  function Commitments({ origen, project, people, title = "Compromisos", empty }) {
+  // Adivina el proyecto por el título (código o nombre del proyecto dentro del texto).
+  const normTxt = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  function adivinarProyecto(texto) {
+    const t = " " + normTxt(texto) + " ";
+    if (!t.trim()) return "";
+    const ps = L.state.proyectos.filter((p) => p.status !== "cerrado" && p.phase !== "cerrado");
+    const porCodigo = ps.find((p) => p.code && t.includes(" " + normTxt(p.code) + " "));
+    if (porCodigo) return porCodigo.id;
+    const porNombre = ps.filter((p) => normTxt(p.name).length >= 4 && t.includes(normTxt(p.name))).sort((a, b) => normTxt(b.name).length - normTxt(a.name).length)[0];
+    return porNombre ? porNombre.id : "";
+  }
+  L.adivinarProyecto = adivinarProyecto;
+  // onProject: si se da, el origen (p. ej. una reunión sin proyecto) recibe el proyecto que se elija aquí.
+  function Commitments({ origen, project, people, title = "Compromisos", empty, guess, onProject }) {
     const s = L.useStore();
     const tasks = q.fromOrigin(origen).sort(L.byDue);
-    const [f, setF] = useState({ title: "", who: L.state.me.id, due: L.iso(L.addDays(L.today(), 7)) });
+    const libre = !project;
+    const [f, setF] = useState(() => ({ title: "", who: L.state.me.id, due: L.iso(L.addDays(L.today(), 7)), project: project || adivinarProyecto(guess) }));
     const add = async (e) => {
       e.preventDefault();
       if (!f.title.trim()) return;
-      const r = await act.createTasks([{ title: f.title.trim(), project: project || "", assignees: f.who ? [f.who] : [], start: today(), due: f.due, origen }]);
-      if (r) { setF({ ...f, title: "" }); L.toast("Compromiso creado como tarea"); }
+      const pid = project || f.project || "";
+      const r = await act.createTasks([{ title: f.title.trim(), project: pid, assignees: f.who ? [f.who] : [], start: today(), due: f.due, origen }]);
+      if (r) {
+        setF({ ...f, title: "" }); L.toast("Compromiso creado como tarea");
+        if (libre && pid && onProject) {
+          await onProject(pid);
+          for (const t of q.fromOrigin(origen).filter((x) => !x.project)) await act.saveTask(t.id, { project: pid });
+        }
+      }
     };
     const candidates = (people && people.length ? people : q.staff().map((u) => u.id));
+    const activos = s.proyectos.filter((p) => p.status !== "cerrado" && p.phase !== "cerrado").sort((a, b) => (a.name || "").localeCompare(b.name || "", "es"));
     return html`<${Panel} title=${title} cls="span-12" action=${html`<span class="tag">${tasks.filter((t) => t.status === "terminado").length} de ${tasks.length} cumplidos</span>`}>
-      <div class="rows">${tasks.length ? tasks.map((t) => html`<${L.TaskRow} key=${t.id} task=${t} showProject=${false} />`) : html`<p class="note">${empty || "Cada compromiso se vuelve una tarea con responsable y fecha, y aparece en su cronograma."}</p>`}</div>
-      <form class="commit-form" onSubmit=${add}>
+      <div class="rows">${tasks.length ? tasks.map((t) => html`<${L.TaskRow} key=${t.id} task=${t} showProject=${libre} />`) : html`<p class="note">${empty || "Cada compromiso se vuelve una tarea con responsable y fecha, y aparece en su cronograma."}</p>`}</div>
+      <form class=${L.cx("commit-form", libre && "con-proyecto")} onSubmit=${add}>
         <input value=${f.title} onInput=${(e) => setF({ ...f, title: e.target.value })} placeholder="Qué hay que hacer" aria-label="Compromiso" />
+        ${libre && html`<select value=${f.project} onChange=${(e) => setF({ ...f, project: e.target.value })} aria-label="Proyecto"><option value="">Sin proyecto</option>${activos.map((p) => html`<option key=${p.id} value=${p.id}>${p.code ? p.code + " · " : ""}${p.name}</option>`)}</select>`}
         <select value=${f.who} onChange=${(e) => setF({ ...f, who: e.target.value })} aria-label="Responsable">${candidates.map((id) => html`<option key=${id} value=${id}>${L.first(q.name(id))}</option>`)}</select>
         <input type="date" value=${f.due} onInput=${(e) => setF({ ...f, due: e.target.value })} aria-label="Para cuándo" />
         <button type="submit" class="btn sm primary" disabled=${!f.title.trim()}>Agregar</button>
       </form>
+      ${libre && html`<p class="hint">${f.project ? "Los compromisos quedan en el proyecto elegido y la reunión pasa a ese proyecto." : "Elige el proyecto para que los compromisos no queden sueltos."}</p>`}
     <//>`;
   }
 
+  // Moneda de un cobro: la de la parte del contrato (diseño, obra o mobiliario) a la que pertenece.
+  function monedaCobro(f) {
+    if (!L.G || !f.project) return "COP";
+    const ps = L.G.partesDe(L.G.finOf(f.project));
+    const tipos = Object.keys(ps).filter((k) => ps[k]);
+    const p = ps[f.tipo || (tipos.length === 1 ? tipos[0] : "")];
+    return p && p.moneda === "USD" ? "USD" : "COP";
+  }
   /* ---------- pestañas del proyecto ---------- */
   function LicenciasTab({ project }) {
     const s = L.useStore();

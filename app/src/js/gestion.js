@@ -139,7 +139,7 @@
   // Qué retenciones aplica una parte del contrato: lo marcado en ella o, si no se ha marcado, lo que dice el cliente.
   function retencionesDe(part, tipo, cli) {
     const r = (part && part.retenciones) || {};
-    const def = { fuente: tipo === "obra" ? "construccion" : "honorarios_pj", iva: !!(cli && cli.reteIva), ica: !!(cli && cli.icaBogota), icaTipo: (cli && cli.icaTipo) || "9.66", icaPorMil: (cli && cli.icaPorMil) || 0 };
+    const def = { fuente: tipo === "obra" ? "construccion" : tipo === "mobiliario" ? "compras" : "honorarios_pj", iva: !!(cli && cli.reteIva), ica: !!(cli && cli.icaBogota), icaTipo: (cli && cli.icaTipo) || "9.66", icaPorMil: (cli && cli.icaPorMil) || 0 };
     return { ...def, ...r };
   }
   // Las dos partes posibles del contrato (diseño y obra). Los contratos de antes (un solo tipo) se leen igual.
@@ -149,7 +149,8 @@
       valor: f.valorDiseno, costoDirecto: f.costoDirecto, pctAdmin: f.pctAdmin, pctImprevistos: f.pctImprevistos, pctUtilidad: f.pctUtilidad } : null;
     const d = f.diseno && Object.keys(f.diseno).length ? f.diseno : viejo("diseno");
     const o = f.obra && Object.keys(f.obra).length ? f.obra : viejo("obra");
-    return { diseno: d && d.activo ? d : null, obra: o && o.activo ? o : null };
+    const m = f.mobiliario && Object.keys(f.mobiliario).length ? f.mobiliario : null;
+    return { diseno: d && d.activo ? d : null, obra: o && o.activo ? o : null, mobiliario: m && m.activo ? m : null };
   }
   // Diseño: valor + IVA (cada adicional igual). Obra (AIU): costo directo + A + I + U + IVA sobre la utilidad (cada
   // adicional con su costo directo y el mismo AIU). La retención en la fuente y el ReteICA van sobre el valor antes de
@@ -164,41 +165,68 @@
     const ret = (base, iva, efectivo) => {
       if (efectivo) return { fuente: 0, iva: 0, ica: 0, total: 0, base, bajoMinimo: false, minimo: 0, efectivo: true };
       const minimo = concepto ? num(concepto.uvt) * r.uvt : 0;
-      const x = { fuente: concepto && base >= minimo ? pc(base, concepto.pct) : 0, bajoMinimo: !!(concepto && base < minimo), minimo,
+      // La base mínima está en pesos: lo que está en dólares se compara con su TRM.
+      const kb = part.moneda === "USD" ? num(part.trm) || 0 : 1;
+      const llega = kb ? base * kb >= minimo : true;
+      const x = { fuente: concepto && llega ? pc(base, concepto.pct) : 0, bajoMinimo: !!(concepto && !llega), minimo,
         iva: sel.iva ? pc(iva, r.reteIva) : 0, ica: tipoIca ? Math.round((base * num(tipoIca.porMil)) / 1000) : 0, base };
       x.total = x.fuente + x.iva + x.ica;
       return x;
     };
-    const item = (monto, efectivo) => {
-      if (tipo === "obra") {
+    // Obra y mobiliario: costo directo + AIU (o + comisión, en mobiliario por comisión). Un adicional puede ir
+    // sin AIU (valor + IVA completo) o con sus propios porcentajes.
+    const comision = tipo === "mobiliario" && part.modo === "comision";
+    const pick = (ad, k) => (ad && ad[k] !== undefined && ad[k] !== null && ad[k] !== "" ? ad[k] : part[k]);
+    const item = (monto, efectivo, ad) => {
+      if (tipo === "obra" || tipo === "mobiliario") {
         const cd = num(monto);
-        const a = pc(cd, part.pctAdmin), i = pc(cd, part.pctImprevistos), u = pc(cd, part.pctUtilidad);
+        if (ad && ad.aiu === false) {
+          const iva = efectivo ? 0 : pc(cd, r.iva);
+          const rr = ret(cd, iva, efectivo);
+          return { cd, a: 0, i: 0, u: 0, sinAiu: true, antesIva: cd, iva, total: cd + iva, ret: rr, recibir: cd + iva - rr.total, efectivo: !!efectivo };
+        }
+        const a = comision ? 0 : pc(cd, pick(ad, "pctAdmin")), i = comision ? 0 : pc(cd, pick(ad, "pctImprevistos"));
+        const u = comision ? pc(cd, pick(ad, "pctComision")) : pc(cd, pick(ad, "pctUtilidad"));
+        const pcts = comision ? { pctComision: num(pick(ad, "pctComision")) } : { pctAdmin: num(pick(ad, "pctAdmin")), pctImprevistos: num(pick(ad, "pctImprevistos")), pctUtilidad: num(pick(ad, "pctUtilidad")) };
         const antesIva = cd + a + i + u, iva = efectivo ? 0 : pc(u, r.iva);
         const rr = ret(antesIva, iva, efectivo);
-        return { cd, a, i, u, antesIva, iva, total: antesIva + iva, ret: rr, recibir: antesIva + iva - rr.total, efectivo: !!efectivo };
+        return { cd, a, i, u, comision, ...pcts, antesIva, iva, total: antesIva + iva, ret: rr, recibir: antesIva + iva - rr.total, efectivo: !!efectivo };
       }
       const v = num(monto), iva = efectivo ? 0 : pc(v, r.iva);
       const rr = ret(v, iva, efectivo);
       return { valor: v, antesIva: v, iva, total: v + iva, ret: rr, recibir: v + iva - rr.total, efectivo: !!efectivo };
     };
-    const principal = item(tipo === "obra" ? part.costoDirecto : part.valor, part.efectivo);
-    const adicionales = (part.adicionales || []).filter((x) => num(x.valor)).map((x) => ({ ...x, ...item(x.valor, x.efectivo) }));
+    const principal = item(tipo === "diseno" ? part.valor : part.costoDirecto, part.efectivo);
+    const adicionales = (part.adicionales || []).filter((x) => num(x.valor)).map((x) => ({ ...x, ...item(x.valor, x.efectivo, tipo === "diseno" ? null : x) }));
     const all = [principal, ...adicionales];
     const S = (k) => sum(all, (x) => x[k]);
-    return { tipo, entidad: part.entidad || "lap", r, principal, adicionales, antesIva: S("antesIva"), iva: S("iva"), total: S("total"),
+    const moneda = part.moneda === "USD" ? "USD" : "COP";
+    return { tipo, entidad: part.entidad || "lap", moneda, trm: moneda === "USD" ? num(part.trm) : 1, modo: comision ? "comision" : "aiu", r, principal, adicionales, antesIva: S("antesIva"), iva: S("iva"), total: S("total"),
       ret: { fuente: sum(all, (x) => x.ret.fuente), iva: sum(all, (x) => x.ret.iva), ica: sum(all, (x) => x.ret.ica), total: sum(all, (x) => x.ret.total) },
       recibir: S("recibir"), ingreso: S("antesIva"), efectivo: sum(all.filter((x) => x.efectivo), (x) => x.antesIva) };
   }
+  // TRM para pasar a pesos lo que está en dólares: la de cada pago; lo que falta por pagar, con la TRM de
+  // referencia del contrato o, si no hay, la del último pago en dólares.
+  function trmDe(p, pid) {
+    if (!p || p.moneda !== "USD") return 1;
+    if (num(p.trm)) return num(p.trm);
+    const ult = st().cobros.filter((c) => c.project === pid && c.tipo === p.tipo && num(c.trm)).sort((a, b) => (b.fechaPago || "").localeCompare(a.fechaPago || ""))[0];
+    return ult ? num(ult.trm) : 0;
+  }
   function contratoCliente(f, cliOverride) {
-    const { diseno, obra } = partesDe(f);
-    if (!diseno && !obra) return null;
+    const { diseno, obra, mobiliario } = partesDe(f);
+    if (!diseno && !obra && !mobiliario) return null;
     const cli = cliOverride !== undefined ? cliOverride : clienteDe(f.proyecto);
     const d = diseno ? calcParte("diseno", diseno, cli) : null;
     const o = obra ? calcParte("obra", obra, cli) : null;
-    const partes = [d, o].filter(Boolean);
-    const S = (fn) => sum(partes, fn);
-    return { diseno: d, obra: o, partes, antesIva: S((x) => x.antesIva), iva: S((x) => x.iva), total: S((x) => x.total),
-      ret: { total: S((x) => x.ret.total) }, recibir: S((x) => x.recibir), ingreso: S((x) => x.ingreso), efectivo: S((x) => x.efectivo) };
+    const m = mobiliario ? calcParte("mobiliario", mobiliario, cli) : null;
+    const partes = [d, o, m].filter(Boolean);
+    partes.forEach((x) => { x.trm = trmDe(x, f.proyecto); });
+    // Totales en pesos (lo que está en dólares, con su TRM).
+    const S = (fn) => sum(partes, (x) => fn(x) * (x.moneda === "USD" ? x.trm : 1));
+    return { diseno: d, obra: o, mobiliario: m, partes, antesIva: S((x) => x.antesIva), iva: S((x) => x.iva), total: S((x) => x.total),
+      ret: { total: S((x) => x.ret.total), fuente: S((x) => x.ret.fuente), iva: S((x) => x.ret.iva), ica: S((x) => x.ret.ica) },
+      recibir: S((x) => x.recibir), ingreso: S((x) => x.ingreso), efectivo: S((x) => x.efectivo), conUsd: partes.some((x) => x.moneda === "USD") };
   }
 
   /* ---------- tiempos ---------- */
@@ -230,33 +258,64 @@
 
   /* ---------- dinero de cada proyecto ---------- */
   const finOf = (pid) => st().pfin.find((x) => x.proyecto === pid) || null;
-  // Lo del cliente: contrato (antes de IVA), facturado, pagado y lo que debe; en total y por diseño y por obra.
+  // Lo del cliente: por cada parte (diseño, obra, mobiliario) el valor total del contrato (con IVA), lo pagado, las
+  // retenciones y el saldo pendiente (= total − retenciones − pagado), en su moneda. En total, todo en pesos.
   function cliente(pid) {
     const cobros = st().cobros.filter((c) => c.project === pid);
     const f = finOf(pid);
     const cc = contratoCliente(f);
     const t = L.todayIso();
-    const resumen = (lista, contratoBase) => {
-      const facturado = sum(lista.filter((c) => c.estado === "facturado" || c.estado === "pagado"), (c) => c.valor);
-      const pagado = sum(lista.filter((c) => c.estado === "pagado"), (c) => c.valor);
-      const contrato = contratoBase !== null ? contratoBase : sum(lista, (c) => c.valor);
-      const vencido = sum(lista.filter((c) => c.estado !== "pagado" && c.fechaEsperada && c.fechaEsperada < t), (c) => c.valor);
-      return { contrato, facturado, pagado, debe: facturado - pagado, porFacturar: Math.max(0, contrato - facturado), vencido, cobros: lista };
-    };
-    const contrato = cc && cc.ingreso ? cc.ingreso : f && num(f.valorContrato) ? num(f.valorContrato) : null;
-    const out = resumen(cobros, contrato);
-    // Por tipo: si solo hay una parte, los cobros sin marcar son de esa parte.
     const unico = cc && cc.partes.length === 1 ? cc.partes[0].tipo : "";
     const tipoDe = (c) => c.tipo || unico;
-    out.porTipo = {};
-    for (const tp of ["diseno", "obra"]) {
+    const resumen = (lista, parte) => {
+      const k = parte && parte.moneda === "USD" ? parte.trm : 1;
+      const facturado = sum(lista.filter((c) => c.estado === "facturado" || c.estado === "pagado"), (c) => c.valor);
+      const pagado = sum(lista.filter((c) => c.estado === "pagado"), (c) => c.valor);
+      // En pesos: cada pago en dólares con la TRM del día en que se pagó.
+      const pagadoCop = parte && parte.moneda === "USD" ? sum(lista.filter((c) => c.estado === "pagado"), (c) => num(c.valor) * (num(c.trm) || k)) : pagado;
+      const contrato = parte ? parte.ingreso : sum(lista, (c) => c.valor);
+      const total = parte ? parte.total : contrato;
+      const retenciones = parte ? parte.ret.total : 0;
+      const vencido = sum(lista.filter((c) => c.estado !== "pagado" && c.fechaEsperada && c.fechaEsperada < t), (c) => c.valor);
+      const saldo = Math.max(0, total - retenciones - pagado);
+      return { moneda: parte ? parte.moneda : "COP", trm: k, contrato, total, retenciones, pagado, pagadoCop, saldo, facturado, debe: facturado - pagado,
+        porFacturar: Math.max(0, contrato - facturado), vencido, cobros: lista,
+        cop: { contrato: contrato * k, total: total * k, retenciones: retenciones * k, saldo: saldo * k, vencido: vencido * k, debe: (facturado - pagado) * k } };
+    };
+    const out = { porTipo: {}, cobros };
+    for (const tp of ["diseno", "obra", "mobiliario"]) {
       const parte = cc && cc[tp];
       const lista = cobros.filter((c) => tipoDe(c) === tp);
-      if (parte || lista.length) out.porTipo[tp] = resumen(lista, parte ? parte.ingreso : null);
+      if (parte || lista.length) out.porTipo[tp] = resumen(lista, parte);
     }
+    const partes = Object.values(out.porTipo);
     const sinTipo = cobros.filter((c) => !tipoDe(c));
     if (sinTipo.length && cc && cc.partes.length > 1) out.sinTipo = sinTipo;
+    const S = (fn) => sum(partes, fn);
+    const contratoCop = cc && cc.ingreso ? cc.ingreso : f && num(f.valorContrato) ? num(f.valorContrato) : S((x) => x.cop.contrato) + sum(sinTipo, (c) => c.valor);
+    Object.assign(out, {
+      contrato: contratoCop, total: S((x) => x.cop.total), retenciones: S((x) => x.cop.retenciones), pagado: S((x) => x.pagadoCop) + sum(sinTipo.filter((c) => c.estado === "pagado"), (c) => c.valor),
+      saldo: S((x) => x.cop.saldo), vencido: S((x) => x.cop.vencido), debe: S((x) => x.cop.debe), facturado: S((x) => x.facturado * x.trm),
+      conUsd: partes.some((x) => x.moneda === "USD"),
+    });
+    out.porFacturar = Math.max(0, out.contrato - out.facturado);
     return out;
+  }
+  // Contrato con un proveedor, como los de LAP: valor + adicionales aprobados (antes de IVA), IVA si lo lleva, las
+  // retenciones que LAP le practica y el saldo pendiente (= total − retenciones − pagado).
+  function calcProv(c, adicionalesAprob) {
+    const conf = cfg();
+    const base = num(c.valor) + num(adicionalesAprob);
+    const iva = c.conIva ? Math.round((base * num(conf.iva)) / 100) : 0;
+    const sel = c.retenciones || {};
+    const concepto = sel.fuente ? conceptoRet(sel.fuente) : null;
+    const minimo = concepto ? num(concepto.uvt) * num(conf.uvt) : 0;
+    const fuente = concepto && base >= minimo ? Math.round((base * num(concepto.pct)) / 100) : 0;
+    const reteIva = sel.iva && iva ? Math.round((iva * num(conf.reteIva)) / 100) : 0;
+    const ti = sel.ica ? icaTipo(sel.icaTipo, sel.icaPorMil) : null;
+    const ica = ti ? Math.round((base * num(ti.porMil)) / 1000) : 0;
+    return { base, iva, total: base + iva, concepto, tipoIca: ti, bajoMinimo: !!(concepto && base < minimo), minimo,
+      ret: { fuente, iva: reteIva, ica, total: fuente + reteIva + ica } };
   }
   function proveedores(pid) {
     const list = st().contratos.filter((c) => !pid || c.proyecto === pid).map((c) => {
@@ -266,11 +325,16 @@
       const adicionalesPend = sum(ad.filter((a) => !a.aprobado), (a) => a.valor);
       const pagadoBase = sum(pagos.filter((p) => !p.adicional), (p) => p.valor);
       const pagadoAd = sum(pagos.filter((p) => p.adicional), (p) => p.valor);
-      const total = num(c.valor) + adicionales;
-      return { c, ad, pagos, valor: num(c.valor), adicionales, adicionalesPend, pagadoBase, pagadoAd, pagado: pagadoBase + pagadoAd, total,
-        debeBase: num(c.valor) - pagadoBase, debeAd: adicionales - pagadoAd, debe: total - pagadoBase - pagadoAd };
+      const calc = calcProv(c, adicionales);
+      const pagado = pagadoBase + pagadoAd;
+      return { c, ad, pagos, calc, valor: num(c.valor), adicionales, adicionalesPend, pagadoBase, pagadoAd, pagado, total: calc.total, retenciones: calc.ret.total,
+        saldo: Math.max(0, calc.total - calc.ret.total - pagado),
+        debeBase: num(c.valor) - pagadoBase, debeAd: adicionales - pagadoAd, debe: calc.total - calc.ret.total - pagado };
     });
-    return { list, valor: sum(list, (x) => x.valor), adicionales: sum(list, (x) => x.adicionales), total: sum(list, (x) => x.total), pagado: sum(list, (x) => x.pagado), debe: sum(list, (x) => x.debe) };
+    const S = (k) => sum(list, (x) => x[k]);
+    return { list, valor: S("valor"), adicionales: S("adicionales"), total: S("total"), pagado: S("pagado"), retenciones: S("retenciones"), saldo: S("saldo"), debe: S("debe"),
+      // Lo que cuesta la obra al estudio (antes de IVA): contratos + adicionales aprobados.
+      costo: sum(list, (x) => x.calc.base) };
   }
   function presupuestoDe(pid) {
     const items = st().presupuesto.filter((x) => x.proyecto === pid);
@@ -282,21 +346,26 @@
     const capitulos = [...caps.values()];
     return { items, costos, capitulos, presupuesto: sum(capitulos, (c) => c.presupuesto), real: sum(capitulos, (c) => c.real) };
   }
-  // Rentabilidad: lo que paga el cliente menos la obra (proveedores o, si no hay contratos, los costos reales),
-  // el costo de las horas del equipo (las extra con su recargo) y la parte de los gastos fijos de la oficina.
+  // Rentabilidad: lo contratado por el cliente (antes de IVA, en pesos) menos lo contratado a proveedores (o, si
+  // no hay contratos, los costos reales), las retenciones del cliente, las horas del equipo (las extra con su
+  // recargo) y la parte de los gastos fijos de la oficina.
   function rentabilidad(pid) {
     const cl = cliente(pid);
     const pr = proveedores(pid);
     const pre = presupuestoDe(pid);
+    const f = finOf(pid);
+    const cc = contratoCliente(f);
     const rows = tiemposDe({ proyecto: pid });
     const hNormal = sum(rows, (r) => r.normal), hExtra = sum(rows, (r) => r.extra);
     const equipo = costoHoras(rows);
-    const fijos = cfg().incluirFijos ? (hNormal + hExtra) * tasaFijos() : 0;
-    const obra = pr.list.length ? pr.total : pre.real;
-    const costo = obra + equipo + fijos;
+    const fijos = (hNormal + hExtra) * tasaFijos();
+    const obra = pr.list.length ? pr.costo : pre.real;
+    const retenciones = cc ? cc.ret.total : 0;
+    const retDetalle = cc ? [["Retención en la fuente", cc.ret.fuente], ["ReteIVA", cc.ret.iva], ["ReteICA", cc.ret.ica]].filter((x) => x[1]) : [];
+    const costo = obra + retenciones + equipo + fijos;
     const utilidad = cl.contrato - costo;
-    const f = finOf(pid);
-    return { ingresos: cl.contrato, obra, equipo, fijos, costo, utilidad, margen: cl.contrato ? (utilidad / cl.contrato) * 100 : null,
+    return { ingresos: cl.contrato, obra, retenciones, retDetalle, equipo, fijos, costo, utilidad, margen: cl.contrato ? (utilidad / cl.contrato) * 100 : null,
+      conUsd: !!(cc && cc.conUsd), sinTrm: !!(cc && cc.partes.some((x) => x.moneda === "USD" && !x.trm)),
       hNormal, hExtra, horasPresupuesto: f ? num(f.horasPresupuesto) : 0, margenObjetivo: f && f.margenObjetivo != null && f.margenObjetivo !== 0 ? num(f.margenObjetivo) : num(cfg().margenObjetivo) };
   }
 
@@ -458,6 +527,6 @@
   setInterval(() => { const t = st().me ? q().activas(st().me).join(",") : ""; if (t !== lastTask) { lastTask = t; flush(); } }, 5e3);
   window.addEventListener("beforeunload", () => { flush(true); });
 
-  L.G = { cfg, NOMINA, RET_CONCEPTOS, ICA_TIPOS, conceptoRet, icaTipo, tarifaIca, icaSel, porMilTxt, clienteDe, retencionesDe, partesDe, calcParte, nomina, nominaMes, salarioDe, contratoCliente, enHorario, horasDia, horasMes, tarifa, recargo, tiemposDe, costoHoras, fijosMes, tasaFijos, finOf, cliente, proveedores, presupuestoDe, rentabilidad, semaforo, flujoMeses, flushTiempos: flush, DEFAULTS };
+  L.G = { cfg, NOMINA, RET_CONCEPTOS, ICA_TIPOS, conceptoRet, icaTipo, tarifaIca, icaSel, porMilTxt, clienteDe, retencionesDe, partesDe, calcParte, calcProv, trmDe, nomina, nominaMes, salarioDe, contratoCliente, enHorario, horasDia, horasMes, tarifa, recargo, tiemposDe, costoHoras, fijosMes, tasaFijos, finOf, cliente, proveedores, presupuestoDe, rentabilidad, semaforo, flujoMeses, flushTiempos: flush, DEFAULTS };
   L.gestionFindings = findings;
 })();

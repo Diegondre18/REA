@@ -13,6 +13,8 @@ window.LAP = {};
     { id: "gestion", label: "Gestión", short: "GES" },
   ];
   const AREA = Object.fromEntries(AREAS.map((a) => [a.id, a]));
+  // Cliente: se muestra el nombre comercial; la razón social va en contratos, cobros y propuestas.
+  const nombreCliente = (c) => (c ? String(c.comercial || "").trim() || c.nombre || "" : "");
   AREA.direccion = { id: "direccion", label: "Dirección Creativa", short: "DIR" };
   // Equipos para registrarse: las cuatro áreas y la Dirección creativa, que tiene un solo cupo.
   const TEAMS = [...AREAS, AREA.direccion];
@@ -266,7 +268,7 @@ window.LAP = {};
     return "del " + fmtShort(a.desde) + (a.horaDesde ? ` (desde las ${hora12(a.horaDesde)})` : "") + " al " + fmtShort(a.hasta) + (a.horaHasta ? ` (hasta las ${hora12(a.horaHasta)})` : "");
   }
 
-  Object.assign(LAP, {
+  Object.assign(LAP, { nombreCliente,
     h, render, Fragment, html, hooks: preactHooks,
     AREAS, AREA, TEAMS, STATUSES, STATUS, STAGES, STAGE, KINDS, KIND, KIND_AREA, PHASES, PHASE, EVENT_KINDS, EVENT_KIND, PLAN_STATUS, ENGINES, RESOLUTIONS,
     iso, parse, today, todayIso, addDays, diff, monday, isoWeek, MES, MES_L, DIAS, DIAS_C, INI, fmtShort, fmtDay, fmtLong, cap, relDay, relTime,

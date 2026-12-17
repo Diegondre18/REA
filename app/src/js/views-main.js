@@ -365,7 +365,7 @@
           })}</div>
         <//>`}
         <${Acta} key=${ev.id} ev=${ev} />
-        <${L.Commitments} origen=${"evento:" + ev.id} project=${ev.project || ""} people=${ev.attendees || []} title="Compromisos de la reunión" />
+        <${L.Commitments} origen=${"evento:" + ev.id} project=${ev.project || ""} people=${ev.attendees || []} title="Compromisos de la reunión" guess=${ev.title} onProject=${(pid) => act.save("eventos", ev.id, { project: pid })} />
       </div>`;
   }
 

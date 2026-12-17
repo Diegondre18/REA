@@ -620,6 +620,7 @@ h3 { font-size: 19px; font-weight: 400; letter-spacing: -0.01em; margin: 0; }
 .nested { margin-top: 6px; }
 .nested .panel { padding: 0; background: none; border: 0; box-shadow: none; }
 .commit-form { display: grid; grid-template-columns: minmax(0, 1fr) 130px 140px auto; gap: 8px; margin-top: 10px; }
+.commit-form.con-proyecto { grid-template-columns: minmax(0, 1fr) 180px 130px 140px auto; }
 .profit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
 .profit > div { display: grid; }
 .profit b { font-size: 17px; font-weight: 500; }
@@ -733,7 +734,7 @@ a.fin-row:hover { background: var(--lo); border-radius: 8px; }
 @media (max-width: 1100px) {
   .review { grid-template-columns: 1fr; }
   .review-side { position: static; max-height: none; }
-  .commit-form { grid-template-columns: 1fr 1fr; }
+  .commit-form, .commit-form.con-proyecto { grid-template-columns: 1fr 1fr; }
   .arch-row.planos { grid-template-columns: 1fr 1fr; }
 }
 
@@ -2118,3 +2119,25 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; margin: 0 0.04
 .vz-err { opacity: .8; }
 .vz-enviar { justify-content: center; background: rgba(255,255,255,.06); }
 .vz-enviar .input { flex: 1; max-width: 520px; background: #fff; color: #111; border-color: transparent; }
+
+/* Menú del clic derecho (abrir en pestaña nueva) */
+.ctx-menu { position: fixed; z-index: 500; padding: 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); box-shadow: 0 10px 30px rgba(10, 15, 28, .18); min-width: 200px; }
+.ctx-menu button { display: block; width: 100%; text-align: left; padding: 8px 12px; border: 0; border-radius: 7px; background: none; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; }
+.ctx-menu button:hover, .ctx-menu button:focus-visible { background: var(--hover, rgba(0,0,0,.06)); outline: none; }
+.salarios-bloqueo { max-width: 720px; margin: 40px auto; padding: 28px; border-radius: 18px; border: 1px solid var(--line); }
+.salarios-bloqueo h2 { margin: 0 0 8px; font-size: 22px; }
+.salarios-bloqueo .rows { margin-top: 16px; }
+.cruces { padding: 14px 16px; border-radius: 14px; margin-bottom: 12px; border: 1px solid var(--warn, #f5b800); }
+.cruce { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding-top: 10px; margin-top: 10px; border-top: 1px dashed var(--line); }
+
+/* 2.63: contratos — detalle que se minimiza, adicionales con/sin AIU, proveedores en 4 columnas */
+details.desglose { margin-top: 8px; }
+details.desglose > summary { cursor: pointer; font-size: 13px; color: var(--accent); padding: 6px 0; list-style: none; }
+details.desglose > summary::-webkit-details-marker { display: none; }
+details.desglose > summary::before { content: "▸ "; }
+details.desglose[open] > summary::before { content: "▾ "; }
+.adic-box { border: 1px dashed var(--line); border-radius: 10px; padding: 8px; margin-bottom: 8px; }
+.adic-box .adic-row { margin-bottom: 6px; }
+.adic-aiu { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.adic-aiu input[type=number] { width: 110px; }
+.prov-row.prov4 { grid-template-columns: minmax(0, 2.2fr) repeat(4, minmax(0, 1fr)); }

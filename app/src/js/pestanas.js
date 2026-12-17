@@ -16,7 +16,13 @@
   if (!estado.tabs.some((t) => t.key === "main")) estado.tabs.unshift({ key: "main", hash: "#inicio" });
   const guardar = () => { try { localStorage.setItem(KEY, JSON.stringify(estado)); } catch (e) { /* bloqueado */ } };
   const scroll = {}; // posición de cada pestaña
-  const claveDe = (r) => (DETALLE.includes(r.name) && r.id ? r.name + "/" + r.id : "main");
+  // Las secciones van en la principal, salvo que se hayan abierto en una pestaña propia («sec:…»).
+  let pendiente = "";
+  const claveDe = (r) => {
+    if (DETALLE.includes(r.name) && r.id) return r.name + "/" + r.id;
+    if (pendiente) return pendiente;
+    return String(actual).startsWith("sec:") ? actual : "main";
+  };
   const hashDe = (r) => "#" + [r.name, r.id, r.tab].filter(Boolean).join("/");
   const mainEl = () => document.querySelector("main.main");
 
@@ -32,7 +38,19 @@
       while (estado.tabs.length > 12) { const i = estado.tabs.findIndex((x) => x.key !== "main" && x.key !== k); if (i < 0) break; estado.tabs.splice(i, 1); }
     }
     actual = k;
+    pendiente = "";
     guardar();
+  }
+  // Abre una sección o un detalle en una pestaña nueva (clic derecho en el menú, Ctrl+clic o clic del medio).
+  function abrirEnPestana(hash) {
+    const name = String(hash || "").replace(/^#/, "").split("/")[0];
+    const id = String(hash || "").replace(/^#/, "").split("/")[1];
+    const m = mainEl();
+    if (m) scroll[actual] = m.scrollTop;
+    if (!(DETALLE.includes(name) && id)) pendiente = "sec:" + Date.now().toString(36);
+    L.tabScroll = 0;
+    if (location.hash === hash && pendiente) { alCambiarRuta(L.state.route); L.set({}); return; }
+    L.go(hash);
   }
   function ir(t) {
     const m = mainEl();
@@ -51,7 +69,7 @@
   function titulo(t) {
     const s = L.state, q = L.q;
     const [name, id] = t.hash.replace(/^#/, "").split("/");
-    if (t.key === "main") return name === "area" ? ((L.AREAS.find((a) => a.id === id) || {}).label || "Área") : SECCION[name] || "Inicio";
+    if (t.key === "main" || String(t.key).startsWith("sec:")) return name === "area" ? ((L.AREAS.find((a) => a.id === id) || {}).label || "Área") : SECCION[name] || "Inicio";
     if (name === "proyecto") { const p = q.project(id); return p ? (p.code ? p.code + " · " : "") + p.name : null; }
     if (name === "evento") { const e = q.event(id); return e ? e.title : null; }
     if (name === "acta") { const a = (s.actas || []).find((x) => x.id === id); const p = a && q.project(a.project); return a ? "Acta" + (a.numero ? " " + a.numero : "") + (p ? " · " + (p.code || p.name) : "") : null; }
@@ -92,5 +110,43 @@
       })}
     </nav>`;
   }
-  Object.assign(L, { Pestanas });
+  // Menú del clic derecho sobre los enlaces del menú lateral (y de cualquier enlace interno «#…»).
+  let menu = null;
+  const quitarMenu = () => { if (menu) { menu.remove(); menu = null; } };
+  document.addEventListener("contextmenu", (e) => {
+    const a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a || !a.getAttribute("href") || a.getAttribute("href") === "#") return;
+    e.preventDefault();
+    quitarMenu();
+    menu = document.createElement("div");
+    menu.className = "ctx-menu glass";
+    menu.setAttribute("role", "menu");
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role", "menuitem"); b.textContent = "Abrir en una pestaña nueva";
+    const href = a.getAttribute("href");
+    b.addEventListener("click", () => { quitarMenu(); abrirEnPestana(href); });
+    menu.appendChild(b);
+    document.body.appendChild(menu);
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = Math.min(e.clientX, innerWidth - w - 8) + "px";
+    menu.style.top = Math.min(e.clientY, innerHeight - h - 8) + "px";
+    b.focus();
+  });
+  document.addEventListener("pointerdown", (e) => { if (menu && !menu.contains(e.target)) quitarMenu(); }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") quitarMenu(); });
+  window.addEventListener("blur", quitarMenu);
+  // Ctrl+clic o clic del medio en un enlace interno: pestaña nueva.
+  document.addEventListener("click", (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a || a.getAttribute("href") === "#") return;
+    e.preventDefault(); abrirEnPestana(a.getAttribute("href"));
+  }, true);
+  document.addEventListener("auxclick", (e) => {
+    if (e.button !== 1) return;
+    const a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a || a.getAttribute("href") === "#") return;
+    e.preventDefault(); abrirEnPestana(a.getAttribute("href"));
+  });
+  Object.assign(L, { Pestanas, abrirEnPestana });
 })();

@@ -319,7 +319,7 @@
       ${tv ? html`<${L.Pantalla} />` : live ? html`
         <div class="app">
           <${Sidebar} />
-          <main class="main" ref=${main}>${L.Pestanas && html`<${L.Pestanas} />`}<${TopBar} /><${Banners} /><${View} /></main>
+          <main class="main" ref=${main}>${L.Pestanas && html`<${L.Pestanas} />`}<${TopBar} /><${Banners} />${L.SalariosPendientes && L.SalariosPendientes.bloquea() ? html`<${L.SalariosPendientes} />` : html`<${View} />`}</main>
         </div>
         <${L.SheetHost} />` : s.mode === "gate" ? null : html`<div class="boot"><${Sym} /><p>Conectando con el estudio…</p></div>`}
       ${s.mode === "gate" && html`<${Gate} key=${s.gate.mode} />`}

@@ -10,6 +10,7 @@
   const G = () => L.G;
   const Icon = (p) => html`<${L.Icon} ...${p} />`;
   const num = (v) => Number(v) || 0;
+  const sum = (arr, fn) => (arr || []).reduce((a, x) => a + num(fn(x)), 0);
   const $ = (n) => L.money(n);
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
   const pname = (pid) => { const p = q().project(pid); return p ? (p.code ? p.code + " · " : "") + p.name : "Sin proyecto"; };
@@ -747,42 +748,68 @@
 
   /* ---------- contrato con el cliente (calculadora) ---------- */
   const ENT = [{ id: "lap", label: "LAP" }, { id: "jc", label: "JC" }];
-  const NOMBRE_T = { diseno: "Diseño", obra: "Obra (AIU)" };
-  // Desglose de una parte (diseño u obra): el contrato y cada adicional con su IVA y sus retenciones.
-  function DesgloseParte({ p }) {
+  const NOMBRE_T = { diseno: "Diseño", obra: "Obra (AIU)", mobiliario: "Mobiliario / Dotación" };
+  const TIPOS_C = ["diseno", "obra", "mobiliario"];
+  // Plata en la moneda de la parte: COP o USD.
+  const $m = (n, moneda) => (moneda === "USD" ? "US$ " + (Number(n) || 0).toLocaleString("es-CO", { maximumFractionDigits: 2 }) : $(n));
+  const tituloParte = (p) => p.tipo === "mobiliario" ? "Mobiliario / Dotación" + (p.modo === "comision" ? " (comisión)" : " (AIU)") : NOMBRE_T[p.tipo];
+  // Desglose de una parte: el contrato y cada adicional con su IVA y sus retenciones. Se puede minimizar.
+  function DesgloseParte({ p, abierto }) {
     if (!p) return null;
+    const M = (v) => $m(v, p.moneda);
     const line = (label, v, cls) => html`<div class=${cls || ""}><span>${label}</span><b class="mono">${v}</b></div>`;
     const R = p.r;
     const rets = (x) => x.efectivo ? line("En efectivo: sin IVA ni retenciones", "", "sm")
-      : html`${R.concepto ? (x.ret.bajoMinimo ? line("Retención en la fuente: no aplica (" + $(x.ret.base) + " es menos que la base mínima de " + $(x.ret.minimo) + ")", "$ 0", "sm") : line("− Retención en la fuente: " + R.concepto.label + " " + R.concepto.pct + "% sobre " + $(x.ret.base), $(x.ret.fuente), "sm")) : ""}${x.ret.iva ? line("− ReteIVA " + R.reteIva + "% del IVA", $(x.ret.iva), "sm") : ""}${x.ret.ica ? line("− ReteICA " + G().porMilTxt(R.tipoIca.porMil) + " por mil sobre " + $(x.ret.base), $(x.ret.ica), "sm") : ""}`;
-    const bloque = (x, titulo, adicional) => p.tipo === "obra"
-      ? html`${line(titulo + (adicional ? " · costo directo" : ""), $(x.cd))}${line("Administración", $(x.a), "sm")}${line("Imprevistos", $(x.i), "sm")}${line("Utilidad", $(x.u), "sm")}
-        ${line("Subtotal AIU (antes de IVA)", $(x.antesIva), "sub")}${!x.efectivo ? line("IVA sobre la utilidad (" + R.iva + "%)", $(x.iva), "sm") : ""}${line(adicional ? "Total del adicional" : "Valor total", $(x.total), "sub")}${rets(x)}`
-      : html`${line(titulo, $(x.valor))}${!x.efectivo ? line("IVA (" + R.iva + "%)", $(x.iva), "sm") : ""}${line(adicional ? "Total del adicional" : "Valor total", $(x.total), "sub")}${rets(x)}`;
-    return html`<div class="rent-calc nom-calc">
-      ${bloque(p.principal, p.tipo === "obra" ? "Costo directo" : "Valor contratado")}${line("Monto a recibir", $(p.principal.recibir), p.adicionales.length ? "sub" : "tot")}
-      ${p.adicionales.map((a, i) => html`<${L.Fragment} key=${i}>${bloque(a, "Adicional: " + (a.descripcion || i + 1) + (a.efectivo ? " (efectivo)" : ""), true)}${line("A recibir del adicional", $(a.recibir), "sub")}<//>`)}
-      ${p.adicionales.length ? html`${line("Total con adicionales", $(p.total), "tot")}${line("Retenciones", "− " + $(p.ret.total), "sm")}${line("Monto a recibir", $(p.recibir), "tot")}` : ""}</div>`;
+      : html`${R.concepto ? (x.ret.bajoMinimo ? line("Retención en la fuente: no aplica (" + M(x.ret.base) + " es menos que la base mínima de " + $(x.ret.minimo) + ")", M(0), "sm") : line("− Retención en la fuente: " + R.concepto.label + " " + R.concepto.pct + "% sobre " + M(x.ret.base), M(x.ret.fuente), "sm")) : ""}${x.ret.iva ? line("− ReteIVA " + R.reteIva + "% del IVA", M(x.ret.iva), "sm") : ""}${x.ret.ica ? line("− ReteICA " + G().porMilTxt(R.tipoIca.porMil) + " por mil sobre " + M(x.ret.base), M(x.ret.ica), "sm") : ""}`;
+    const bloque = (x, titulo, adicional) => {
+      if (p.tipo === "diseno" || x.sinAiu) return html`${line(titulo + (x.sinAiu ? " (sin AIU)" : ""), M(x.sinAiu ? x.cd : x.valor))}${!x.efectivo ? line("IVA (" + R.iva + "%)", M(x.iva), "sm") : ""}${line(adicional ? "Total del adicional" : "Valor total", M(x.total), "sub")}${rets(x)}`;
+      if (x.comision) return html`${line(titulo + (adicional ? " · valor" : ""), M(x.cd))}${line("Comisión LAP (" + x.pctComision + "%)", M(x.u), "sm")}${line("Subtotal antes de IVA", M(x.antesIva), "sub")}${!x.efectivo ? line("IVA sobre la comisión (" + R.iva + "%)", M(x.iva), "sm") : ""}${line(adicional ? "Total del adicional" : "Valor total", M(x.total), "sub")}${rets(x)}`;
+      const pc = (k) => (adicional && x[k] !== undefined ? " (" + x[k] + "%)" : "");
+      return html`${line(titulo + (adicional ? " · costo directo" : ""), M(x.cd))}${line("Administración" + pc("pctAdmin"), M(x.a), "sm")}${line("Imprevistos" + pc("pctImprevistos"), M(x.i), "sm")}${line("Utilidad" + pc("pctUtilidad"), M(x.u), "sm")}
+        ${line("Subtotal AIU (antes de IVA)", M(x.antesIva), "sub")}${!x.efectivo ? line("IVA sobre la utilidad (" + R.iva + "%)", M(x.iva), "sm") : ""}${line(adicional ? "Total del adicional" : "Valor total", M(x.total), "sub")}${rets(x)}`;
+    };
+    const base = p.tipo === "diseno" ? "Valor contratado" : p.tipo === "mobiliario" ? "Valor del mobiliario" : "Costo directo";
+    return html`<details class="desglose" open=${!!abierto}><summary>Ver el detalle del cálculo</summary><div class="rent-calc nom-calc">
+      ${bloque(p.principal, base)}${line("Monto a recibir", M(p.principal.recibir), p.adicionales.length ? "sub" : "tot")}
+      ${p.adicionales.map((a, i) => html`<${L.Fragment} key=${i}>${bloque(a, "Adicional: " + (a.descripcion || i + 1) + (a.efectivo ? " (efectivo)" : ""), true)}${line("A recibir del adicional", M(a.recibir), "sub")}<//>`)}
+      ${p.adicionales.length ? html`${line("Total con adicionales", M(p.total), "tot")}${line("Retenciones", "− " + M(p.ret.total), "sm")}${line("Monto a recibir", M(p.recibir), "tot")}` : ""}
+      ${p.moneda === "USD" && line(p.trm ? "En pesos (TRM " + $(p.trm) + "): monto a recibir" : "Pon la TRM de referencia para verlo en pesos", p.trm ? $(p.recibir * p.trm) : "", "sm")}</div></details>`;
   }
-  const parteVacia = (tipo, cli) => ({ activo: false, entidad: "lap", efectivo: false, adicionales: [], retenciones: null, ...(tipo === "obra" ? { costoDirecto: "", pctAdmin: "", pctImprevistos: "", pctUtilidad: "" } : { valor: "" }) });
-  // Formulario de una parte: valores, efectivo, adicionales (cada uno puede ser en efectivo) y retenciones.
+  const parteVacia = (tipo) => ({ activo: false, entidad: "lap", efectivo: false, moneda: "COP", trm: "", adicionales: [], retenciones: null,
+    ...(tipo === "diseno" ? { valor: "" } : { costoDirecto: "", pctAdmin: "", pctImprevistos: "", pctUtilidad: "" }), ...(tipo === "mobiliario" ? { modo: "aiu", pctComision: "" } : {}) });
+  // Formulario de una parte: moneda, valores, efectivo, adicionales (con o sin AIU, cada uno puede ser en efectivo) y retenciones.
   function ParteForm({ tipo, part, set, cli }) {
     const upd = (k, v) => set({ ...part, [k]: v });
     const setA = (i, k, v) => set({ ...part, adicionales: part.adicionales.map((a, j) => (j === i ? { ...a, [k]: v } : a)) });
     const sel = G().retencionesDe(part, tipo, cli);
     const setSel = (k, v) => set({ ...part, retenciones: { ...sel, [k]: v } });
     const id = (k) => "cc-" + tipo + "-" + k;
-    const numIn = (k, label, pct) => html`<${L.Field} label=${label + (!pct && part[k] ? " · " + $(part[k]) : "")} id=${id(k)}><input id=${id(k)} type="number" step=${pct ? "0.1" : "1000"} min="0" max=${pct ? "100" : null} value=${part[k]} onInput=${(e) => upd(k, e.target.value)} placeholder=${pct ? "%" : ""} /><//>`;
+    const usd = part.moneda === "USD";
+    const numIn = (k, label, pct) => html`<${L.Field} label=${label + (!pct && part[k] ? " · " + $m(part[k], part.moneda) : "")} id=${id(k)}><input id=${id(k)} type="number" step=${pct ? "0.1" : usd ? "1" : "1000"} min="0" max=${pct ? "100" : null} value=${part[k]} onInput=${(e) => upd(k, e.target.value)} placeholder=${pct ? "%" : ""} /><//>`;
+    const comision = tipo === "mobiliario" && part.modo === "comision";
+    const conAiu = tipo !== "diseno";
     return html`<div class="parte-form">
-      <div class="fld"><span class="lbl">Contratado a</span><${L.Seg} label=${"Empresa de " + NOMBRE_T[tipo]} value=${part.entidad || "lap"} onChange=${(v) => upd("entidad", v)} options=${ENT} /></div>
-      ${tipo === "diseno" ? numIn("valor", "Valor contratado (antes de IVA)") : html`${numIn("costoDirecto", "Costo directo")}<div class="three">${numIn("pctAdmin", "Administración %", true)}${numIn("pctImprevistos", "Imprevistos %", true)}${numIn("pctUtilidad", "Utilidad %", true)}</div>`}
+      <div class="two"><div class="fld"><span class="lbl">Contratado a</span><${L.Seg} label=${"Empresa de " + NOMBRE_T[tipo]} value=${part.entidad || "lap"} onChange=${(v) => upd("entidad", v)} options=${ENT} /></div>
+        <div class="fld"><span class="lbl">Moneda</span><${L.Seg} label="Moneda" value=${usd ? "USD" : "COP"} onChange=${(v) => upd("moneda", v)} options=${[{ id: "COP", label: "Pesos (COP)" }, { id: "USD", label: "Dólares (USD)" }]} /></div></div>
+      ${usd && html`<${L.Field} label="TRM de referencia (pesos por dólar)" id=${id("trm")} hint="Cada pago se pasa a pesos con la TRM del día en que se pagó (se escribe en el cobro). Esta se usa para lo que aún no se ha pagado."><input id=${id("trm")} type="number" step="0.01" min="0" value=${part.trm} onInput=${(e) => upd("trm", e.target.value)} placeholder="Ej.: 4.050" /><//>`}
+      ${tipo === "mobiliario" && html`<div class="fld"><span class="lbl">Cómo se cobra</span><${L.Seg} label="Cómo se cobra el mobiliario" value=${part.modo || "aiu"} onChange=${(v) => upd("modo", v)} options=${[{ id: "aiu", label: "Con AIU" }, { id: "comision", label: "Con % de comisión" }]} /><span class="hint">LAP recibe todo el dinero y les paga a los proveedores.</span></div>`}
+      ${tipo === "diseno" ? numIn("valor", "Valor contratado (antes de IVA)") : comision ? html`${numIn("costoDirecto", "Valor del mobiliario / dotación")}${numIn("pctComision", "Comisión LAP %", true)}`
+        : html`${numIn("costoDirecto", tipo === "mobiliario" ? "Valor del mobiliario (costo directo)" : "Costo directo")}<div class="three">${numIn("pctAdmin", "Administración %", true)}${numIn("pctImprevistos", "Imprevistos %", true)}${numIn("pctUtilidad", "Utilidad %", true)}</div>`}
       <label class="check"><input type="checkbox" checked=${!!part.efectivo} onChange=${(e) => upd("efectivo", e.target.checked)} /><span><b>Se paga en efectivo</b><small>Sin IVA ni retenciones sobre este valor.</small></span></label>
-      <div class="fld"><span class="lbl">Adicionales${tipo === "obra" ? " (costo directo; se les aplica el mismo AIU)" : ""}</span>
-        ${part.adicionales.map((a, i) => html`<div class="desc-row adic-row" key=${i}><input aria-label="Qué se adicionó" placeholder="Qué se adicionó" value=${a.descripcion || ""} onInput=${(e) => setA(i, "descripcion", e.target.value)} />
-          <input aria-label=${tipo === "obra" ? "Costo directo del adicional" : "Valor del adicional antes de IVA"} type="number" step="1000" min="0" class="mono" placeholder=${tipo === "obra" ? "Costo directo" : "Valor sin IVA"} value=${a.valor || ""} onInput=${(e) => setA(i, "valor", e.target.value)} />
+      <div class="fld"><span class="lbl">Adicionales${conAiu ? (comision ? " (valor; llevan la misma comisión salvo que se quite)" : " (costo directo; cada uno con o sin AIU)") : ""}</span>
+        ${part.adicionales.map((a, i) => html`<div class="adic-box" key=${i}><div class="desc-row adic-row"><input aria-label="Qué se adicionó" placeholder="Qué se adicionó" value=${a.descripcion || ""} onInput=${(e) => setA(i, "descripcion", e.target.value)} />
+          <input aria-label=${conAiu ? "Costo directo del adicional" : "Valor del adicional antes de IVA"} type="number" step="1000" min="0" class="mono" placeholder=${conAiu ? "Costo directo" : "Valor sin IVA"} value=${a.valor || ""} onInput=${(e) => setA(i, "valor", e.target.value)} />
           <label class="mini-check" title="Sin IVA ni retenciones"><input type="checkbox" checked=${!!a.efectivo} onChange=${(e) => setA(i, "efectivo", e.target.checked)} /> Efectivo</label>
-          <button type="button" class="btn ghost sm" aria-label="Quitar adicional" onClick=${() => set({ ...part, adicionales: part.adicionales.filter((_, j) => j !== i) })}>✕</button></div>`)}
-        <button type="button" class="btn ghost sm mas-apoyo" onClick=${() => set({ ...part, adicionales: [...part.adicionales, { descripcion: "", valor: "", fecha: L.todayIso(), efectivo: false }] })}>＋ Agregar adicional</button>
+          <button type="button" class="btn ghost sm" aria-label="Quitar adicional" onClick=${() => set({ ...part, adicionales: part.adicionales.filter((_, j) => j !== i) })}>✕</button></div>
+          ${conAiu && html`<div class="adic-aiu"><label class="mini-check"><input type="checkbox" checked=${a.aiu !== false} onChange=${(e) => setA(i, "aiu", e.target.checked)} /> ${comision ? "Cobra comisión" : "Cobra AIU"}</label>
+            ${a.aiu !== false && (comision
+              ? html`<input aria-label="Comisión del adicional %" type="number" step="0.1" min="0" max="100" class="mono" placeholder=${"Comisión % (" + (part.pctComision || 0) + ")"} value=${a.pctComision ?? ""} onInput=${(e) => setA(i, "pctComision", e.target.value)} />`
+              : html`<input aria-label="Administración del adicional %" type="number" step="0.1" min="0" max="100" class="mono" placeholder=${"A % (" + (part.pctAdmin || 0) + ")"} value=${a.pctAdmin ?? ""} onInput=${(e) => setA(i, "pctAdmin", e.target.value)} />
+                <input aria-label="Imprevistos del adicional %" type="number" step="0.1" min="0" max="100" class="mono" placeholder=${"I % (" + (part.pctImprevistos || 0) + ")"} value=${a.pctImprevistos ?? ""} onInput=${(e) => setA(i, "pctImprevistos", e.target.value)} />
+                <input aria-label="Utilidad del adicional %" type="number" step="0.1" min="0" max="100" class="mono" placeholder=${"U % (" + (part.pctUtilidad || 0) + ")"} value=${a.pctUtilidad ?? ""} onInput=${(e) => setA(i, "pctUtilidad", e.target.value)} />`)}
+            ${a.aiu === false && html`<span class="hint">Se cobra el valor + IVA, sin AIU.</span>`}</div>`}</div>`)}
+        <button type="button" class="btn ghost sm mas-apoyo" onClick=${() => set({ ...part, adicionales: [...part.adicionales, { descripcion: "", valor: "", fecha: L.todayIso(), efectivo: false, aiu: true }] })}>＋ Agregar adicional</button>
+        ${conAiu && part.adicionales.length > 0 && html`<span class="hint">Si dejas los porcentajes del adicional vacíos, se usan los del contrato.</span>`}
       </div>
       <div class="ret-sel"><span class="lbl">Retenciones que aplica ${cli ? cli.nombre : "el cliente"} (${NOMBRE_T[tipo].toLowerCase()})</span>
         <${L.Field} label="Retención en la fuente" id=${id("fuente")}><select id=${id("fuente")} value=${sel.fuente || ""} onChange=${(e) => setSel("fuente", e.target.value)}>
@@ -801,30 +828,35 @@
     const [f, setF] = useState(() => {
       const ps = G().partesDe(rec);
       const copia = (x, t) => (x ? { ...parteVacia(t), ...x, activo: true, adicionales: (x.adicionales || []).map((a) => ({ ...a })) } : parteVacia(t));
-      const d = copia(ps.diseno, "diseno"), o = copia(ps.obra, "obra");
-      if (!d.activo && !o.activo) d.activo = true; // contrato nuevo: empieza con diseño marcado
-      return { diseno: d, obra: o };
+      const o = { diseno: copia(ps.diseno, "diseno"), obra: copia(ps.obra, "obra"), mobiliario: copia(ps.mobiliario, "mobiliario") };
+      if (!o.diseno.activo && !o.obra.activo && !o.mobiliario.activo) o.diseno.activo = true; // contrato nuevo: empieza con diseño marcado
+      return o;
     });
-    const c = G().contratoCliente({ diseno: f.diseno, obra: f.obra, proyecto: pid }, cli);
+    const c = G().contratoCliente({ diseno: f.diseno, obra: f.obra, mobiliario: f.mobiliario, proyecto: pid }, cli);
+    const pnum = (v) => (v === "" || v === null || v === undefined ? "" : num(v));
     const limpia = (part, t) => ({
-      activo: !!part.activo, entidad: part.entidad || "lap", efectivo: !!part.efectivo,
+      activo: !!part.activo, entidad: part.entidad || "lap", efectivo: !!part.efectivo, moneda: part.moneda === "USD" ? "USD" : "COP", trm: part.moneda === "USD" ? num(part.trm) : 0,
       retenciones: G().retencionesDe(part, t, cli),
-      adicionales: (part.adicionales || []).filter((a) => num(a.valor)).map((a) => ({ descripcion: (a.descripcion || "").trim(), valor: num(a.valor), fecha: a.fecha || L.todayIso(), efectivo: !!a.efectivo })),
-      ...(t === "obra" ? { costoDirecto: num(part.costoDirecto), pctAdmin: num(part.pctAdmin), pctImprevistos: num(part.pctImprevistos), pctUtilidad: num(part.pctUtilidad) } : { valor: num(part.valor) }),
+      adicionales: (part.adicionales || []).filter((a) => num(a.valor)).map((a) => ({ descripcion: (a.descripcion || "").trim(), valor: num(a.valor), fecha: a.fecha || L.todayIso(), efectivo: !!a.efectivo,
+        ...(t === "diseno" ? {} : { aiu: a.aiu !== false, pctAdmin: pnum(a.pctAdmin), pctImprevistos: pnum(a.pctImprevistos), pctUtilidad: pnum(a.pctUtilidad), pctComision: pnum(a.pctComision) }) })),
+      ...(t === "diseno" ? { valor: num(part.valor) } : { costoDirecto: num(part.costoDirecto), pctAdmin: num(part.pctAdmin), pctImprevistos: num(part.pctImprevistos), pctUtilidad: num(part.pctUtilidad) }),
+      ...(t === "mobiliario" ? { modo: part.modo === "comision" ? "comision" : "aiu", pctComision: num(part.pctComision) } : {}),
     });
     const save = async () => {
-      if (!f.diseno.activo && !f.obra.activo) { L.toast("Marca si se contrató diseño, obra o ambos."); return; }
-      const body = { proyecto: pid, diseno: limpia(f.diseno, "diseno"), obra: limpia(f.obra, "obra"), tipoContrato: "", valorContrato: c ? c.ingreso : 0 };
+      if (!TIPOS_C.some((t) => f[t].activo)) { L.toast("Marca si se contrató diseño, obra, mobiliario o varios."); return; }
+      if (TIPOS_C.some((t) => f[t].activo && f[t].moneda === "USD" && !num(f[t].trm))) { L.toast("Pon la TRM de referencia de lo que está en dólares."); return; }
+      const body = { proyecto: pid, diseno: limpia(f.diseno, "diseno"), obra: limpia(f.obra, "obra"), mobiliario: limpia(f.mobiliario, "mobiliario"), tipoContrato: "", valorContrato: c ? Math.round(c.ingreso) : 0 };
       if (await act().save("proyecto_finanzas", rec ? rec.id : null, body)) { L.toast("Contrato guardado"); L.closeSheet(); }
     };
     const footer = html`<span class="spacer"></span><button type="button" class="btn ghost" onClick=${L.closeSheet}>Cancelar</button><button type="submit" class="btn primary">Guardar</button>`;
+    const TXT = { diseno: "el diseño", obra: "la obra (AIU)", mobiliario: "mobiliario / dotación" };
     const seccion = (t) => html`<section class=${L.cx("parte", f[t].activo && "on")}>
-      <label class="check parte-tit"><input type="checkbox" checked=${!!f[t].activo} onChange=${(e) => setF({ ...f, [t]: { ...f[t], activo: e.target.checked } })} /><span><b>Se contrató ${t === "obra" ? "la obra (AIU)" : "el diseño"}</b></span></label>
-      ${f[t].activo && html`<${ParteForm} tipo=${t} part=${f[t]} cli=${cli} set=${(x) => setF((o) => ({ ...o, [t]: x }))} /><${DesgloseParte} p=${c && c[t]} />`}
+      <label class="check parte-tit"><input type="checkbox" checked=${!!f[t].activo} onChange=${(e) => setF({ ...f, [t]: { ...f[t], activo: e.target.checked } })} /><span><b>Se contrató ${TXT[t]}</b></span></label>
+      ${f[t].activo && html`<${ParteForm} tipo=${t} part=${f[t]} cli=${cli} set=${(x) => setF((o) => ({ ...o, [t]: x }))} /><${DesgloseParte} p=${c && c[t]} abierto=${true} />`}
     </section>`;
     return html`<${L.Sheet} title="Contrato con el cliente" onClose=${L.closeSheet} onSubmit=${save} footer=${footer}>
-      ${seccion("diseno")}${seccion("obra")}
-      ${c && c.partes.length > 1 && html`<div class="rent-calc nom-calc"><div class="tot"><span>Diseño + obra: monto a recibir</span><b class="mono">${$(c.recibir)}</b></div></div>`}
+      ${TIPOS_C.map(seccion)}
+      ${c && c.partes.length > 1 && html`<div class="rent-calc nom-calc"><div class="tot"><span>Todo el contrato: monto a recibir${c.conUsd ? " (en pesos)" : ""}</span><b class="mono">${$(c.recibir)}</b></div></div>`}
       <p class="hint">Las tarifas, bases mínimas (UVT) y tipos de cliente se ajustan en Gestión → Ajustes. La rentabilidad del proyecto usa el valor antes de IVA.</p>
     <//>`;
   }
@@ -850,57 +882,58 @@
         <button type="button" class="btn" onClick=${() => L.openSheet("g-import", null, { kind: "presupuesto", proyecto: pid })}>Importar presupuesto</button></div>`}
       ${fin && html`<${L.Panel} title="Contrato con el cliente" cls="span-12" action=${html`<button type="button" class="btn sm primary" onClick=${() => L.openSheet("g-contrato", pid)}><${Icon} name="edit" /> ${cc ? "Editar" : "Calculadora"}</button>`}>
         ${cc ? html`<div class="contrato-partes">${cc.partes.map((p) => html`<div class="contrato-parte" key=${p.tipo}>
-            <h4>${NOMBRE_T[p.tipo]} · ${p.entidad === "jc" ? "JC" : "LAP"}${p.efectivo ? html` <span class="tag">${p.efectivo === p.antesIva ? "en efectivo" : "parte en efectivo"}</span>` : ""}</h4>
+            <h4>${tituloParte(p)} · ${p.entidad === "jc" ? "JC" : "LAP"}${p.moneda === "USD" ? html` <span class="tag">USD</span>` : ""}${p.efectivo ? html` <span class="tag">${p.efectivo === p.antesIva ? "en efectivo" : "parte en efectivo"}</span>` : ""}</h4>
             <div class="glass metrics money four" role="list">
-              <div class="metric"><b>${$(p.antesIva)}</b><span>Antes de IVA${p.adicionales.length ? " (con " + L.plural(p.adicionales.length, "adicional", "adicionales") + ")" : ""}</span></div>
-              <div class="metric"><b>${$(p.total)}</b><span>Valor total con IVA</span></div>
-              <div class="metric"><b>${$(p.ret.total)}</b><span>Retenciones</span></div>
-              <div class="metric"><b>${$(p.recibir)}</b><span>Monto a recibir</span></div>
+              <div class="metric"><b>${$m(p.antesIva, p.moneda)}</b><span>Antes de IVA${p.adicionales.length ? " (con " + L.plural(p.adicionales.length, "adicional", "adicionales") + ")" : ""}</span></div>
+              <div class="metric"><b>${$m(p.total, p.moneda)}</b><span>Valor total con IVA</span></div>
+              <div class="metric"><b>${$m(p.ret.total, p.moneda)}</b><span>Retenciones</span></div>
+              <div class="metric"><b>${$m(p.recibir, p.moneda)}</b><span>Monto a recibir</span></div>
             </div><${DesgloseParte} p=${p} /></div>`)}</div>
-          ${cc.partes.length > 1 && html`<div class="rent-calc nom-calc"><div class="tot"><span>Diseño + obra: antes de IVA ${$(cc.antesIva)} · total ${$(cc.total)}</span><b class="mono">A recibir ${$(cc.recibir)}</b></div></div>`}`
-          : html`<p class="note">Marca si se contrató el diseño, la obra o ambos, y a qué empresa (LAP o JC): Cerebro calcula IVA, retenciones y el monto a recibir.</p>`}
+          ${cc.partes.length > 1 && html`<div class="rent-calc nom-calc"><div class="tot"><span>Todo el contrato${cc.conUsd ? " (en pesos)" : ""}: antes de IVA ${$(cc.antesIva)} · total ${$(cc.total)}</span><b class="mono">A recibir ${$(cc.recibir)}</b></div></div>`}`
+          : html`<p class="note">Marca si se contrató el diseño, la obra, el mobiliario o varios, y a qué empresa (LAP o JC): Cerebro calcula IVA, retenciones y el monto a recibir.</p>`}
       <//>`}
-      <${L.Panel} title="Cliente" cls="span-12" action=${fin && html`<button type="button" class="btn sm primary" onClick=${() => L.openTool("cobros", null, { project: pid, tipo: cc && cc.partes.length === 1 ? cc.partes[0].tipo : "" })}><${Icon} name="plus" size=${12} /> Cobro</button>`}>
-        ${(Object.keys(cl.porTipo || {}).length > 1 ? Object.entries(cl.porTipo) : [["", cl]]).map(([tp, x]) => html`${tp && html`<h4 class="cli-tipo">${NOMBRE_T[tp]}</h4>`}
-        <div class="glass metrics money five" role="list" key=${tp || "todo"}>
-          <div class="metric"><b>${$(x.contrato)}</b><span>Contrato${tp ? " de " + (tp === "obra" ? "obra" : "diseño") : ""}</span></div>
-          <div class="metric"><b>${$(x.pagado)}</b><span>Ha pagado</span></div>
-          <div class=${L.cx("metric", x.vencido ? "alert" : x.debe ? "" : "zero")}><b>${$(x.debe)}</b><span>Nos debe${x.vencido ? " · " + $(x.vencido) + " vencido" : ""}</span></div>
-          <div class="metric"><b>${$(x.facturado)}</b><span>Facturado</span></div>
-          <div class=${L.cx("metric", x.porFacturar ? "" : "zero")}><b>${$(x.porFacturar)}</b><span>Falta por facturar</span></div>
+      <${L.Panel} title="Pagos cliente" cls="span-12" action=${fin && html`<button type="button" class="btn sm primary" onClick=${() => L.openTool("cobros", null, { project: pid, tipo: cc && cc.partes.length === 1 ? cc.partes[0].tipo : "" })}><${Icon} name="plus" size=${12} /> Cobro</button>`}>
+        ${(Object.keys(cl.porTipo || {}).length ? Object.entries(cl.porTipo) : [["", { moneda: "COP", total: 0, pagado: 0, retenciones: 0, saldo: 0, vencido: 0 }]]).map(([tp, x]) => html`${tp && html`<h4 class="cli-tipo">${NOMBRE_T[tp]}${x.moneda === "USD" ? " · USD" : ""}</h4>`}
+        <div class="glass metrics money four" role="list" key=${tp || "todo"}>
+          <div class="metric"><b>${$m(x.total, x.moneda)}</b><span>Valor total del contrato</span></div>
+          <div class="metric"><b>${$m(x.pagado, x.moneda)}</b><span>Pagado a la fecha</span></div>
+          <div class="metric"><b>${$m(x.retenciones, x.moneda)}</b><span>Total retenciones</span></div>
+          <div class=${L.cx("metric", x.vencido ? "alert" : x.saldo ? "" : "zero")}><b>${$m(x.saldo, x.moneda)}</b><span>Saldo pendiente${x.vencido ? " · " + $m(x.vencido, x.moneda) + " vencido" : ""}</span></div>
         </div>`)}
-        ${cl.sinTipo && html`<p class="note warn">${L.plural(cl.sinTipo.length, "cobro no dice", "cobros no dicen")} si es de diseño o de obra: ábrelos y márcalo.</p>`}
-        <div class="rows">${cl.cobros.length ? [...cl.cobros].sort((a, b) => (a.fechaEsperada || "").localeCompare(b.fechaEsperada || "")).map((c) => html`<div class=${L.cx("row", !fin && "static")} key=${c.id} onClick=${fin ? () => L.openTool("cobros", c.id) : null}>
+        ${Object.keys(cl.porTipo || {}).length > 1 && html`<p class="hint">Total de todo el contrato${cl.conUsd ? " en pesos" : ""}: ${$(cl.total)} · pagado ${$(cl.pagado)} · retenciones ${$(cl.retenciones)} · saldo ${$(cl.saldo)}.</p>`}
+        <p class="hint">Saldo pendiente = valor total − retenciones − pagado.</p>
+        ${cl.sinTipo && html`<p class="note warn">${L.plural(cl.sinTipo.length, "cobro no dice", "cobros no dicen")} si es de diseño, de obra o de mobiliario: ábrelos y márcalo.</p>`}
+        <div class="rows">${cl.cobros.length ? [...cl.cobros].sort((a, b) => (a.fechaEsperada || "").localeCompare(b.fechaEsperada || "")).map((c) => { const mon = (cl.porTipo[c.tipo] || {}).moneda || "COP"; return html`<div class=${L.cx("row", !fin && "static")} key=${c.id} onClick=${fin ? () => L.openTool("cobros", c.id) : null}>
           <span class=${"glyph " + (c.estado === "pagado" ? "fill" : "")} data-s=${c.estado === "pagado" ? "terminado" : c.estado === "facturado" ? "en_curso" : "pendiente"}></span>
-          <div class="row-main"><div class="row-title">${c.concepto}</div><div class="row-meta"><span>${c.tipo ? (c.tipo === "obra" ? "Obra · " : "Diseño · ") : ""}${L.labelOf(L.COBRO_ESTADOS, c.estado)}${c.factura ? " · factura " + c.factura : ""}</span></div></div>
-          <div class="row-side"><b class="mono">${$(c.valor)}</b><span class=${L.cx("due", c.estado !== "pagado" && c.fechaEsperada && c.fechaEsperada < L.todayIso() && "late")}>${c.estado === "pagado" && c.fechaPago ? "Pagado " + L.fmtShort(c.fechaPago) : c.fechaEsperada ? L.relDay(c.fechaEsperada) : ""}</span></div>
-        </div>`) : html`<p class="note">Los cobros al cliente por hitos: anticipo, actas de avance, entregas.</p>`}</div>
+          <div class="row-main"><div class="row-title">${c.concepto}</div><div class="row-meta"><span>${c.tipo ? NOMBRE_T[c.tipo].replace(" (AIU)", "") + " · " : ""}${L.labelOf(L.COBRO_ESTADOS, c.estado)}${c.factura ? " · factura " + c.factura : ""}${mon === "USD" && c.estado === "pagado" ? (num(c.trm) ? " · TRM " + $(c.trm) : " · falta la TRM") : ""}</span></div></div>
+          <div class="row-side"><b class="mono">${$m(c.valor, mon)}</b><span class=${L.cx("due", c.estado !== "pagado" && c.fechaEsperada && c.fechaEsperada < L.todayIso() && "late")}>${c.estado === "pagado" && c.fechaPago ? "Pagado " + L.fmtShort(c.fechaPago) : c.fechaEsperada ? L.relDay(c.fechaEsperada) : ""}</span></div>
+        </div>`; }) : html`<p class="note">Los cobros al cliente por hitos: anticipo, actas de avance, entregas.</p>`}</div>
       <//>
-      <${L.Panel} title="Proveedores" cls="span-12" action=${fin && html`<button type="button" class="btn sm primary" onClick=${() => F.contrato(pid)}><${Icon} name="plus" size=${12} /> Contrato</button>`}>
-        <div class="glass metrics money five" role="list">
-          <div class="metric"><b>${$(pr.valor)}</b><span>Contratos</span></div>
-          <div class="metric"><b>${$(pr.adicionales)}</b><span>Adicionales aprobados</span></div>
-          <div class="metric"><b>${$(pr.total)}</b><span>Total</span></div>
-          <div class="metric"><b>${$(pr.pagado)}</b><span>Pagado</span></div>
-          <div class=${L.cx("metric", pr.debe ? "" : "zero")}><b>${$(pr.debe)}</b><span>Les debemos</span></div>
+      <${L.Panel} title="Pagos proveedores" cls="span-12" action=${fin && html`<span class="inline"><button type="button" class="btn sm" onClick=${() => L.openSheet("g-contrato-prov", null, { proyecto: pid })}><${Icon} name="plus" size=${12} /> Contrato</button>${pr.list.length > 0 && html`<button type="button" class="btn sm primary" onClick=${() => L.openSheet("g-pago-prov", null, { proyecto: pid })}><${Icon} name="plus" size=${12} /> Pago</button>`}</span>`}>
+        <div class="glass metrics money four" role="list">
+          <div class="metric"><b>${$(pr.total)}</b><span>Valor total contratado</span></div>
+          <div class="metric"><b>${$(pr.pagado)}</b><span>Pagado a la fecha</span></div>
+          <div class="metric"><b>${$(pr.retenciones)}</b><span>Total retenciones</span></div>
+          <div class=${L.cx("metric", pr.saldo ? "" : "zero")}><b>${$(pr.saldo)}</b><span>Saldo pendiente</span></div>
         </div>
         <div class="prov-table">
-          ${pr.list.length ? html`<div class="prov-row head"><div>Proveedor</div><div>Contrato</div><div>Pagado</div><div>Debemos</div><div>Adicionales</div><div>Pagado adic.</div><div>Debemos adic.</div></div>` : ""}
+          ${pr.list.length ? html`<div class="prov-row head prov4"><div>Proveedor</div><div>Valor total</div><div>Pagado</div><div>Retenciones</div><div>Saldo</div></div>` : ""}
           ${pr.list.map((x) => html`<${L.Fragment} key=${x.c.id}>
-            <button type="button" class="prov-row" onClick=${() => setAbierto(abierto === x.c.id ? "" : x.c.id)}>
-              <div class="t"><b>${x.c.proveedorNombre}</b><small>${x.c.objeto}${x.c.estado === "terminado" ? " · terminado" : ""}</small></div>
-              <div class="mono">${$(x.valor)}</div><div class="mono">${$(x.pagadoBase)}</div><div class="mono">${$(x.debeBase)}</div>
-              <div class="mono ad">${x.adicionales ? $(x.adicionales) : "—"}${x.adicionalesPend ? html`<small> +${$(x.adicionalesPend)} sin aprobar</small>` : ""}</div><div class="mono ad">${x.pagadoAd ? $(x.pagadoAd) : "—"}</div><div class="mono ad">${x.adicionales ? $(x.debeAd) : "—"}</div>
+            <button type="button" class="prov-row prov4" onClick=${() => setAbierto(abierto === x.c.id ? "" : x.c.id)}>
+              <div class="t"><b>${x.c.proveedorNombre}</b><small>${x.c.objeto}${x.adicionales ? " · con adicionales " + $(x.adicionales) : ""}${x.adicionalesPend ? " · " + $(x.adicionalesPend) + " sin aprobar" : ""}${x.c.estado === "terminado" ? " · terminado" : ""}</small></div>
+              <div class="mono">${$(x.total)}</div><div class="mono">${$(x.pagado)}</div><div class="mono">${$(x.retenciones)}</div><div class="mono"><b>${$(x.saldo)}</b></div>
             </button>
             ${abierto === x.c.id && html`<div class="prov-detail">
-              ${fin && html`<div class="inline wrap"><button type="button" class="btn sm" onClick=${() => F.pago(x.c.id)}><${Icon} name="plus" size=${12} /> Pago</button><button type="button" class="btn sm" onClick=${() => F.adicional(x.c.id)}><${Icon} name="plus" size=${12} /> Adicional</button><button type="button" class="btn sm" onClick=${() => F.pago(x.c.id, null, true)}><${Icon} name="plus" size=${12} /> Pago de adicional</button><button type="button" class="btn sm ghost" onClick=${() => F.contrato(pid, x.c.id)}><${Icon} name="edit" /> Contrato</button></div>`}
-              <div class="two">
-                <div><span class="lbl">Pagos</span>${x.pagos.length ? [...x.pagos].sort((a, b) => b.fecha.localeCompare(a.fecha)).map((p) => html`<button type="button" class="cap-item" key=${p.id} onClick=${() => fin && F.pago(x.c.id, p.id)}><span class="mono">${p.fecha}</span><span>${p.soporte ? "📎 " : ""}${p.concepto || "Pago"}${p.adicional ? " · adicional" : ""}${p.factura ? " · " + p.factura : ""}</span><b class="mono">${$(p.valor)}</b></button>`) : html`<p class="note">Sin pagos.</p>`}</div>
-                <div><span class="lbl">Adicionales (aparte del contrato)</span>${x.ad.length ? x.ad.map((a) => html`<button type="button" class="cap-item" key=${a.id} onClick=${() => fin && F.adicional(x.c.id, a.id)}><span class="mono">${a.fecha || ""}</span><span>${a.descripcion}</span><small>${a.aprobado ? "Aprobado" : "Sin aprobar"}</small><b class="mono">${$(a.valor)}</b></button>`) : html`<p class="note">Sin adicionales.</p>`}</div>
-              </div>
+              ${fin && html`<div class="inline wrap"><button type="button" class="btn sm" onClick=${() => L.openSheet("g-pago-prov", null, { proyecto: pid, contrato: x.c.id })}><${Icon} name="plus" size=${12} /> Pago</button><button type="button" class="btn sm ghost" onClick=${() => L.openSheet("g-contrato-prov", x.c.id, { proyecto: pid })}><${Icon} name="edit" /> Contrato, adicionales y retenciones</button></div>`}
+              <${DesgloseProv} x=${x} />
             </div>`}<//>`)}
-          ${!pr.list.length && html`<p class="note">El cliente le paga al estudio el 100% de la obra y el estudio les paga a los proveedores. Registra aquí cada contrato, sus pagos y, aparte, sus adicionales.</p>`}
+          ${!pr.list.length && html`<p class="note">El cliente le paga al estudio y el estudio les paga a los proveedores. Crea cada contrato con su valor, adicionales y retenciones; después registra sus pagos.</p>`}
         </div>
+        ${pr.list.length > 0 && html`<h4 class="cli-tipo">Pagos</h4><div class="rows">${pr.list.flatMap((x) => x.pagos.map((pg) => ({ pg, x }))).sort((a, b) => (b.pg.fecha || "").localeCompare(a.pg.fecha || "")).map(({ pg, x }) => html`<div class=${L.cx("row", !fin && "static")} key=${pg.id} onClick=${fin ? () => L.openSheet("g-pago-prov", pg.id, { proyecto: pid }) : null}>
+          <span class="glyph fill" data-s="terminado"></span>
+          <div class="row-main"><div class="row-title">Pagado a ${x.c.proveedorNombre}</div><div class="row-meta"><span>${x.c.objeto}${pg.adicional ? " · adicional" : ""}${pg.concepto ? " · " + pg.concepto : ""}${pg.notas ? " · " + pg.notas : ""}</span></div></div>
+          <div class="row-side"><b class="mono">${$(pg.valor)}</b><span class="due">${pg.fecha ? "Pagado " + L.fmtShort(pg.fecha) : ""}</span></div></div>`)}
+          ${!pr.list.some((x) => x.pagos.length) && html`<p class="note">Aún no hay pagos a proveedores.</p>`}</div>`}
       <//>
       <${L.Panel} title="Presupuesto y costos" cls="span-6" action=${html`<a class="btn sm ghost" href="#gestion/presupuesto">Detalle</a>`}>
         ${sem.pre.presupuesto || sem.pre.real ? html`<div class="rent-list">
@@ -909,12 +942,15 @@
       <//>
       <${L.Panel} title="Rentabilidad" cls="span-6">
         <div class="rent-calc">
-          <div><span>Contrato con el cliente</span><b class="mono">${$(r.ingresos)}</b></div>
-          <div><span>Obra y proveedores</span><b class="mono">− ${$(r.obra)}</b></div>
+          <div><span>Valor total contratado por el cliente (antes de IVA)</span><b class="mono">${$(r.ingresos)}</b></div>
+          <div><span>Valor total contratado a proveedores</span><b class="mono">− ${$(r.obra)}</b></div>
+          <div><span>Retenciones del cliente</span><b class="mono">− ${$(r.retenciones)}</b></div>
+          ${r.retDetalle.map(([t, v]) => html`<div class="sm" key=${t}><span>${t}</span><b class="mono">${$(v)}</b></div>`)}
           <div><span>Horas del equipo${r.hExtra ? ` (incluye ${h1(r.hExtra)} h extra)` : ""}</span><b class="mono">− ${$(r.equipo)}</b></div>
-          ${G().cfg().incluirFijos && html`<div><span>Parte de los gastos fijos</span><b class="mono">− ${$(r.fijos)}</b></div>`}
-          <div class="tot"><span>Utilidad estimada</span><b class=${L.cx("mono", r.utilidad < 0 && "late")}>${$(r.utilidad)}${r.margen !== null ? html` <small>(${Math.round(r.margen)}%)</small>` : ""}</b></div>
+          <div><span>Gastos fijos (la parte de este proyecto)</span><b class="mono">− ${$(r.fijos)}</b></div>
+          <div class="tot"><span>Total utilidad</span><b class=${L.cx("mono", r.utilidad < 0 && "late")}>${$(r.utilidad)}${r.margen !== null ? html` <small>(${Math.round(r.margen)}%)</small>` : ""}</b></div>
         </div>
+        ${r.conUsd && html`<p class="hint">Lo que está en dólares va en pesos: cada pago con la TRM del día en que se pagó y lo pendiente con la TRM de referencia.${r.sinTrm ? " Falta la TRM de referencia en el contrato." : ""}</p>`}
       <//>
       <${L.Panel} title="Horas del equipo" cls="span-12" action=${html`<span class="tag">${h1(r.hNormal)} h en horario · ${h1(r.hExtra)} h extra${r.horasPresupuesto ? " · de " + r.horasPresupuesto + " h" : ""}</span>`}>
         ${people.length ? html`<div class="h-table">${people.map((x) => html`<div class="h-row p" key=${x.u}><div class="t"><${L.Avatar} id=${x.u} /> ${q().name(x.u)}</div><div class="mono">${h1(x.n)} h</div><div class=${L.cx("mono", x.e > 0 && "late")}>${h1(x.e)} h extra</div><div class="mono">${fin ? $(x.costo) : ""}</div><div></div></div>`)}</div>`
@@ -923,6 +959,140 @@
     </div>`;
   }
 
-  L.EXTRA_SHEETS = { ...(L.EXTRA_SHEETS || {}), "g-form": GForm, "g-import": ImportSheet, "g-nomina": NominaSheet, "g-contrato": ContratoSheet };
+  /* ---------- contratos y pagos a proveedores ---------- */
+  function DesgloseProv({ x }) {
+    const k = x.calc;
+    const line = (label, v, cls) => html`<div class=${cls || ""}><span>${label}</span><b class="mono">${v}</b></div>`;
+    return html`<details class="desglose"><summary>Ver el detalle del contrato</summary><div class="rent-calc nom-calc">
+      ${line("Valor del contrato", $(x.valor))}${x.adicionales ? line("Adicionales aprobados", $(x.adicionales), "sm") : ""}${x.adicionalesPend ? line("Adicionales sin aprobar (no suman)", $(x.adicionalesPend), "sm") : ""}
+      ${line("Subtotal antes de IVA", $(k.base), "sub")}${k.iva ? line("IVA (" + G().cfg().iva + "%)", $(k.iva), "sm") : ""}${line("Valor total contratado", $(k.total), "sub")}
+      ${k.concepto ? (k.bajoMinimo ? line("Retención en la fuente: no aplica (menos que la base mínima de " + $(k.minimo) + ")", "$ 0", "sm") : line("− Retención en la fuente: " + k.concepto.label + " " + k.concepto.pct + "%", $(k.ret.fuente), "sm")) : ""}
+      ${k.ret.iva ? line("− ReteIVA " + G().cfg().reteIva + "% del IVA", $(k.ret.iva), "sm") : ""}${k.ret.ica ? line("− ReteICA " + G().porMilTxt(k.tipoIca.porMil) + " por mil", $(k.ret.ica), "sm") : ""}
+      ${line("Pagado a la fecha", "− " + $(x.pagado), "sm")}${line("Saldo pendiente", $(x.saldo), "tot")}
+    </div></details>`;
+  }
+  function ContratoProvSheet({ id, defaults }) {
+    const s = L.useStore();
+    const rec = id ? s.contratos.find((c) => c.id === id) : null;
+    const pid = (rec && rec.proyecto) || (defaults && defaults.proyecto) || "";
+    const [f, setF] = useState(() => ({ proveedorNombre: "", objeto: "", capitulo: "", valor: "", fecha: L.todayIso(), estado: "vigente", notas: "", conIva: false, ...(rec || {}),
+      retenciones: { fuente: "", iva: false, ica: false, icaTipo: "9.66", icaPorMil: 0, ...((rec && rec.retenciones) || {}) } }));
+    const [ads, setAds] = useState(() => (id ? s.adicionales.filter((a) => a.contrato === id).map((a) => ({ ...a })) : []));
+    const [quitados, setQuitados] = useState([]);
+    const [err, setErr] = useState("");
+    const sel = f.retenciones;
+    const setSel = (k, v) => setF((o) => ({ ...o, retenciones: { ...o.retenciones, [k]: v } }));
+    const up = (k) => (e) => setF((o) => ({ ...o, [k]: e.target.value }));
+    const aprob = sum(ads.filter((a) => a.aprobado), (a) => a.valor);
+    const pagado = id ? sum(s.pagosProv.filter((p) => p.contrato === id), (p) => p.valor) : 0;
+    const calc = G().calcProv({ ...f, valor: num(f.valor) }, aprob);
+    const proveedores = s.contactos.filter((c) => c.tipo === "proveedor" || c.tipo === "contratista");
+    const save = async () => {
+      if (!String(f.proveedorNombre || "").trim()) { setErr("Falta: Proveedor"); return; }
+      if (!String(f.objeto || "").trim()) { setErr("Falta: Objeto del contrato"); return; }
+      if (!num(f.valor)) { setErr("Falta: Valor del contrato"); return; }
+      const nombre = f.proveedorNombre.trim();
+      const dir = proveedores.find((c) => (c.empresa || c.nombre || "").trim().toLowerCase() === nombre.toLowerCase());
+      const body = { proyecto: pid, proveedorNombre: nombre, ...(dir ? { proveedor: dir.id } : {}), objeto: f.objeto.trim(), capitulo: f.capitulo || "", valor: num(f.valor), fecha: f.fecha || "", estado: f.estado || "vigente",
+        notas: f.notas || "", conIva: !!f.conIva, retenciones: { fuente: sel.fuente || "", iva: !!sel.iva, ica: !!sel.ica, icaTipo: sel.icaTipo || "", icaPorMil: num(sel.icaPorMil) } };
+      const r = await act().save("contratos", id || null, body);
+      if (!r) return;
+      for (const a of ads.filter((a0) => String(a0.descripcion || "").trim() && num(a0.valor))) {
+        const ab = { contrato: r.id, descripcion: a.descripcion.trim(), valor: num(a.valor), fecha: a.fecha || L.todayIso(), aprobado: !!a.aprobado };
+        await act().save("adicionales", a.id || null, ab);
+      }
+      for (const qid of quitados) await act().remove("adicionales", qid);
+      L.toast(id ? "Contrato guardado" : "Contrato creado"); L.closeSheet();
+    };
+    const remove = async () => { if (await act().remove("contratos", id)) { L.toast("Contrato borrado"); L.closeSheet(); } };
+    const line = (label, v, cls) => html`<div class=${cls || ""}><span>${label}</span><b class="mono">${v}</b></div>`;
+    const footer = html`${id && html`<${L.DeleteButton} onConfirm=${remove} />`}<span class="spacer"></span><button type="button" class="btn ghost" onClick=${L.closeSheet}>Cancelar</button><button type="submit" class="btn primary">Guardar</button>`;
+    return html`<${L.Sheet} title=${id ? "Contrato con proveedor" : "Nuevo contrato con proveedor"} onClose=${L.closeSheet} onSubmit=${save} footer=${footer}>
+      <${L.Field} label="Proveedor" id="cp-prov" hint="Escríbelo o elígelo del directorio."><input id="cp-prov" list="cp-provs" value=${f.proveedorNombre} onInput=${up("proveedorNombre")} placeholder="Nelson Carrillo / SDW Drywall SAS" /><datalist id="cp-provs">${proveedores.map((c) => html`<option key=${c.id} value=${c.empresa || c.nombre} />`)}</datalist><//>
+      <${L.Field} label="Objeto del contrato" id="cp-obj"><input id="cp-obj" value=${f.objeto} onInput=${up("objeto")} placeholder="Obra civil, carpintería…" /><//>
+      <div class="two"><${L.Field} label="Capítulo del presupuesto" id="cp-cap"><input id="cp-cap" value=${f.capitulo} onInput=${up("capitulo")} placeholder="Opcional" /><//>
+        <${L.Field} label="Fecha" id="cp-fecha"><input id="cp-fecha" type="date" value=${f.fecha} onInput=${up("fecha")} /><//></div>
+      <div class="two"><${L.Field} label=${"Valor del contrato (antes de IVA)" + (f.valor ? " · " + $(f.valor) : "")} id="cp-valor"><input id="cp-valor" type="number" step="1000" min="0" value=${f.valor} onInput=${up("valor")} /><//>
+        <${L.Field} label="Estado" id="cp-est"><select id="cp-est" value=${f.estado} onChange=${up("estado")}><option value="vigente">Vigente</option><option value="terminado">Terminado</option></select><//></div>
+      <label class="check"><input type="checkbox" checked=${!!f.conIva} onChange=${(e) => setF((o) => ({ ...o, conIva: e.target.checked }))} /><span><b>El proveedor cobra IVA (${G().cfg().iva}%)</b><small>Se suma sobre el valor y los adicionales aprobados.</small></span></label>
+      <div class="fld"><span class="lbl">Adicionales</span>
+        ${ads.map((a, i) => html`<div class="desc-row adic-row" key=${a.id || "n" + i}><input aria-label="Qué se adicionó" placeholder="Qué se adicionó" value=${a.descripcion || ""} onInput=${(e) => setAds(ads.map((y, j) => (j === i ? { ...y, descripcion: e.target.value } : y)))} />
+          <input aria-label="Valor del adicional" type="number" step="1000" min="0" class="mono" placeholder="Valor sin IVA" value=${a.valor || ""} onInput=${(e) => setAds(ads.map((y, j) => (j === i ? { ...y, valor: e.target.value } : y)))} />
+          <label class="mini-check" title="Solo los aprobados suman"><input type="checkbox" checked=${!!a.aprobado} onChange=${(e) => setAds(ads.map((y, j) => (j === i ? { ...y, aprobado: e.target.checked } : y)))} /> Aprobado</label>
+          <button type="button" class="btn ghost sm" aria-label="Quitar adicional" onClick=${() => { if (a.id) setQuitados([...quitados, a.id]); setAds(ads.filter((_, j) => j !== i)); }}>✕</button></div>`)}
+        <button type="button" class="btn ghost sm mas-apoyo" onClick=${() => setAds([...ads, { descripcion: "", valor: "", fecha: L.todayIso(), aprobado: true }])}>＋ Agregar adicional</button>
+        <span class="hint">Solo los adicionales aprobados suman al contrato.</span></div>
+      <div class="ret-sel"><span class="lbl">Retenciones que LAP le practica al proveedor</span>
+        <${L.Field} label="Retención en la fuente" id="cp-fuente"><select id="cp-fuente" value=${sel.fuente || ""} onChange=${(e) => setSel("fuente", e.target.value)}>
+          <option value="">Sin retención en la fuente</option>${G().cfg().retConceptos.map((x) => html`<option key=${x.id} value=${x.id}>${x.label} · ${x.pct}%${num(x.uvt) ? " · desde " + x.uvt + " UVT" : ""}</option>`)}</select><//>
+        <label class="check"><input type="checkbox" checked=${!!sel.iva} disabled=${!f.conIva} onChange=${(e) => setSel("iva", e.target.checked)} /><span><b>ReteIVA (${G().cfg().reteIva}% del IVA)</b><small>Solo si el proveedor cobra IVA.</small></span></label>
+        <label class="check"><input type="checkbox" checked=${!!sel.ica} onChange=${(e) => setSel("ica", e.target.checked)} /><span><b>ReteICA (SHD)</b></span></label>
+        ${sel.ica && html`<div class="ica-tarifa"><${L.Field} label="Tarifa ReteICA" id="cp-ica"><select id="cp-ica" value=${G().icaSel(sel)} onChange=${(e) => setSel("icaTipo", e.target.value)}>${G().cfg().icaTipos.map((x) => html`<option key=${x.id} value=${x.id}>${G().porMilTxt(x.porMil)} por mil</option>`)}<option value="otra">Otra (escribirla)</option></select><//>
+          ${G().icaSel(sel) === "otra" && html`<${L.Field} label="Tarifa (por mil)" id="cp-icap"><input id="cp-icap" type="number" step="0.01" min="0" class="mono" value=${sel.icaPorMil || ""} onInput=${(e) => setSel("icaPorMil", e.target.value)} /><//>`}</div>`}
+      </div>
+      <div class="glass metrics money four" role="list">
+        <div class="metric"><b>${$(calc.total)}</b><span>Valor total contratado</span></div>
+        <div class="metric"><b>${$(pagado)}</b><span>Pagado a la fecha</span></div>
+        <div class="metric"><b>${$(calc.ret.total)}</b><span>Total retenciones</span></div>
+        <div class="metric"><b>${$(Math.max(0, calc.total - calc.ret.total - pagado))}</b><span>Saldo pendiente</span></div>
+      </div>
+      <div class="rent-calc nom-calc">${line("Subtotal antes de IVA", $(calc.base), "sub")}${calc.iva ? line("IVA", $(calc.iva), "sm") : ""}${line("Valor total", $(calc.total), "sub")}${calc.ret.fuente ? line("− Retención en la fuente", $(calc.ret.fuente), "sm") : ""}${calc.ret.iva ? line("− ReteIVA", $(calc.ret.iva), "sm") : ""}${calc.ret.ica ? line("− ReteICA", $(calc.ret.ica), "sm") : ""}${line("A pagarle en total", $(calc.total - calc.ret.total), "tot")}</div>
+      <${L.Field} label="Notas" id="cp-notas"><textarea id="cp-notas" rows="2" value=${f.notas} onInput=${up("notas")}></textarea><//>
+      ${err && html`<p class="err">${err}</p>`}
+    <//>`;
+  }
+  function PagoProvSheet({ id, defaults }) {
+    const s = L.useStore();
+    const rec = id ? s.pagosProv.find((p) => p.id === id) : null;
+    const pid = (defaults && defaults.proyecto) || (rec && (s.contratos.find((c) => c.id === rec.contrato) || {}).proyecto) || "";
+    const contratos = s.contratos.filter((c) => c.proyecto === pid);
+    const [f, setF] = useState(() => ({ contrato: (defaults && defaults.contrato) || (contratos.length === 1 ? contratos[0].id : ""), valor: "", fecha: L.todayIso(), notas: "", concepto: "", factura: "", adicional: false, ...(rec || {}) }));
+    const [err, setErr] = useState("");
+    const up = (k) => (e) => setF((o) => ({ ...o, [k]: e.target.value }));
+    const save = async () => {
+      if (!f.contrato) { setErr("Elige a quién se le pagó."); return; }
+      if (!num(f.valor)) { setErr("Falta: Valor"); return; }
+      if (!f.fecha) { setErr("Falta: Pagado el"); return; }
+      const body = { contrato: f.contrato, valor: num(f.valor), fecha: f.fecha, notas: f.notas || "", concepto: f.concepto || "", factura: f.factura || "", adicional: !!f.adicional };
+      if (await act().save("pagos_proveedor", id || null, body)) { L.toast("Pago guardado"); L.closeSheet(); }
+    };
+    const remove = async () => { if (await act().remove("pagos_proveedor", id)) { L.toast("Pago borrado"); L.closeSheet(); } };
+    const footer = html`${id && html`<${L.DeleteButton} onConfirm=${remove} />`}<span class="spacer"></span><button type="button" class="btn ghost" onClick=${L.closeSheet}>Cancelar</button><button type="submit" class="btn primary">Guardar</button>`;
+    return html`<${L.Sheet} title=${id ? "Pago a proveedor" : "Nuevo pago a proveedor"} onClose=${L.closeSheet} onSubmit=${save} footer=${footer}>
+      <${L.Field} label="Pagado a" id="pp-c" hint="Solo salen los proveedores con contrato en este proyecto."><select id="pp-c" value=${f.contrato} onChange=${up("contrato")}><option value="">Elige el proveedor…</option>${contratos.map((c) => html`<option key=${c.id} value=${c.id}>${c.proveedorNombre} · ${c.objeto}</option>`)}</select><//>
+      <div class="two"><${L.Field} label=${"Valor" + (f.valor ? " · " + $(f.valor) : "")} id="pp-v"><input id="pp-v" type="number" step="1000" min="0" value=${f.valor} onInput=${up("valor")} /><//>
+        <${L.Field} label="Pagado el" id="pp-f"><input id="pp-f" type="date" value=${f.fecha} onInput=${up("fecha")} /><//></div>
+      <${L.Field} label="Notas" id="pp-n"><textarea id="pp-n" rows="2" value=${f.notas} onInput=${up("notas")} placeholder="Anticipo, acta de avance #2, transferencia…"></textarea><//>
+      <label class="check"><input type="checkbox" checked=${!!f.adicional} onChange=${(e) => setF((o) => ({ ...o, adicional: e.target.checked }))} /><span><b>Es pago de un adicional</b></span></label>
+      <${L.Field} label="Factura o comprobante" id="pp-fa"><input id="pp-fa" value=${f.factura} onInput=${up("factura")} placeholder="Opcional" /><//>
+      ${err && html`<p class="err">${err}</p>`}
+    <//>`;
+  }
+
+  // Administración y Gestión no pueden seguir trabajando hasta poner el salario (valor por hora) de todo el equipo.
+  // Solo aparece si falta alguno.
+  function faltanSalarios() {
+    const s = L.state;
+    if (s.mode !== "live" || !s.me || s.me.role === "maestro" || s.me.role === "pantalla") return [];
+    const mias = s.me.areas || [];
+    if (!mias.includes("administracion") && !mias.includes("gestion")) return [];
+    if (!s.users || !s.users.length) return [];
+    return q().staff().filter((u) => u.role !== "invitado" && !G().tarifa(u.id));
+  }
+  function SalariosPendientes() {
+    L.useStore();
+    const faltan = faltanSalarios();
+    return html`<div class="salarios-bloqueo glass">
+      <h2>Faltan los valores por hora del equipo</h2>
+      <p>Faltan los salarios de <b>${L.plural(faltan.length, "persona", "personas")}</b>. Por favor ponlos para tener todo en regla: con ellos se calcula el valor por hora de cada uno, las horas de cada proyecto y la rentabilidad.</p>
+      <p class="muted">Cuando estén todos, el Cerebro se habilita de nuevo.</p>
+      <div class="rows">${faltan.map((u) => html`<div class="row" key=${u.id}><${L.Avatar} id=${u.id} /><span class="row-body"><b>${u.name}</b><span class="row-meta"><span>${u.cargo || (u.areas || []).map((a) => L.AREA[a] && L.AREA[a].label).filter(Boolean).join(", ")}</span></span></span>
+        <button type="button" class="btn sm primary" onClick=${() => L.openSheet("g-nomina", u.id)}>Poner salario</button></div>`)}</div>
+    </div>`;
+  }
+  SalariosPendientes.bloquea = () => faltanSalarios().length > 0;
+  L.SalariosPendientes = SalariosPendientes;
+
+  L.EXTRA_SHEETS = { ...(L.EXTRA_SHEETS || {}), "g-form": GForm, "g-import": ImportSheet, "g-nomina": NominaSheet, "g-contrato": ContratoSheet, "g-contrato-prov": ContratoProvSheet, "g-pago-prov": PagoProvSheet };
   Object.assign(L, { Gestion, FinanzasProyecto, Semaforo, Luz, gParseNum: parseNum, gParseDate: parseDate });
 })();

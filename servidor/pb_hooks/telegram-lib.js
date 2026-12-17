@@ -384,9 +384,17 @@ function onBoton(app, token, cq) {
     else if (k === "te") {
       editar(token, chatId, mid, "¿Entregar <b>" + esc(t.getString("title")) + "</b>?", [[{ text: "✅ Sí, entregar", callback_data: "tc:" + t.id }, { text: "Cancelar", callback_data: "tv:" + t.id }]]);
     } else if (k === "tc") {
-      if (t.getString("status") !== "terminado") entregar(app, u, t);
-      aviso = "¡Entregada! 🎉";
-      editar(token, chatId, mid, "✅ Entregaste <b>" + esc(t.getString("title")) + "</b>.", [[{ text: "← Mis tareas", callback_data: "tl" }]]);
+      let pasos = [];
+      try { pasos = JSON.parse(t.getString("checklist") || "[]"); } catch (err) { pasos = []; }
+      const falta = Array.isArray(pasos) ? pasos.filter((x) => x && !x.ok && String(x.t || "").trim()) : [];
+      if (falta.length && t.getString("status") !== "terminado") {
+        aviso = "Faltan pasos";
+        editar(token, chatId, mid, "Faltan " + falta.length + (falta.length === 1 ? " paso" : " pasos") + " por marcar en <b>" + esc(t.getString("title")) + "</b>. Márcalos en el Cerebro para entregarla.", [[{ text: "← Mis tareas", callback_data: "tl" }]]);
+      } else {
+        if (t.getString("status") !== "terminado") entregar(app, u, t);
+        aviso = "¡Entregada! 🎉";
+        editar(token, chatId, mid, "✅ Entregaste <b>" + esc(t.getString("title")) + "</b>.", [[{ text: "← Mis tareas", callback_data: "tl" }]]);
+      }
     } else { const d = detalleTarea(app, u, t); editar(token, chatId, mid, d.text, d.botones); }
   } else if (k === "p") {
     if (!ESTADOS.some((x) => x[0] === id)) aviso = "Estado no válido.";
