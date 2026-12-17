@@ -1,4 +1,4 @@
--- Tablado 0.5.0 - modificador de pisos para 3ds Max 2021+ (scene)
+-- Tablado 0.5.1 - modificador de pisos para 3ds Max 2021+ (scene)
 -- ARCHIVO GENERADO por tools/build_modifier.py: no editar a mano.
 -- Se carga al iniciar 3ds Max (install_tablado.ms deja un script de arranque).
 
@@ -6,7 +6,7 @@ global TabladoDir = substituteString (trimRight (getFilenamePath (getSourceFileN
 global TabladoMsFile = getSourceFileName()
 global TabladoPy = undefined
 global tabladoStatus = ""
-global TabladoVersion = "0.5.0"
+global TabladoVersion = "0.5.1"
 
 -- Puente con Python (se importa una vez por sesion)
 fn tabladoBridge =
@@ -53,14 +53,14 @@ fn tabladoFrame nd =
     )
 )
 
--- Listas planas -> TriMesh. hid = aristas a ocultar (cara*3+arista, base 0)
-fn tabladoMakeMesh vf ff hid mids mvf mff chan =
+-- Escribe el piso DENTRO de la malla m (la del modificador), como en el
+-- ejemplo oficial de simpleMeshMod. hid = aristas a ocultar (cara*3+arista, base 0)
+fn tabladoMakeMesh m vf ff hid mids mvf mff chan =
 (
     local nv = vf.count / 3
     local nf = ff.count / 3
     local verts = for i = 1 to nv collect [vf[3*i-2], vf[3*i-1], vf[3*i]]
     local faces = for i = 1 to nf collect [ff[3*i-2] + 1, ff[3*i-1] + 1, ff[3*i] + 1]
-    local m = trimesh()
     setMesh m vertices:verts faces:faces
     for i = 1 to nf do setFaceMatID m i mids[i]
     for k in hid do
@@ -78,7 +78,7 @@ fn tabladoMakeMesh vf ff hid mids mvf mff chan =
         for i = 1 to nf do meshop.setMapFace m chan i [mff[3*i-2] + 1, mff[3*i-1] + 1, mff[3*i] + 1]
     )
     if nf > 0 do meshop.autoSmooth m #{1..nf} 35.0
-    m
+    true
 )
 
 plugin simpleMeshMod Tablado
@@ -472,12 +472,11 @@ plugin simpleMeshMod Tablado
 
     on modifyMesh do
     (
-        local res = undefined
+        -- el puente escribe las tablas dentro de 'mesh'; si algo falla, la
+        -- malla queda como llego y el motivo va al Listener y a rollout Update
         try
         (
-            local nodes = refs.dependentNodes this
-            local nd = if nodes.count > 0 then nodes[1] else undefined
-            res = (tabladoBridge()).modify mesh this nd dragging
+            (tabladoBridge()).modify mesh this owningNode dragging
         )
         catch
         (
@@ -485,6 +484,5 @@ plugin simpleMeshMod Tablado
             format "Tablado: %\n" tabladoStatus
         )
         try (rUpdate.lbStatus.text = tabladoStatus) catch ()
-        if res != undefined do mesh = res
     )
 )

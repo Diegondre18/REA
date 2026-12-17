@@ -85,17 +85,19 @@ def params_of(mod):
 
 
 def modify(mesh, mod, node, fast=False):
-    """Devuelve la TriMesh del piso, o None para dejar pasar la malla original."""
+    """Escribe el piso dentro de `mesh` (la TriMesh del modificador).
+    Devuelve True si lo hizo; con False la malla queda como llego."""
     try:
         return _modify(mesh, mod, node, bool(fast))
     except core.TabladoError as e:
         _status(str(e))
         print("Tablado: %s" % e)
-        return None
+        return False
     except Exception as e:
         traceback.print_exc()
         _status("Error: %s (details in the MAXScript Listener)" % e)
-        return None
+        print("Tablado: error %s" % e)
+        return False
 
 
 def _modify(mesh, mod, node, fast):
@@ -105,14 +107,16 @@ def _modify(mesh, mod, node, fast):
     manual = int(getattr(mod, "updateMode")) == 2
     manual_rev = int(getattr(mod, "manualRev"))
     if manual and entry.get("result") is not None and entry.get("manual_rev") == manual_rev:
-        return rt.copy(entry["result"])
+        rt.tabladoMakeMesh(mesh, *entry["result"])
+        return True
 
     data = rt.tabladoMeshArrays(mesh)
     vf = list(data[0])
     ff = list(data[1])
     if not ff:
         _status("The surface has no faces.")
-        return None
+        print("Tablado: the surface has no faces.")
+        return False
     fr = list(rt.tabladoFrame(node))
     sx, sy, sz = (fr[0] or 1.0), (fr[1] or 1.0), (fr[2] or 1.0)
     up = (fr[3], fr[4], fr[5])
@@ -138,7 +142,8 @@ def _modify(mesh, mod, node, fast):
     res = core.build_floor(entry["verts"], entry["tris"], p, up=up, patches=patches)
     if res.num_faces == 0:
         _status("No boards were created (check sizes and offsets).")
-        return None
+        print("Tablado: no boards were created (check sizes and offsets).")
+        return False
 
     # de vuelta a las coordenadas del objeto (se quita la escala del nodo)
     v = res.verts
@@ -149,16 +154,18 @@ def _modify(mesh, mod, node, fast):
         v[2::3] = [z / sz for z in v[2::3]]
 
     if fast:
-        out = rt.tabladoMakeMesh(v, res.faces, [], res.mat_ids, [], [], 1)
+        rt.tabladoMakeMesh(mesh, v, res.faces, [], res.mat_ids, [], [], 1)
         _status("Preview \u00b7 %d boards. Release to finish." % res.boards)
-        return out
+        return True
     hidden = [i for i, vis in enumerate(res.edge_vis) if not vis]
-    out = rt.tabladoMakeMesh(v, res.faces, hidden, res.mat_ids, res.map_verts, res.map_faces,
-                             int(getattr(mod, "uvChannel")))
-    _status("%d boards \u00b7 %d patches \u00b7 %d faces" % (res.boards, res.patches, res.num_faces))
-    entry["result"] = out
+    args = (v, res.faces, hidden, res.mat_ids, res.map_verts, res.map_faces, int(getattr(mod, "uvChannel")))
+    rt.tabladoMakeMesh(mesh, *args)
+    msg = "%d boards \u00b7 %d patches \u00b7 %d faces" % (res.boards, res.patches, res.num_faces)
+    _status(msg)
+    print("Tablado: " + msg)
+    entry["result"] = args if manual else None
     entry["manual_rev"] = manual_rev
-    return rt.copy(out) if manual else out
+    return True
 
 
 def forget(mod):

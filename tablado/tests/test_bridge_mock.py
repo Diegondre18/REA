@@ -18,6 +18,14 @@ import build_modifier as B  # noqa: E402
 class Mesh(object):
     def __init__(self, verts, tris):
         self.verts, self.tris = verts, tris
+        self.out = None
+
+
+def run(mesh, mod, node, fast):
+    """Como el modificador: llama al puente y lee la malla ya modificada."""
+    m = Mesh(mesh.verts, mesh.tris)
+    done = br.modify(m, mod, node, fast)
+    return m.out if done else None
 
 
 class RT(object):
@@ -34,11 +42,12 @@ class RT(object):
     def tabladoFrame(self, nd):
         return list(self.frame)
 
-    def tabladoMakeMesh(self, vf, ff, hid, mids, mvf, mff, chan):
+    def tabladoMakeMesh(self, m, vf, ff, hid, mids, mvf, mff, chan):
         assert len(ff) == 3 * len(mids) and all(0 <= k < len(ff) for k in hid)
         out = {"verts": list(vf), "faces": list(ff), "hidden": list(hid), "uv": len(mvf), "chan": chan}
+        m.out = out          # se escribe dentro de la malla del modificador
         self.made.append(out)
-        return out
+        return True
 
     def copy(self, x):
         return dict(x)
@@ -82,9 +91,9 @@ v, t = T.plane(400, 300, 4, 3)
 mesh = Mesh(v, t)
 
 mod = make_mod(doBevel=True)
-full = br.modify(mesh, mod, None, False)
+full = run(mesh, mod, None, False)
 ok(full is not None and full["uv"] > 0 and full["hidden"], "version completa: UVs y aristas ocultas")
-fast = br.modify(mesh, mod, None, True)
+fast = run(mesh, mod, None, True)
 ok(fast is not None and fast["uv"] == 0 and not fast["hidden"] and len(fast["faces"]) < len(full["faces"]),
    "vista previa al arrastrar: sin UVs ni bisel (%d vs %d caras)" % (len(fast["faces"]), len(full["faces"])))
 
@@ -98,25 +107,25 @@ ok(rg["length_min"] == 120.0 and rg["width_min"] == 10.0, "random range: usa Min
 rt.frame = [2.0, 1.0, 1.0, 0.0, 0.0, 1.0]
 mod2 = make_mod(gapLength=0.0, gapWidth=0.0, doExtrude=False)
 v2 = [(x / 2.0, y, z) for x, y, z in v]   # el objeto tiene la mitad de ancho y escala 2
-r2 = br.modify(Mesh(v2, t), mod2, None, False)
+r2 = run(Mesh(v2, t), mod2, None, False)
 rt.frame = [1.0, 1.0, 1.0, 0.0, 0.0, 1.0]
-r1 = br.modify(mesh, make_mod(gapLength=0.0, gapWidth=0.0, doExtrude=False), None, False)
+r1 = run(mesh, make_mod(gapLength=0.0, gapWidth=0.0, doExtrude=False), None, False)
 xs2 = sorted(set(round(x * 2.0, 4) for x in r2["verts"][0::3]))
 xs1 = sorted(set(round(x, 4) for x in r1["verts"][0::3]))
 ok(xs1 == xs2, "objeto escalado: mismas juntas que sin escala")
 
 # modo manual: no recalcula hasta pulsar Update
 man = make_mod(updateMode=2)
-a = br.modify(mesh, man, None, False)
+a = run(mesh, man, None, False)
 man.offsetX = 37.0
-b = br.modify(mesh, man, None, False)
+b = run(mesh, man, None, False)
 ok(a["verts"] == b["verts"], "Manually: el cambio no se aplica solo")
 man.manualRev += 1
-c = br.modify(mesh, man, None, False)
+c = run(mesh, man, None, False)
 ok(c["verts"] != a["verts"], "Manually: Update aplica el cambio")
 
 # errores: devuelve None (se ve la superficie) y deja un mensaje
-bad = br.modify(mesh, make_mod(boardWidth=0.0), None, False)
+bad = run(mesh, make_mod(boardWidth=0.0), None, False)
 ok(bad is None and "width" in rt.tabladoStatus, "error claro: %s" % rt.tabladoStatus)
 
 # el .ms generado nombra exactamente los parametros que lee el puente
