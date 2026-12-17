@@ -61,9 +61,20 @@
   const NOMINA = { smmlv: 1750905, auxilio: 249095, cesantias: 8.33, intCesantias: 1, prima: 8.33, vacaciones: 4.17,
     salud: 8.5, pension: 12, arl: 0.522, caja: 4, icbf: 3, sena: 2, exonerada: true, saludEmpleado: 4, pensionEmpleado: 4 };
   const salarioDe = (uid) => st().tarifas.find((x) => x.user === uid) || null;
+  // Año del salario vigente (los guardados antes de esto, del año en que se guardaron).
+  const anioSalario = (t) => (t ? num(t.anio) || Number(String(t.updated || t.created || "").slice(0, 4)) || new Date().getFullYear() : 0);
+  // El salario que regía en un año: el vigente o, para años anteriores, el del historial.
+  function salarioEn(uid, year) {
+    const t = salarioDe(uid);
+    if (!t || !year || year >= anioSalario(t)) return t;
+    const h = (t.historial || []).filter((x) => num(x.anio) <= year).sort((a, b) => num(b.anio) - num(a.anio))[0];
+    return h || t;
+  }
+  // En enero (o después) hay que poner el salario del año nuevo: sigue mandando el del año pasado hasta que se cambie.
+  const salarioVencido = (uid) => { const t = salarioDe(uid); return !!t && anioSalario(t) < new Date().getFullYear(); };
   // Todo lo de una persona en un mes: lo que gana, lo que le cuesta a LAP, el costo por hora y lo que se le paga.
   function nomina(uid, year, month, over) {
-    const t = over || salarioDe(uid);
+    const t = over || salarioEn(uid, year);
     const n = cfg().nomina;
     const base = num(t && t.base), variable = num(t && t.variable);
     if (!base && !variable) return null;
@@ -91,7 +102,7 @@
     const d = fecha ? new Date(fecha + "T12:00:00") : new Date();
     const n = nomina(uid, d.getFullYear(), d.getMonth());
     if (n) return n.valorHora;
-    const t = salarioDe(uid);
+    const t = salarioEn(uid, d.getFullYear());
     return t ? num(t.valorHora) : 0;
   }
   const nominaMes = (year, month) => sum(q().staff(), (u) => { const n = nomina(u.id, year, month); return n ? n.costoMes : 0; });
@@ -527,6 +538,6 @@
   setInterval(() => { const t = st().me ? q().activas(st().me).join(",") : ""; if (t !== lastTask) { lastTask = t; flush(); } }, 5e3);
   window.addEventListener("beforeunload", () => { flush(true); });
 
-  L.G = { cfg, NOMINA, RET_CONCEPTOS, ICA_TIPOS, conceptoRet, icaTipo, tarifaIca, icaSel, porMilTxt, clienteDe, retencionesDe, partesDe, calcParte, calcProv, trmDe, nomina, nominaMes, salarioDe, contratoCliente, enHorario, horasDia, horasMes, tarifa, recargo, tiemposDe, costoHoras, fijosMes, tasaFijos, finOf, cliente, proveedores, presupuestoDe, rentabilidad, semaforo, flujoMeses, flushTiempos: flush, DEFAULTS };
+  L.G = { cfg, NOMINA, RET_CONCEPTOS, ICA_TIPOS, conceptoRet, icaTipo, tarifaIca, icaSel, porMilTxt, clienteDe, retencionesDe, partesDe, calcParte, calcProv, trmDe, nomina, nominaMes, salarioDe, salarioEn, anioSalario, salarioVencido, contratoCliente, enHorario, horasDia, horasMes, tarifa, recargo, tiemposDe, costoHoras, fijosMes, tasaFijos, finOf, cliente, proveedores, presupuestoDe, rentabilidad, semaforo, flujoMeses, flushTiempos: flush, DEFAULTS };
   L.gestionFindings = findings;
 })();

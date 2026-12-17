@@ -1,14 +1,1 @@
-- Clic derecho en el menú (o Ctrl+clic) → «Abrir en una pestaña nueva».
-- Los compromisos de una reunión quedan en su proyecto. Si la reunión no tiene proyecto, se elige al crear el compromiso (el Cerebro lo adivina por el título) y la reunión pasa a ese proyecto.
-- Una tarea con pasos (checklist) solo se puede entregar cuando todos estén marcados, también desde Telegram.
-- Reuniones que se repiten: al editar, eliges «Solo esta reunión» o «Esta y las siguientes». Funciona también con las reuniones repetitivas que vienen de Google Calendar.
-- Directorio: cada cliente tiene razón social y nombre comercial (el que se muestra en el Cerebro; en contratos, cobros y propuestas va la razón social).
-- Un proyecto tiene un solo cliente: lo que se marque en el directorio pasa al proyecto y sale de los demás clientes. Los proyectos que estaban en dos clientes salen en el directorio para elegir con cuál quedan.
-- Contrato con el cliente: cada parte puede ser en pesos o en dólares. Lo que está en dólares se pasa a pesos con la TRM del día de cada pago (se escribe en el cobro).
-- Nueva parte del contrato: Mobiliario / Dotación, con AIU o con % de comisión. LAP recibe todo el dinero y les paga a los proveedores.
-- Adicionales de obra: cada uno elige si cobra AIU o no, y puede tener sus propios porcentajes.
-- El detalle del cálculo de cada parte se puede minimizar para ver solo los resúmenes.
-- «Pagos cliente»: valor total del contrato, pagado a la fecha, total retenciones y saldo pendiente, por cada parte.
-- Contratos con proveedores como los de LAP: valor, adicionales, IVA y retenciones, con el mismo resumen.
-- «Pagos proveedores»: cada pago con a quién se le pagó (solo los proveedores con contrato en el proyecto), valor, fecha y notas.
-- Rentabilidad: contratado por el cliente − contratado a proveedores − retenciones del cliente (con su detalle) − horas del equipo − gastos fijos = total utilidad, con su porcentaje.
+- Ajustes internos de Gestión.

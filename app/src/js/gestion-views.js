@@ -713,7 +713,14 @@
     const setD = (i, k, v) => setF((o) => ({ ...o, descuentos: o.descuentos.map((d, j) => (j === i ? { ...d, [k]: v } : d)) }));
     const save = async () => {
       const descuentos = f.descuentos.filter((d) => num(d.valor)).map((d) => ({ concepto: (d.concepto || "").trim() || "Descuento", valor: num(d.valor) }));
-      const body = { user: uid, base: num(f.base), variable: num(f.variable), descuentos, notas: f.notas, valorHora: n ? Math.round(n.valorHora) : 0 };
+      const anio = new Date().getFullYear();
+      const body = { user: uid, base: num(f.base), variable: num(f.variable), descuentos, notas: f.notas, valorHora: n ? Math.round(n.valorHora) : 0, anio };
+      // Salario de un año anterior: queda en el historial para costear las horas de ese año.
+      if (rec && G().anioSalario(rec) < anio) {
+        const ant = G().anioSalario(rec);
+        const prev = (rec.historial || []).filter((x) => num(x.anio) !== ant);
+        body.historial = [...prev, { anio: ant, base: num(rec.base), variable: num(rec.variable), descuentos: rec.descuentos || [], valorHora: num(rec.valorHora) }];
+      }
       if (await act().save("tarifas", rec ? rec.id : null, body)) { L.toast("Salario guardado"); L.closeSheet(); }
     };
     const line = (label, v, cls) => html`<div class=${cls || ""}><span>${label}</span><b class="mono">${v}</b></div>`;
@@ -1077,17 +1084,18 @@
     const mias = s.me.areas || [];
     if (!mias.includes("administracion") && !mias.includes("gestion")) return [];
     if (!s.users || !s.users.length) return [];
-    return q().staff().filter((u) => u.role !== "invitado" && !G().tarifa(u.id));
+    return q().staff().filter((u) => u.role !== "invitado" && (!G().tarifa(u.id) || G().salarioVencido(u.id)));
   }
   function SalariosPendientes() {
     L.useStore();
     const faltan = faltanSalarios();
     return html`<div class="salarios-bloqueo glass">
-      <h2>Faltan los valores por hora del equipo</h2>
-      <p>Faltan los salarios de <b>${L.plural(faltan.length, "persona", "personas")}</b>. Por favor ponlos para tener todo en regla: con ellos se calcula el valor por hora de cada uno, las horas de cada proyecto y la rentabilidad.</p>
+      ${(() => { const nuevos = faltan.filter((u) => G().salarioVencido(u.id)).length; const anio = new Date().getFullYear(); return nuevos === faltan.length
+        ? html`<h2>Salarios de ${anio}</h2><p>Empezó ${anio}: faltan los salarios nuevos de <b>${L.plural(faltan.length, "persona", "personas")}</b>. Por favor ponlos para tener todo en regla. Las horas de ${anio - 1} se siguen costeando con los salarios de ${anio - 1}.</p>`
+        : html`<h2>Faltan los valores por hora del equipo</h2><p>Faltan los salarios de <b>${L.plural(faltan.length, "persona", "personas")}</b>. Por favor ponlos para tener todo en regla: con ellos se calcula el valor por hora de cada uno, las horas de cada proyecto y la rentabilidad.</p>`; })()}
       <p class="muted">Cuando estén todos, el Cerebro se habilita de nuevo.</p>
       <div class="rows">${faltan.map((u) => html`<div class="row" key=${u.id}><${L.Avatar} id=${u.id} /><span class="row-body"><b>${u.name}</b><span class="row-meta"><span>${u.cargo || (u.areas || []).map((a) => L.AREA[a] && L.AREA[a].label).filter(Boolean).join(", ")}</span></span></span>
-        <button type="button" class="btn sm primary" onClick=${() => L.openSheet("g-nomina", u.id)}>Poner salario</button></div>`)}</div>
+        <button type="button" class="btn sm primary" onClick=${() => L.openSheet("g-nomina", u.id)}>${G().salarioVencido(u.id) ? "Poner salario de " + new Date().getFullYear() : "Poner salario"}</button></div>`)}</div>
     </div>`;
   }
   SalariosPendientes.bloquea = () => faltanSalarios().length > 0;

@@ -613,3 +613,7 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - gestion.js: `calcParte` (mobiliario AIU/comisión, adicionales sin AIU o con % propios, moneda/TRM), `trmDe`, `cliente()` con total/retenciones/pagado/saldo por parte, `calcProv`, `proveedores()` con retenciones y saldo, `rentabilidad()` con retenciones y gastos fijos siempre.
 - Hojas nuevas `g-contrato-prov` y `g-pago-prov`.
 - Administración y Gestión: si falta el salario de alguien del equipo, la vista principal pide ponerlo (`L.SalariosPendientes`).
+
+## 2.63.1 — Salarios por año
+- `tarifas.anio` e `historial` (migración 1767500000). `G.salarioEn(uid, año)` da el salario que regía ese año; `nomina()` y `tarifa()` lo usan, así las horas de cada año se cuestan con el salario de ese año.
+- Desde el 1 de enero, `G.salarioVencido(uid)` marca los salarios del año anterior y Administración/Gestión ven el pedido «Salarios de AAAA». Al guardar el nuevo, el anterior pasa al historial.
