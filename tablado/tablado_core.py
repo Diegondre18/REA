@@ -26,7 +26,7 @@ import math
 import random
 from collections import deque
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 
 PATTERNS = ("standard", "herringbone", "chevron", "basket", "hexagon")
 

@@ -100,6 +100,9 @@ ROLLOUTS = [
     ]),
 ]
 
+# Orden en el panel Modify (de arriba a abajo)
+PANEL_ORDER = ["rPattern", "rBoard", "rGeneral", "rVar", "rUV", "rUpdate", "rAbout", "rWarn"]
+
 UI_ID = {"spin": "sp", "check": "cb", "ddl": "dd", "radio": "rb"}
 
 
@@ -239,8 +242,19 @@ def build():
     w("        manualRev type:#integer default:0")
     w("    )")
     w("")
-    # rollouts
-    for rid, title, pid, rows in ROLLOUTS:
+    # rollouts: 3ds Max muestra el primero arriba y los demas en orden INVERSO
+    # al de definicion; se definen en el orden que da PANEL_ORDER en el panel.
+    by_id = dict((r[0], r) for r in ROLLOUTS)
+    for rid in [PANEL_ORDER[0]] + PANEL_ORDER[:0:-1]:
+        if rid == "rUpdate":
+            w(UPDATE_ROLLOUT)
+            w("")
+            continue
+        if rid == "rAbout":
+            w(ABOUT_ROLLOUT)
+            w("")
+            continue
+        rid, title, pid, rows = by_id[rid]
         w("    rollout %s \"%s\"" % (rid, title))
         w("    (")
         for row in rows:
@@ -260,8 +274,6 @@ def build():
             w(h)
         w("    )")
         w("")
-    w(UPDATE_ROLLOUT)
-    w("")
     w(BODY)
     w(")")
     text = "\n".join(lines) + "\n"
@@ -354,8 +366,9 @@ UPDATE_ROLLOUT = r'''    rollout rUpdate "Update"
         )
         on rUpdate open do lbStatus.text = tabladoStatus
     )
+'''
 
-    rollout rAbout "About"
+ABOUT_ROLLOUT = r'''    rollout rAbout "About"
     (
         label lbName "TABLADO" align:#center
         label lbVer "" align:#center

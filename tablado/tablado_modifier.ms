@@ -1,4 +1,4 @@
--- Tablado 0.5.1 - modificador de pisos para 3ds Max 2021+ (scene)
+-- Tablado 0.5.2 - modificador de pisos para 3ds Max 2021+ (scene)
 -- ARCHIVO GENERADO por tools/build_modifier.py: no editar a mano.
 -- Se carga al iniciar 3ds Max (install_tablado.ms deja un script de arranque).
 
@@ -6,7 +6,7 @@ global TabladoDir = substituteString (trimRight (getFilenamePath (getSourceFileN
 global TabladoMsFile = getSourceFileName()
 global TabladoPy = undefined
 global tabladoStatus = ""
-global TabladoVersion = "0.5.1"
+global TabladoVersion = "0.5.2"
 
 -- Puente con Python (se importa una vez por sesion)
 fn tabladoBridge =
@@ -203,93 +203,73 @@ plugin simpleMeshMod Tablado
         on spHexRadius buttonup do (dragging = false; rev += 1)
     )
 
-    rollout rBoard "Board Size"
+    rollout rWarn "Warnings"
     (
-        group "Exact size"
-        (
-        checkbox cbExactSize "Use exact size (no random)" align:#left
-        spinner spBoardLength "Length" type:#worldunits range:[0.001,1000000.0,180.0] fieldwidth:62 align:#right
-        spinner spBoardWidth "Width" type:#worldunits range:[0.001,1000000.0,15.0] fieldwidth:62 align:#right
-        )
-        group "Random range"
-        (
-        spinner spLengthMin "Min Length" type:#worldunits range:[0.0,1000000.0,120.0] fieldwidth:62 align:#right
-        spinner spLengthSpread "Spread" type:#float range:[0.0,1.0,0.5] fieldwidth:62 align:#right
-        spinner spWidthMin "Min Width" type:#worldunits range:[0.0,1000000.0,10.0] fieldwidth:62 align:#right
-        spinner spWidthSpread "Spread" type:#float range:[0.0,1.0,0.5] fieldwidth:62 align:#right
-        )
-        group "Grout and rows"
-        (
-        spinner spGapLength "Grout Len" type:#worldunits range:[0.0,1000000.0,0.2] fieldwidth:62 align:#right
-        spinner spGapWidth "Grout Wid" type:#worldunits range:[0.0,1000000.0,0.2] fieldwidth:62 align:#right
-        spinner spRowOffMin "Min Offset %" type:#float range:[0.0,100.0,20.0] fieldwidth:62 align:#right
-        spinner spRowOffMax "Max Offset %" type:#float range:[0.0,100.0,80.0] fieldwidth:62 align:#right
-        )
-        group "Thickness and bevel"
-        (
-        checkbox cbDoExtrude "Extrude" align:#left
-        spinner spThickness "Height" type:#worldunits range:[0.0,1000000.0,2.0] fieldwidth:62 align:#right
-        checkbox cbDoBevel "Bevel" align:#left
-        spinner spBevelH "Bevel Height" type:#worldunits range:[0.0,1000000.0,0.3] fieldwidth:62 align:#right
-        spinner spBevelOutline "Outline (0 = H)" type:#worldunits range:[0.0,1000000.0,0.0] fieldwidth:62 align:#right
-        spinner spBevelSegs "Segments" type:#integer range:[1,8,1] fieldwidth:62 align:#right
-        dropdownlist ddBevelEdges "Bevel Edges" items:#("All edges", "Long edges only") width:150 align:#center
-        )
+        spinner spMaxBoards "Max Boards" type:#integer range:[1,10000000,20000] fieldwidth:62 align:#right
 
         fn refresh =
         (
-            local pt = pattern
-            local std = (pt == 1)
-            local rnd = std and (not exactSize)
-            spBoardLength.enabled = (pt != 5)
-            spBoardWidth.enabled = (pt == 1 or pt == 2 or pt == 3)
-            spLengthMin.enabled = rnd
-            spLengthSpread.enabled = rnd
-            spWidthMin.enabled = rnd
-            spWidthSpread.enabled = rnd
-            spRowOffMin.enabled = std
-            spRowOffMax.enabled = std
-            spGapLength.enabled = (pt != 5)
-            spThickness.enabled = doExtrude
-            spBevelH.enabled = doBevel and doExtrude
-            spBevelOutline.enabled = doBevel and doExtrude
-            spBevelSegs.enabled = doBevel and doExtrude
-            ddBevelEdges.enabled = doBevel and doExtrude
-            cbDoBevel.enabled = doExtrude
+            ok
         )
-        on rBoard open do refresh()
-        on cbExactSize changed state do refresh()
-        on cbDoExtrude changed state do refresh()
-        on cbDoBevel changed state do refresh()
-        on ddBevelEdges selected i do refresh()
-        on spBoardLength changed val inSpin do (dragging = inSpin)
-        on spBoardLength buttonup do (dragging = false; rev += 1)
-        on spBoardWidth changed val inSpin do (dragging = inSpin)
-        on spBoardWidth buttonup do (dragging = false; rev += 1)
-        on spLengthMin changed val inSpin do (dragging = inSpin)
-        on spLengthMin buttonup do (dragging = false; rev += 1)
-        on spLengthSpread changed val inSpin do (dragging = inSpin)
-        on spLengthSpread buttonup do (dragging = false; rev += 1)
-        on spWidthMin changed val inSpin do (dragging = inSpin)
-        on spWidthMin buttonup do (dragging = false; rev += 1)
-        on spWidthSpread changed val inSpin do (dragging = inSpin)
-        on spWidthSpread buttonup do (dragging = false; rev += 1)
-        on spGapLength changed val inSpin do (dragging = inSpin)
-        on spGapLength buttonup do (dragging = false; rev += 1)
-        on spGapWidth changed val inSpin do (dragging = inSpin)
-        on spGapWidth buttonup do (dragging = false; rev += 1)
-        on spRowOffMin changed val inSpin do (dragging = inSpin)
-        on spRowOffMin buttonup do (dragging = false; rev += 1)
-        on spRowOffMax changed val inSpin do (dragging = inSpin)
-        on spRowOffMax buttonup do (dragging = false; rev += 1)
-        on spThickness changed val inSpin do (dragging = inSpin)
-        on spThickness buttonup do (dragging = false; rev += 1)
-        on spBevelH changed val inSpin do (dragging = inSpin)
-        on spBevelH buttonup do (dragging = false; rev += 1)
-        on spBevelOutline changed val inSpin do (dragging = inSpin)
-        on spBevelOutline buttonup do (dragging = false; rev += 1)
-        on spBevelSegs changed val inSpin do (dragging = inSpin)
-        on spBevelSegs buttonup do (dragging = false; rev += 1)
+        on rWarn open do refresh()
+        on spMaxBoards changed val inSpin do (dragging = inSpin)
+        on spMaxBoards buttonup do (dragging = false; rev += 1)
+    )
+
+    rollout rAbout "About"
+    (
+        label lbName "TABLADO" align:#center
+        label lbVer "" align:#center
+        label lbStudio "@scene.arch  -  scenearch.com" align:#center
+        button btUpdatePlugin "Update plugin" width:150 align:#center
+        label lbUpd "" align:#left width:170 height:44
+        on rAbout open do lbVer.text = ("v" + TabladoVersion)
+        on btUpdatePlugin pressed do
+        (
+            lbUpd.text = "Checking for updates..."
+            local msg = "Could not run the update."
+            try (msg = (tabladoBridge()).update_plugin()) catch (msg = getCurrentException())
+            lbUpd.text = msg
+        )
+    )
+
+    rollout rUpdate "Update"
+    (
+        radiobuttons rbUpdateMode labels:#("Always", "Manually") align:#left
+        button btUpdate "Update" width:150 align:#center
+        label lbStatus "" align:#left width:170 height:44
+        on btUpdate pressed do
+        (
+            try ((tabladoBridge()).forget this) catch ()
+            manualRev += 1
+            rev += 1
+        )
+        on rUpdate open do lbStatus.text = tabladoStatus
+    )
+
+
+    rollout rUV "UV Settings"
+    (
+        spinner spUvChannel "UV Channel" type:#integer range:[1,99,1] fieldwidth:62 align:#right
+        spinner spUvSize "Map Size" type:#worldunits range:[0.001,1000000.0,200.0] fieldwidth:62 align:#right
+        checkbox cbFlipU "Random Flip Mapping U" align:#left
+        checkbox cbFlipV "Random Flip Mapping V" align:#left
+        checkbox cbOffU "Random Offset U" align:#left
+        checkbox cbOffV "Random Offset V" align:#left
+
+        fn refresh =
+        (
+            ok
+        )
+        on rUV open do refresh()
+        on cbFlipU changed state do refresh()
+        on cbFlipV changed state do refresh()
+        on cbOffU changed state do refresh()
+        on cbOffV changed state do refresh()
+        on spUvChannel changed val inSpin do (dragging = inSpin)
+        on spUvChannel buttonup do (dragging = false; rev += 1)
+        on spUvSize changed val inSpin do (dragging = inSpin)
+        on spUvSize buttonup do (dragging = false; rev += 1)
     )
 
     rollout rVar "Variation Per Board"
@@ -378,72 +358,93 @@ plugin simpleMeshMod Tablado
         on spSplitAngle buttonup do (dragging = false; rev += 1)
     )
 
-    rollout rUV "UV Settings"
+    rollout rBoard "Board Size"
     (
-        spinner spUvChannel "UV Channel" type:#integer range:[1,99,1] fieldwidth:62 align:#right
-        spinner spUvSize "Map Size" type:#worldunits range:[0.001,1000000.0,200.0] fieldwidth:62 align:#right
-        checkbox cbFlipU "Random Flip Mapping U" align:#left
-        checkbox cbFlipV "Random Flip Mapping V" align:#left
-        checkbox cbOffU "Random Offset U" align:#left
-        checkbox cbOffV "Random Offset V" align:#left
+        group "Exact size"
+        (
+        checkbox cbExactSize "Use exact size (no random)" align:#left
+        spinner spBoardLength "Length" type:#worldunits range:[0.001,1000000.0,180.0] fieldwidth:62 align:#right
+        spinner spBoardWidth "Width" type:#worldunits range:[0.001,1000000.0,15.0] fieldwidth:62 align:#right
+        )
+        group "Random range"
+        (
+        spinner spLengthMin "Min Length" type:#worldunits range:[0.0,1000000.0,120.0] fieldwidth:62 align:#right
+        spinner spLengthSpread "Spread" type:#float range:[0.0,1.0,0.5] fieldwidth:62 align:#right
+        spinner spWidthMin "Min Width" type:#worldunits range:[0.0,1000000.0,10.0] fieldwidth:62 align:#right
+        spinner spWidthSpread "Spread" type:#float range:[0.0,1.0,0.5] fieldwidth:62 align:#right
+        )
+        group "Grout and rows"
+        (
+        spinner spGapLength "Grout Len" type:#worldunits range:[0.0,1000000.0,0.2] fieldwidth:62 align:#right
+        spinner spGapWidth "Grout Wid" type:#worldunits range:[0.0,1000000.0,0.2] fieldwidth:62 align:#right
+        spinner spRowOffMin "Min Offset %" type:#float range:[0.0,100.0,20.0] fieldwidth:62 align:#right
+        spinner spRowOffMax "Max Offset %" type:#float range:[0.0,100.0,80.0] fieldwidth:62 align:#right
+        )
+        group "Thickness and bevel"
+        (
+        checkbox cbDoExtrude "Extrude" align:#left
+        spinner spThickness "Height" type:#worldunits range:[0.0,1000000.0,2.0] fieldwidth:62 align:#right
+        checkbox cbDoBevel "Bevel" align:#left
+        spinner spBevelH "Bevel Height" type:#worldunits range:[0.0,1000000.0,0.3] fieldwidth:62 align:#right
+        spinner spBevelOutline "Outline (0 = H)" type:#worldunits range:[0.0,1000000.0,0.0] fieldwidth:62 align:#right
+        spinner spBevelSegs "Segments" type:#integer range:[1,8,1] fieldwidth:62 align:#right
+        dropdownlist ddBevelEdges "Bevel Edges" items:#("All edges", "Long edges only") width:150 align:#center
+        )
 
         fn refresh =
         (
-            ok
+            local pt = pattern
+            local std = (pt == 1)
+            local rnd = std and (not exactSize)
+            spBoardLength.enabled = (pt != 5)
+            spBoardWidth.enabled = (pt == 1 or pt == 2 or pt == 3)
+            spLengthMin.enabled = rnd
+            spLengthSpread.enabled = rnd
+            spWidthMin.enabled = rnd
+            spWidthSpread.enabled = rnd
+            spRowOffMin.enabled = std
+            spRowOffMax.enabled = std
+            spGapLength.enabled = (pt != 5)
+            spThickness.enabled = doExtrude
+            spBevelH.enabled = doBevel and doExtrude
+            spBevelOutline.enabled = doBevel and doExtrude
+            spBevelSegs.enabled = doBevel and doExtrude
+            ddBevelEdges.enabled = doBevel and doExtrude
+            cbDoBevel.enabled = doExtrude
         )
-        on rUV open do refresh()
-        on cbFlipU changed state do refresh()
-        on cbFlipV changed state do refresh()
-        on cbOffU changed state do refresh()
-        on cbOffV changed state do refresh()
-        on spUvChannel changed val inSpin do (dragging = inSpin)
-        on spUvChannel buttonup do (dragging = false; rev += 1)
-        on spUvSize changed val inSpin do (dragging = inSpin)
-        on spUvSize buttonup do (dragging = false; rev += 1)
-    )
-
-    rollout rWarn "Warnings"
-    (
-        spinner spMaxBoards "Max Boards" type:#integer range:[1,10000000,20000] fieldwidth:62 align:#right
-
-        fn refresh =
-        (
-            ok
-        )
-        on rWarn open do refresh()
-        on spMaxBoards changed val inSpin do (dragging = inSpin)
-        on spMaxBoards buttonup do (dragging = false; rev += 1)
-    )
-
-    rollout rUpdate "Update"
-    (
-        radiobuttons rbUpdateMode labels:#("Always", "Manually") align:#left
-        button btUpdate "Update" width:150 align:#center
-        label lbStatus "" align:#left width:170 height:44
-        on btUpdate pressed do
-        (
-            try ((tabladoBridge()).forget this) catch ()
-            manualRev += 1
-            rev += 1
-        )
-        on rUpdate open do lbStatus.text = tabladoStatus
-    )
-
-    rollout rAbout "About"
-    (
-        label lbName "TABLADO" align:#center
-        label lbVer "" align:#center
-        label lbStudio "@scene.arch  -  scenearch.com" align:#center
-        button btUpdatePlugin "Update plugin" width:150 align:#center
-        label lbUpd "" align:#left width:170 height:44
-        on rAbout open do lbVer.text = ("v" + TabladoVersion)
-        on btUpdatePlugin pressed do
-        (
-            lbUpd.text = "Checking for updates..."
-            local msg = "Could not run the update."
-            try (msg = (tabladoBridge()).update_plugin()) catch (msg = getCurrentException())
-            lbUpd.text = msg
-        )
+        on rBoard open do refresh()
+        on cbExactSize changed state do refresh()
+        on cbDoExtrude changed state do refresh()
+        on cbDoBevel changed state do refresh()
+        on ddBevelEdges selected i do refresh()
+        on spBoardLength changed val inSpin do (dragging = inSpin)
+        on spBoardLength buttonup do (dragging = false; rev += 1)
+        on spBoardWidth changed val inSpin do (dragging = inSpin)
+        on spBoardWidth buttonup do (dragging = false; rev += 1)
+        on spLengthMin changed val inSpin do (dragging = inSpin)
+        on spLengthMin buttonup do (dragging = false; rev += 1)
+        on spLengthSpread changed val inSpin do (dragging = inSpin)
+        on spLengthSpread buttonup do (dragging = false; rev += 1)
+        on spWidthMin changed val inSpin do (dragging = inSpin)
+        on spWidthMin buttonup do (dragging = false; rev += 1)
+        on spWidthSpread changed val inSpin do (dragging = inSpin)
+        on spWidthSpread buttonup do (dragging = false; rev += 1)
+        on spGapLength changed val inSpin do (dragging = inSpin)
+        on spGapLength buttonup do (dragging = false; rev += 1)
+        on spGapWidth changed val inSpin do (dragging = inSpin)
+        on spGapWidth buttonup do (dragging = false; rev += 1)
+        on spRowOffMin changed val inSpin do (dragging = inSpin)
+        on spRowOffMin buttonup do (dragging = false; rev += 1)
+        on spRowOffMax changed val inSpin do (dragging = inSpin)
+        on spRowOffMax buttonup do (dragging = false; rev += 1)
+        on spThickness changed val inSpin do (dragging = inSpin)
+        on spThickness buttonup do (dragging = false; rev += 1)
+        on spBevelH changed val inSpin do (dragging = inSpin)
+        on spBevelH buttonup do (dragging = false; rev += 1)
+        on spBevelOutline changed val inSpin do (dragging = inSpin)
+        on spBevelOutline buttonup do (dragging = false; rev += 1)
+        on spBevelSegs changed val inSpin do (dragging = inSpin)
+        on spBevelSegs buttonup do (dragging = false; rev += 1)
     )
 
     on create do
