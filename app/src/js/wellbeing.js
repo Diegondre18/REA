@@ -244,19 +244,29 @@
   const allHours = () => [...new Set([...(studioPausas().horas || []), ...(myPausas().horas || [])])].sort();
   const pausaMin = () => Number(studioPausas().min) || 5;
   const pkey = (h) => "lap-cerebro-pausa-" + todayIso() + "-" + h;
+  // ¿Está en una reunión ahora? Por su estado («En reunión») o porque tiene una agendada en este momento.
+  function enReunionAhora() {
+    const me = L.state.me;
+    if (q.presence(me) === "reunion") return true;
+    const t = todayIso(), m = nowMin();
+    return (L.state.eventos || []).some((e) => e.date === t && e.kind !== "entrega" && e.time && (e.attendees || []).includes(me.id) && !e.allDay
+      && m >= toMin(e.time) - 2 && m < toMin(e.time) + (Number(e.duration) || 60));
+  }
+  L.enReunionAhora = enReunionAhora;
   function pausasTick() {
     if (!live() || !weekday() || q.absent(L.state.me.id)) return;
     const pres = q.presence(L.state.me);
+    const reunion = enReunionAhora();
     const m = nowMin();
     for (const h of allHours()) {
       const st = ls.get(pkey(h), null);
       const due = st && st.snoozeTo ? st.snoozeTo : toMin(h);
       if (m < due || m > toMin(h) + 180) continue;
       if (st && (st.done || st.skip || (st.shown && !st.snoozeTo))) {
-        if (st.shown && !st.done && !st.skip && st.nags < 3 && Date.now() - st.shownAt > (st.nags + 1) * 180e3) { ls.set(pkey(h), { ...st, nags: st.nags + 1 }); nag("pausa-" + h); }
+        if (!reunion && st.shown && !st.done && !st.skip && st.nags < 3 && Date.now() - st.shownAt > (st.nags + 1) * 180e3) { ls.set(pkey(h), { ...st, nags: st.nags + 1 }); nag("pausa-" + h); }
         continue;
       }
-      if (pres === "reunion") continue; // se corre a cuando termine la reunión
+      if (reunion) continue; // se corre a cuando termine la reunión (también si está agendada en el calendario)
       if (pres === "fuera" || (pomo && pomo.phase === "descanso") || q.presence(L.state.me) === "pausa") { ls.set(pkey(h), { skip: true }); continue; }
       ls.set(pkey(h), { shown: true, shownAt: Date.now(), nags: 0, snoozed: !!(st && st.snoozeTo) });
       alertUser({ id: "pausa-" + h, big: "pausa", title: "Es hora de la pausa activa", body: `${pausaMin()} minutos para todo el equipo: cuello, hombros, espalda y vista.`,

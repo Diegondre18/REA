@@ -617,3 +617,6 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 ## 2.63.1 — Salarios por año
 - `tarifas.anio` e `historial` (migración 1767500000). `G.salarioEn(uid, año)` da el salario que regía ese año; `nomina()` y `tarifa()` lo usan, así las horas de cada año se cuestan con el salario de ese año.
 - Desde el 1 de enero, `G.salarioVencido(uid)` marca los salarios del año anterior y Administración/Gestión ven el pedido «Salarios de AAAA». Al guardar el nuevo, el anterior pasa al historial.
+
+## 2.63.2 — Pausa activa y reuniones
+- `L.enReunionAhora()`: estado «reunion» o una reunión agendada ahora (asistente, con hora, ±2 min antes). La pausa se corre y no repite el aviso mientras dure.

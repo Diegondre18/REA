@@ -1,1 +1,1 @@
-- Ajustes internos de Gestión.
+- La pausa activa ya no sale en medio de una reunión: además del estado «En reunión», ahora mira si tienes una reunión agendada en ese momento. Se corre a cuando termine, y tampoco insiste mientras sigas en la reunión.
