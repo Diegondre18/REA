@@ -631,3 +631,6 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 
 ## 2.64.1 — Clave de Miro guardada
 - Colección `miro_config` sin reglas (migración 1767600000). Rutas `GET/POST/DELETE /api/lap/miro/clave` (guardar o quitar: Dirección, Gestión, Administración; al guardar se prueba contra Miro). `importar` usa la guardada si no llega otra.
+
+## 2.64.2 — Diagnóstico de Miro guardado
+- `libretas.importInfo` (migración 1767700000) guarda el diagnóstico de la importación: posición, tamaño, padre (y si se encontró), caja calculada y llaves de cada elemento.

@@ -278,6 +278,7 @@
           <span class="spacer"></span>
           ${people.length > 1 && html`<${L.Faces} ids=${people} max=${5} />`}
           ${r !== "owner" && html`<span class="tag">${r === "editar" ? "Puedes editar" : "Solo ver"} · de ${L.first(q().name(lib.owner))}</span>`}
+          ${lib.importInfo && html`<button type="button" class="btn ghost" title="Archivo con la ubicación y el tamaño de cada elemento traído de Miro, sin textos ni imágenes" onClick=${() => guardarDiagnostico({ ...lib.importInfo, diagnostico: lib.importInfo.elementos })}>Diagnóstico de Miro</button>`}
           ${r === "owner" && !lib.personal && html`<button type="button" class="btn" onClick=${() => L.openSheet("libreta-compartir", lib.id)}><${Icon} name="share" /> Compartir</button>`}
           ${r === "owner" && !lib.personal && (confirmDel
             ? html`<button type="button" class="btn danger" onClick=${async () => { if (await act().remove("libretas", lib.id)) { L.toast("Libreta borrada"); L.go("#libretas"); } }}>Confirmar: borrar</button><button type="button" class="btn ghost" onClick=${() => setConfirmDel(false)}>No</button>`
@@ -946,7 +947,7 @@
   const NOMBRE_MIRO = { connector: "flechas", mindmap_node: "mapas mentales", document: "documentos", embed: "contenidos incrustados", preview: "vistas previas", table: "tablas", shape_group: "grupos" };
   // Archivo con la ubicación y el tamaño de cada elemento de Miro (sin textos ni imágenes), para revisar la importación.
   async function guardarDiagnostico(r) {
-    const txt = JSON.stringify({ escala: r.escala, huerfanos: r.huerfanos, padresPedidos: r.padresPedidos, elementos: r.diagnostico }, null, 1);
+    const txt = JSON.stringify({ escala: r.escala, huerfanos: r.huerfanos, padresPedidos: r.padresPedidos, conectores: r.conectores, elementos: r.diagnostico }, null, 1);
     const nombre = "diagnostico-miro.json";
     try {
       if (window.lap && window.lap.saveFile) { await window.lap.saveFile(btoa(unescape(encodeURIComponent(txt))), nombre); return; }

@@ -1,1 +1,1 @@
-- Importar desde Miro: la clave se puede guardar para no escribirla cada vez. La guardan Dirección, Gestión o Administración; queda solo en el servidor del estudio y nadie la puede ver desde la app. Se puede cambiar o quitar desde la misma ventana.
+- Tableros importados de Miro: botón «Diagnóstico de Miro» arriba del tablero, para descargar cuando quieras el archivo con la ubicación y el tamaño de cada elemento (sin textos ni imágenes) y revisar qué quedó mal.

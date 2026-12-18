@@ -173,7 +173,8 @@ function importar(e) {
   const orden = items.slice().sort((a, c) => (capa[a.type] == null ? 3 : capa[a.type]) - (capa[c.type] == null ? 3 : capa[c.type]));
   const res = { libreta: lib.id, creados: 0, omitidos: {}, imagenesFallidas: 0, escala: Math.round(k * 1000) / 1000, huerfanos, padresPedidos: pedidos,
     // Diagnóstico sin textos ni imágenes: solo tipo, posición, tamaño y marco de cada elemento.
-    diagnostico: items.slice(0, 3000).map((it) => ({ id: it.id, t: it.type, p: it.position || null, g: it.geometry || null, padre: it.parent ? it.parent.id : "", fs: (it.style || {}).fontSize || "" })) };
+    diagnostico: items.slice(0, 3000).map((it) => ({ id: it.id, t: it.type, p: it.position || null, g: it.geometry || null, padre: it.parent ? it.parent.id : "", padreOk: !!(it.parent && porId[it.parent.id]),
+      caja: caja[it.id] ? { x: R(caja[it.id].x), y: R(caja[it.id].y), w: R(caja[it.id].w), h: R(caja[it.id].h) } : null, fs: (it.style || {}).fontSize || "", llaves: Object.keys(it).join(",") })) };
   const omitir = (t) => { res.omitidos[t] = (res.omitidos[t] || 0) + 1; };
   let z = 1;
   function nuevo(tipo, c, extra) {
@@ -300,6 +301,8 @@ function importar(e) {
       res.creados++;
     } catch (err) { omitir("connector"); }
   }
+  // El diagnóstico queda en la libreta para descargarlo después.
+  try { lib.set("importInfo", { fecha: new Date().toISOString(), escala: res.escala, huerfanos: res.huerfanos, padresPedidos: res.padresPedidos, conectores: conectores.length, elementos: res.diagnostico }); app.save(lib); } catch (err) { /* sin diagnóstico */ }
   return e.json(200, res);
 }
 
