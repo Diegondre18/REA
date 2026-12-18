@@ -638,3 +638,8 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 ## 2.64.3 — Miro: tablas
 - miro-lib: con tablas en el tablero, los elementos en (0,0) sin padre (contenido de celdas, que la API no ubica) y los `table_text` no se crean; cada `table` queda como `imagen` vacía del tamaño de la tabla. Respuesta con `tablas` y `enTablas`.
 - Tablero: una imagen vacía se llena con doble clic (elegir archivo) o pegando con Ctrl+V cuando está seleccionada (hasta 6000 px).
+
+## 2.65.0 — Tablas en el tablero
+- `libreta_items.tipo = "tabla"` y campo `archivos` (migración 1767800000). `forma` = { cols, rows (fracciones), head, celdas: { "f-c": { t, img } } }; las imágenes de las celdas en `archivos`.
+- `TablaCeldas` (edición de celdas, bordes arrastrables), `L_TABLA` (filas, columnas, imagen, texto, pegar TSV), `soltarEnCelda` (arrastrar un elemento a una celda).
+- miro-lib: cada `table` → `tabla` 4×4; lo que la API deja en (0,0) va a una cuadrícula en un marco a la derecha («bandeja»).

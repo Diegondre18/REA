@@ -1,2 +1,4 @@
-- Importar desde Miro: las tablas de Miro quedan como un recuadro en su lugar exacto, con su tamaño. Miro no entrega por su API lo que hay dentro de las celdas de una tabla (fotos, textos, formas), así que ya no se amontona en el centro.
-- Para completarlas: en Miro copia la tabla como imagen y pégala en su recuadro (selecciónalo y Ctrl+V), o haz doble clic en el recuadro y elige la imagen exportada. Se guarda con buena resolución.
+- Tableros: nueva **Tabla** editable. Cada celda lleva texto e imagen; se agregan o quitan filas y columnas, la primera fila puede ser encabezado y el ancho de columnas y alto de filas se cambia arrastrando sus bordes.
+- En una tabla: doble clic en una celda para escribir (Tab pasa a la siguiente); Ctrl+V pega una imagen en la celda elegida, o texto copiado de Excel, Google Sheets o Miro, que llena varias celdas a la vez; Supr borra lo de la celda.
+- Arrastra una imagen o un texto del tablero encima de una celda y queda dentro de ella. También puedes soltar ahí una imagen desde el computador.
+- Importar desde Miro: cada tabla de Miro llega como tabla editable en su lugar y con su tamaño. Como Miro no dice en qué celda va cada cosa, lo que tenía dentro (fotos, textos) queda ordenado en un marco a la derecha para arrastrarlo a su celda.

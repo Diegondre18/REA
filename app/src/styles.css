@@ -2158,3 +2158,19 @@ details.desglose[open] > summary::before { content: "▾ "; }
 .bi-imagen:not(:has(img)) { border: 3px dashed #8b8d98; background: rgba(139, 141, 152, 0.08); }
 .bi-hueco { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 4%; color: #5b5e6b; font-size: max(14px, 1.2vw); }
 .bi-hueco b { font-size: 1.4em; }
+
+/* Tablas del tablero */
+.bi-tabla { background: #ffffff; color: #1a1a1a; border: 1px solid #c9ccd6; border-radius: 0; overflow: visible; }
+.tabla { position: relative; display: grid; width: 100%; height: 100%; }
+.tcel { position: relative; border-right: 1px solid #d5d8e0; border-bottom: 1px solid #d5d8e0; overflow: hidden; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; padding: 6px; min-width: 0; min-height: 0; font-size: 14px; line-height: 1.3; }
+.tcel.thead { background: #f1f2f6; font-weight: 700; }
+.tcel.on { outline: 2px solid var(--blue); outline-offset: -2px; z-index: 1; }
+.tcel img { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: contain; pointer-events: none; }
+.tcel-t { white-space: pre-wrap; overflow-wrap: anywhere; text-align: center; }
+.tcel-edit { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; padding: 6px; font: inherit; background: #fffbe6; color: #1a1a1a; z-index: 2; }
+.tborde-c, .tborde-r { position: absolute; z-index: 3; }
+.tborde-c { top: 0; bottom: 0; width: 10px; margin-left: -5px; cursor: col-resize; }
+.tborde-r { left: 0; right: 0; height: 10px; margin-top: -5px; cursor: row-resize; }
+.tborde-c:hover, .tborde-r:hover { background: color-mix(in srgb, var(--blue) 35%, transparent); }
+.tabla-asa { position: absolute; top: -28px; left: 0; font-size: 12px; padding: 3px 8px; border-radius: 6px 6px 0 0; background: var(--blue); color: #fff; cursor: move; white-space: nowrap; }
+.tabla-pos { font-size: 12px; }

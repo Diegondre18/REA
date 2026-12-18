@@ -161,6 +161,25 @@ function importar(e) {
   let k = b.escala && Number(b.escala) > 0 ? Number(b.escala) : 1;
   k = Math.min(2, Math.max(0.02, k));
   for (const id in caja) { const c = caja[id]; c.x = (c.x - mx) * k + 80; c.y = (c.y - my) * k + 80; c.w *= k; c.h *= k; }
+  // Bandeja: lo que estaba dentro de las tablas (sin ubicación) queda ordenado en una cuadrícula a la derecha,
+  // para arrastrar cada cosa a su celda.
+  const bandejaItems = items.filter((it) => sinLugar(it) && it.type !== "table_text" && it.type !== "preview");
+  let bandeja = null;
+  if (bandejaItems.length) {
+    const ks = Object.keys(caja);
+    const x0b = (ks.length ? Math.max.apply(null, ks.map((i) => caja[i].x + caja[i].w)) : 0) + 400 * k;
+    const y0b = ks.length ? Math.min.apply(null, ks.map((i) => caja[i].y)) : 80;
+    const celda = 320 * k, porFila = Math.max(4, Math.ceil(Math.sqrt(bandejaItems.length)));
+    bandejaItems.forEach((it, i) => {
+      const g = it.geometry || {};
+      let w = (Number(g.width) || 200) * k, h = (Number(g.height) || (it.type === "text" ? 50 : 150)) * k;
+      const f = Math.min(1, (celda * 0.85) / w, (celda * 0.85) / h);
+      w *= f; h *= f;
+      const cx = x0b + (i % porFila) * celda + celda / 2, cy = y0b + 60 * k + Math.floor(i / porFila) * celda + celda / 2;
+      caja[it.id] = { x: cx - w / 2, y: cy - h / 2, w, h };
+    });
+    bandeja = { x: x0b - 20 * k, y: y0b, w: porFila * celda + 40 * k, h: Math.ceil(bandejaItems.length / porFila) * celda + 100 * k };
+  }
   const ox = 0, oy = 0;
   const absX = (v) => (Number(v) - mx) * k + 80, absY = (v) => (Number(v) - my) * k + 80;
   const R = (n) => Math.round(n * 10) / 10;
@@ -196,13 +215,14 @@ function importar(e) {
   const letra = (v, def) => { const n = parseFloat(v); return R2((n > 0 ? n : def) * k); };
   const fuente = (st) => FUENTES[String(st.fontFamily || "").toLowerCase()] || "";
   let nTabla = 0;
+  if (bandeja) app.save(nuevo("marco", bandeja, { texto: "Lo que estaba dentro de las tablas de Miro: arrástralo a su celda", forma: { st: { bg: "#f7f7f9", tfs: R2(Math.max(14, 22 * k)) } } }));
   for (const it of orden) {
     const c = caja[it.id], d = it.data || {}, st = it.style || {};
     if (!c) continue; // dentro de una tabla: ya contado
     try {
       if (it.type === "table") {
         nTabla++;
-        app.save(nuevo("imagen", c, { texto: "Tabla " + nTabla + " de Miro", forma: { st: { tabla: true } } }));
+        app.save(nuevo("tabla", c, { texto: "Tabla " + nTabla + " de Miro", forma: { cols: [1, 1, 1, 1], rows: [1, 1, 1, 1], head: true, celdas: { "0-0": { t: "Tabla " + nTabla + " de Miro" } } } }));
         res.tablas = (res.tablas || 0) + 1; res.creados++;
         continue;
       }

@@ -510,7 +510,7 @@
 
   /* ---------- tablero libre (mini Miro) ---------- */
   const DEF = { nota: { w: 200, h: 160 }, texto: { w: 280, h: 60 }, imagen: { w: 320, h: 240 }, enlace: { w: 280, h: 90 }, marco: { w: 600, h: 420 },
-    icono: { w: 72, h: 72 }, anotacion: { w: 240, h: 120 }, forma: { w: 180, h: 120 } };
+    icono: { w: 72, h: 72 }, anotacion: { w: 240, h: 120 }, forma: { w: 180, h: 120 }, tabla: { w: 720, h: 320 } };
   // Colores de tinta para trazos, líneas, flechas, formas y texto. «tinta» sigue el tema (negro o blanco).
   const INK = [
     { id: "tinta", c: "var(--fg)", n: "Tinta" }, { id: "rojo", c: "#e5484d", n: "Rojo" }, { id: "naranja", c: "#f76b15", n: "Naranja" },
@@ -615,6 +615,7 @@
     const [relleno, setRelleno] = useState(false);
     const [draft, setDraft] = useState(null);
     const [iconos, setIconos] = useState(false);
+    const [celda, setCelda] = useState(null); // { id, r, c } de la tabla seleccionada
     const camRef = useRef(cam); camRef.current = cam;
     useEffect(() => { try { localStorage.setItem("lap-tablero-" + lib.id, JSON.stringify(cam)); } catch (e) { /* sin espacio */ } }, [cam]);
     const maxZ = () => items.reduce((m, i) => Math.max(m, i.z || 0), 0);
@@ -628,7 +629,7 @@
       const c = center(), d = DEF[tipo];
       const rec = await act().save("libreta_items", null, { libreta: lib.id, tipo, texto: tipo === "marco" ? "Marco" : "", by: L.state.me.id,
         x: c.x - d.w / 2, y: c.y - d.h / 2, w: d.w, h: d.h, z: tipo === "marco" ? 1 : maxZ() + 1, color: tipo === "nota" ? color : tipo === "texto" && ink !== "tinta" ? ink : "", ...extra });
-      if (rec) { setTool("mano"); setSel(rec.id); if (tipo !== "imagen" && tipo !== "enlace" && tipo !== "icono") setEditId(rec.id); }
+      if (rec) { setTool("mano"); setSel(rec.id); if (tipo === "tabla") setCelda({ id: rec.id, r: 0, c: 0 }); else if (tipo !== "imagen" && tipo !== "enlace" && tipo !== "icono") setEditId(rec.id); }
     };
     const addImage = async (file, at) => {
       const c = at || center();
@@ -742,6 +743,12 @@
         if (e.target && /textarea|input/i.test(e.target.tagName)) return;
         const f = [...(e.clipboardData ? e.clipboardData.files : [])].find((x) => x.type.startsWith("image/"));
         if (f && selItem && selItem.tipo === "imagen" && !selItem.imagen) { e.preventDefault(); llenarImagen(selItem, f); return; }
+        if (selItem && selItem.tipo === "tabla") {
+          const cl = celda && celda.id === selItem.id ? celda : { r: 0, c: 0 };
+          if (f) { e.preventDefault(); L_TABLA.imagen(selItem, cl.r, cl.c, f); return; }
+          const tx = (e.clipboardData && e.clipboardData.getData("text")) || "";
+          if (tx.trim()) { e.preventDefault(); L_TABLA.pegarTexto(selItem, cl.r, cl.c, tx); return; }
+        }
         if (f) { e.preventDefault(); addImage(f); return; }
         const t = (e.clipboardData && e.clipboardData.getData("text")) || "";
         if (/^https?:\/\/\S+$/.test(t.trim())) { e.preventDefault(); create("enlace", { url: t.trim() }); }
@@ -749,12 +756,18 @@
       };
       document.addEventListener("paste", onPaste);
       return () => document.removeEventListener("paste", onPaste);
-    }, [edit, items.length, color, ink, sel]);
+    }, [edit, items.length, color, ink, sel, celda]);
     useEffect(() => {
       const onKey = (e) => {
         if (!edit || editId) return;
         if (e.target && (e.target.isContentEditable || /textarea|input|select/i.test(e.target.tagName))) return;
         if (document.querySelector(".sheet-wrap, .sheet")) return;
+        const st0 = items.find((i) => i.id === sel);
+        if (st0 && st0.tipo === "tabla" && celda && celda.id === sel && (e.key === "Delete" || e.key === "Backspace")) {
+          e.preventDefault(); const k = celda.r + "-" + celda.c, cel = tablaDe(st0).celdas[k] || {};
+          if (cel.img) L_TABLA.quitarImagen(st0, celda.r, celda.c); else L_TABLA.texto(st0, celda.r, celda.c, "");
+          return;
+        }
         if (sel && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); act().remove("libreta_items", sel); setSel(""); return; }
         if (sel && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); duplicar(); return; }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -764,7 +777,7 @@
       };
       document.addEventListener("keydown", onKey);
       return () => document.removeEventListener("keydown", onKey);
-    }, [sel, editId, edit, items.length]);
+    }, [sel, editId, edit, items.length, celda]);
     // Zoom con la rueda, alrededor del mouse.
     const onWheel = (e) => {
       e.preventDefault();
@@ -813,6 +826,16 @@
       const up = (ev) => {
         window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
         const patch = calc(ev);
+        // ¿Se soltó una imagen o un texto sobre la celda de una tabla? Pasa a la celda.
+        if (moved && mode === "move" && ["imagen", "texto", "nota", "anotacion", "forma"].includes(it.tipo)) {
+          const hit = document.elementsFromPoint(ev.clientX, ev.clientY).find((el) => el.dataset && el.dataset.celda && el.closest("[data-bid]") && el.closest("[data-bid]").dataset.bid !== it.id);
+          const tb = hit && items.find((x) => x.id === hit.closest("[data-bid]").dataset.bid);
+          if (tb) {
+            const [r, c] = hit.dataset.celda.split("-").map(Number);
+            soltarEnCelda(tb, r, c, it).then((ok) => { setLive((l) => { const n = { ...l }; delete n[it.id]; return n; }); if (ok) { setSel(tb.id); setCelda({ id: tb.id, r, c }); } else act().save("libreta_items", it.id, patch); });
+            return;
+          }
+        }
         if (moved) {
           if (it.tipo !== "marco" && mode === "move") patch.z = Math.max(it.z || 0, maxZ() + 1);
           act().save("libreta_items", it.id, patch).finally(() => setLive((l) => { const n = { ...l }; delete n[it.id]; return n; }));
@@ -824,6 +847,9 @@
       if (!edit) return;
       e.preventDefault();
       const files = [...(e.dataTransfer ? e.dataTransfer.files : [])].filter((f) => f.type.startsWith("image/"));
+      const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.dataset && el.dataset.celda);
+      const tb = hit && items.find((x) => x.id === hit.closest("[data-bid]").dataset.bid);
+      if (tb && files.length) { const [rr, cc] = hit.dataset.celda.split("-").map(Number); L_TABLA.imagen(tb, rr, cc, files[0]); return; }
       const r = view.current.getBoundingClientRect(), c = camRef.current;
       files.forEach((f, i) => addImage(f, { x: Math.round((e.clientX - r.left - c.x) / c.z) + i * 30, y: Math.round((e.clientY - r.top - c.y) / c.z) + i * 30 }));
     };
@@ -872,6 +898,16 @@
         <button type="button" class="btn sm" onClick=${async () => { const f = await pickFile(); if (f) addImage(f); }}><${Icon} name="image" /> Imagen</button>
         <button type="button" class="btn sm" onClick=${() => create("enlace")}><${Icon} name="link" /> Enlace</button>
         <button type="button" class="btn sm" onClick=${() => create("marco")}>Marco</button>
+        <button type="button" class="btn sm" title="Tabla con texto e imágenes en las celdas" onClick=${() => create("tabla", { forma: { cols: [1, 1, 1, 1], rows: [1, 1, 1], head: true, celdas: {} } })}>Tabla</button>
+        ${selItem && selItem.tipo === "tabla" && (() => { const cl = celda && celda.id === selItem.id ? celda : { r: 0, c: 0 }; const tt = tablaDe(selItem); const cel = tt.celdas[cl.r + "-" + cl.c] || {};
+          return html`<span class="sep"></span><span class="muted tabla-pos">Fila ${cl.r + 1} · Col ${cl.c + 1}</span>
+          <button type="button" class="btn sm ghost" onClick=${() => L_TABLA.fila(selItem, cl.r)} title="Agregar una fila debajo">＋ Fila</button>
+          <button type="button" class="btn sm ghost" onClick=${() => L_TABLA.columna(selItem, cl.c)} title="Agregar una columna a la derecha">＋ Columna</button>
+          <button type="button" class="btn sm ghost" disabled=${tt.rows.length < 2} onClick=${() => L_TABLA.fila(selItem, cl.r, true)}>− Fila</button>
+          <button type="button" class="btn sm ghost" disabled=${tt.cols.length < 2} onClick=${() => L_TABLA.columna(selItem, cl.c, true)}>− Columna</button>
+          <button type="button" class="btn sm ghost" onClick=${async () => { const f = await pickFile(); if (f) L_TABLA.imagen(selItem, cl.r, cl.c, f); }}><${Icon} name="image" /> Imagen en la celda</button>
+          ${cel.img && html`<button type="button" class="btn sm ghost" onClick=${() => L_TABLA.quitarImagen(selItem, cl.r, cl.c)}>Quitar imagen</button>`}
+          <button type="button" class="btn sm ghost" aria-pressed=${tt.head} onClick=${() => guardarTabla(selItem, { head: !tt.head })}>Encabezado</button>`; })()}
         ${selItem && html`<span class="sep"></span>
           ${selItem.tipo !== "imagen" && html`<button type="button" class="btn sm ghost" onClick=${duplicar} title="Duplicar (Ctrl+D)"><${Icon} name="copy" /> Duplicar</button>`}
           ${selItem.tipo !== "marco" && html`<button type="button" class="btn sm ghost" onClick=${() => act().save("libreta_items", selItem.id, { z: maxZ() + 1 })} title="Traer al frente">Al frente</button>
@@ -895,7 +931,8 @@
             const p = { ...it, ...(live[it.id] || {}) };
             return html`<${BoardItem} key=${it.id} it=${p} sel=${sel === it.id} editing=${editId === it.id} edit=${edit}
               onDown=${(e) => startDrag(e, it, "move")} onResize=${(e) => startDrag(e, it, "resize")}
-              onEdit=${() => edit && setEditId(it.id)} onDone=${() => setEditId("")} />`;
+              onEdit=${() => edit && setEditId(it.id)} onDone=${() => setEditId("")}
+              celda=${celda && celda.id === it.id ? celda : null} onCelda=${(r, c) => { setSel(it.id); setCelda({ id: it.id, r, c }); }} />`;
           })}
           <${Borrador} d=${draft} />
         </div>
@@ -908,7 +945,138 @@
     </div>`;
   }
 
-  function BoardItem({ it, sel, editing, edit, onDown, onResize, onEdit, onDone }) {
+  /* ---------- tablas editables del tablero ---------- */
+  // forma = { cols: [fracciones], rows: [fracciones], head: bool, celdas: { "f-c": { t, img } } }; las imágenes de las
+  // celdas van en el campo «archivos» del elemento.
+  const tablaDe = (it) => { const f = it.forma || {}; return { cols: f.cols && f.cols.length ? f.cols : [1, 1, 1], rows: f.rows && f.rows.length ? f.rows : [1, 1, 1], head: f.head !== false, celdas: f.celdas || {} }; };
+  const guardarTabla = (it, cambios) => act().save("libreta_items", it.id, { forma: { ...(it.forma || {}), ...tablaDe(it), ...cambios } });
+  // Insertar o quitar una fila/columna moviendo las celdas.
+  function moverCeldas(celdas, eje, desde, delta) {
+    const out = {};
+    for (const [k, v] of Object.entries(celdas)) {
+      let [r, c] = k.split("-").map(Number);
+      const i = eje === "r" ? r : c;
+      if (delta < 0 && i === desde) continue;
+      if (i >= desde + (delta < 0 ? 1 : 0)) { if (eje === "r") r += delta; else c += delta; }
+      out[r + "-" + c] = v;
+    }
+    return out;
+  }
+  const L_TABLA = {
+    async fila(it, r, quitar) {
+      const t = tablaDe(it);
+      if (quitar) { if (t.rows.length < 2) return; const rows = t.rows.filter((_, i) => i !== r); await guardarTabla(it, { rows, celdas: moverCeldas(t.celdas, "r", r, -1) }); return act().save("libreta_items", it.id, { h: Math.max(40, Math.round((it.h || 200) * (1 - t.rows[r] / t.rows.reduce((a, b) => a + b, 0)))) }); }
+      const prom = t.rows.reduce((a, b) => a + b, 0) / t.rows.length;
+      const rows = [...t.rows.slice(0, r + 1), prom, ...t.rows.slice(r + 1)];
+      await guardarTabla(it, { rows, celdas: moverCeldas(t.celdas, "r", r + 1, 1) });
+      return act().save("libreta_items", it.id, { h: Math.round((it.h || 200) * (rows.reduce((a, b) => a + b, 0) / t.rows.reduce((a, b) => a + b, 0))) });
+    },
+    async columna(it, c, quitar) {
+      const t = tablaDe(it);
+      if (quitar) { if (t.cols.length < 2) return; const cols = t.cols.filter((_, i) => i !== c); await guardarTabla(it, { cols, celdas: moverCeldas(t.celdas, "c", c, -1) }); return act().save("libreta_items", it.id, { w: Math.max(60, Math.round((it.w || 400) * (1 - t.cols[c] / t.cols.reduce((a, b) => a + b, 0)))) }); }
+      const prom = t.cols.reduce((a, b) => a + b, 0) / t.cols.length;
+      const cols = [...t.cols.slice(0, c + 1), prom, ...t.cols.slice(c + 1)];
+      await guardarTabla(it, { cols, celdas: moverCeldas(t.celdas, "c", c + 1, 1) });
+      return act().save("libreta_items", it.id, { w: Math.round((it.w || 400) * (cols.reduce((a, b) => a + b, 0) / t.cols.reduce((a, b) => a + b, 0))) });
+    },
+    // Imagen en una celda: se sube al elemento y la celda la nombra (la anterior se borra).
+    async imagen(it, r, c, file) {
+      if (!file || !/^image\//.test(file.type)) return;
+      const antes = new Set(it.archivos || []);
+      const fd = new FormData();
+      fd.append("archivos+", await compressImage(file, 2400));
+      const viejo = (tablaDe(it).celdas[r + "-" + c] || {}).img;
+      if (viejo) fd.append("archivos-", viejo);
+      const rec = await act().save("libreta_items", it.id, fd);
+      if (!rec) return;
+      const nombre = (rec.archivos || []).find((x) => !antes.has(x));
+      const t = tablaDe(rec);
+      return act().save("libreta_items", it.id, { forma: { ...(rec.forma || {}), ...t, celdas: { ...t.celdas, [r + "-" + c]: { ...(t.celdas[r + "-" + c] || {}), img: nombre } } } });
+    },
+    async quitarImagen(it, r, c) {
+      const t = tablaDe(it), k = r + "-" + c, cel = t.celdas[k] || {};
+      if (!cel.img) return;
+      const fd = new FormData(); fd.append("archivos-", cel.img);
+      await act().save("libreta_items", it.id, fd);
+      const { img, ...resto } = cel;
+      return guardarTabla(L.state.libretaItems.find((x) => x.id === it.id) || it, { celdas: { ...t.celdas, [k]: resto } });
+    },
+    texto(it, r, c, t0) { const t = tablaDe(it), k = r + "-" + c; return guardarTabla(it, { celdas: { ...t.celdas, [k]: { ...(t.celdas[k] || {}), t: t0 } } }); },
+    // Pegar texto copiado de Excel, Google Sheets o Miro (columnas con tabulador, filas con salto de línea).
+    async pegarTexto(it, r0, c0, txt) {
+      const filas = String(txt).replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
+      const t = tablaDe(it);
+      const rows = [...t.rows], cols = [...t.cols];
+      const need = r0 + filas.length, needC = c0 + Math.max(...filas.map((f) => f.length));
+      while (rows.length < need) rows.push(rows.reduce((a, b) => a + b, 0) / rows.length);
+      while (cols.length < needC) cols.push(cols.reduce((a, b) => a + b, 0) / cols.length);
+      const celdas = { ...t.celdas };
+      filas.forEach((f, i) => f.forEach((v, j) => { const k = (r0 + i) + "-" + (c0 + j); celdas[k] = { ...(celdas[k] || {}), t: v.trim() }; }));
+      const w = Math.round((it.w || 400) * (cols.reduce((a, b) => a + b, 0) / t.cols.reduce((a, b) => a + b, 0)));
+      const h = Math.round((it.h || 200) * (rows.reduce((a, b) => a + b, 0) / t.rows.reduce((a, b) => a + b, 0)));
+      return act().save("libreta_items", it.id, { w, h, forma: { ...(it.forma || {}), ...t, rows, cols, celdas } });
+    },
+  };
+  // Pasa a una celda un elemento del tablero que se soltó encima (imagen o texto), y lo quita del tablero.
+  async function soltarEnCelda(tabla, r, c, item) {
+    if (item.tipo === "imagen" && item.imagen) {
+      const blob = await fetch(L.pbFile(item, item.imagen)).then((x) => x.blob()).catch(() => null);
+      if (!blob) return false;
+      await L_TABLA.imagen(tabla, r, c, new File([blob], item.imagen, { type: blob.type || "image/jpeg" }));
+    } else if (["texto", "nota", "anotacion", "forma"].includes(item.tipo) && String(item.texto || "").trim()) {
+      const t = tablaDe(L.state.libretaItems.find((x) => x.id === tabla.id) || tabla), k = r + "-" + c, prev = (t.celdas[k] || {}).t;
+      await L_TABLA.texto(L.state.libretaItems.find((x) => x.id === tabla.id) || tabla, r, c, prev ? prev + "\n" + item.texto : item.texto);
+    } else return false;
+    await act().remove("libreta_items", item.id);
+    return true;
+  }
+  L.tablaTablero = { ...L_TABLA, soltarEnCelda };
+  function TablaCeldas({ it, edit, sel, celda, onCelda, onEditar, onFin }) {
+    const t = tablaDe(it);
+    const [edita, setEdita] = useState(null); // "f-c"
+    const [val, setVal] = useState("");
+    const [cols, setCols] = useState(null); // mientras se arrastra un borde
+    const [rows, setRows] = useState(null);
+    const caja = useRef(null);
+    const cs = cols || t.cols, rs = rows || t.rows;
+    const fin = (guardar) => { if (guardar && edita) { const [r, c] = edita.split("-").map(Number); if (val !== ((t.celdas[edita] || {}).t || "")) L_TABLA.texto(it, r, c, val); } setEdita(null); onFin(); };
+    const empezar = (r, c) => { if (!edit) return; const k = r + "-" + c; setEdita(k); setVal((t.celdas[k] || {}).t || ""); onCelda(r, c); onEditar(); };
+    // Cambiar el ancho de una columna o el alto de una fila arrastrando su borde.
+    const borde = (eje, i) => (e) => {
+      e.stopPropagation(); e.preventDefault();
+      const rect = caja.current.getBoundingClientRect();
+      const arr = [...(eje === "c" ? t.cols : t.rows)], total = arr.reduce((a, b) => a + b, 0);
+      const px = (eje === "c" ? rect.width : rect.height) / total, x0 = eje === "c" ? e.clientX : e.clientY;
+      const a0 = arr[i], b0 = arr[i + 1];
+      let ult = arr;
+      const mv = (ev) => {
+        const d = ((eje === "c" ? ev.clientX : ev.clientY) - x0) / px;
+        const a = Math.max(total * 0.03, Math.min(a0 + b0 - total * 0.03, a0 + d));
+        ult = arr.map((v, j) => (j === i ? a : j === i + 1 ? a0 + b0 - a : v));
+        (eje === "c" ? setCols : setRows)(ult);
+      };
+      const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); guardarTabla(it, eje === "c" ? { cols: ult } : { rows: ult }).finally(() => { setCols(null); setRows(null); }); };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+    };
+    const sumC = cs.reduce((a, b) => a + b, 0), sumR = rs.reduce((a, b) => a + b, 0);
+    let accC = 0, accR = 0;
+    return html`<div class="tabla" ref=${caja} style=${{ gridTemplateColumns: cs.map((v) => v + "fr").join(" "), gridTemplateRows: rs.map((v) => v + "fr").join(" ") }}>
+      ${rs.map((_, r) => cs.map((_, c) => {
+        const k = r + "-" + c, cel = t.celdas[k] || {}, on = sel && celda && celda.r === r && celda.c === c;
+        return html`<div key=${k} class=${L.cx("tcel", t.head && r === 0 && "thead", on && "on")} data-celda=${k}
+          onPointerDown=${(e) => { if (sel && edit) { e.stopPropagation(); onCelda(r, c); } }} onDblClick=${(e) => { e.stopPropagation(); empezar(r, c); }}>
+          ${cel.img && html`<img src=${L.pbFile(it, cel.img, "480x0")} alt="" draggable="false" />`}
+          ${edita === k ? html`<textarea class="tcel-edit" value=${val} autoFocus onInput=${(e) => setVal(e.target.value)} onBlur=${() => fin(true)} onPointerDown=${(e) => e.stopPropagation()}
+              onKeyDown=${(e) => { e.stopPropagation(); if (e.key === "Escape") fin(false); if (e.key === "Tab") { e.preventDefault(); fin(true); const n = c + 1 < cs.length ? [r, c + 1] : r + 1 < rs.length ? [r + 1, 0] : null; if (n) setTimeout(() => empezar(n[0], n[1]), 0); } }}></textarea>`
+            : cel.t && html`<span class="tcel-t">${cel.t}</span>`}
+        </div>`;
+      }))}
+      ${edit && sel && cs.slice(0, -1).map((v, i) => { accC += v; return html`<span key=${"bc" + i} class="tborde-c" style=${{ left: (accC / sumC) * 100 + "%" }} onPointerDown=${borde("c", i)}></span>`; })}
+      ${edit && sel && rs.slice(0, -1).map((v, i) => { accR += v; return html`<span key=${"br" + i} class="tborde-r" style=${{ top: (accR / sumR) * 100 + "%" }} onPointerDown=${borde("r", i)}></span>`; })}
+    </div>`;
+  }
+
+  function BoardItem({ it, sel, editing, edit, onDown, onResize, onEdit, onDone, celda, onCelda }) {
     const [val, setVal] = useState(it.texto || "");
     useEffect(() => { if (!editing) setVal(it.texto || ""); }, [it.texto, editing]);
     const done = () => { if (val !== (it.texto || "")) act().save("libreta_items", it.id, { texto: val }); onDone(); };
@@ -945,10 +1113,11 @@
       : html`<div class="bi-hueco"><b>${it.texto || "Imagen"}</b>${edit && html`<span>Doble clic para elegir la imagen, o selecciónalo y pega con Ctrl+V.</span>`}</div>`;
     else if (it.tipo === "enlace") inner = html`<div class="bi-link">${edit && (editing || !it.url) ? html`<input value=${it.url || ""} placeholder="https://…" onPointerDown=${(e) => e.stopPropagation()} onChange=${(e) => act().save("libreta_items", it.id, { url: e.target.value.trim() })} onBlur=${onDone} />` : ""}
       ${/^https?:\/\//.test(it.url || "") && html`<a href=${it.url} target="_blank" rel="noopener" onPointerDown=${(e) => e.stopPropagation()}><${Icon} name="link" /><span><b>${(it.url || "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0]}</b><small>${(it.url || "").replace(/^https?:\/\/(www\.)?[^/]+/, "").slice(0, 60) || "/"}</small></span></a>`}</div>`;
+    else if (it.tipo === "tabla") inner = html`${edit && sel && html`<span class="tabla-asa" title="Arrastra para mover la tabla">⠿ Tabla</span>`}<${TablaCeldas} it=${it} edit=${edit} sel=${sel} celda=${celda} onCelda=${onCelda || (() => {})} onEditar=${onEdit} onFin=${onDone} />`;
     else if (it.tipo === "marco") inner = html`<div class="bi-frame-title" style=${ex && ex.tfs ? { fontSize: ex.tfs + "px", top: -(ex.tfs * 1.6) + "px" } : null} onDblClick=${(e) => { e.stopPropagation(); onEdit(); }}>${editing ? html`<input value=${val} onInput=${(e) => setVal(e.target.value)} onBlur=${done} onKeyDown=${(e) => { if (e.key === "Enter" || e.key === "Escape") e.target.blur(); e.stopPropagation(); }} autoFocus onPointerDown=${(e) => e.stopPropagation()} />` : val || "Marco"}</div>`;
     else inner = text;
     return html`<div class=${L.cx("bi", "bi-" + it.tipo, dib && "bi-draw", ex && "bi-exacto", sel && "sel", editing && "editing")} style=${style} data-bid=${it.id} data-tipo=${it.tipo}
-      onPointerDown=${onDown} onDblClick=${async (e) => { e.stopPropagation(); if (it.tipo === "imagen" && !it.imagen && edit) { const f = await pickFile(); if (f) llenarImagen(it, f); return; } if (it.tipo !== "imagen" && it.tipo !== "icono" && !dib) onEdit(); }}>
+      onPointerDown=${onDown} onDblClick=${async (e) => { e.stopPropagation(); if (it.tipo === "imagen" && !it.imagen && edit) { const f = await pickFile(); if (f) llenarImagen(it, f); return; } if (it.tipo !== "imagen" && it.tipo !== "icono" && it.tipo !== "tabla" && !dib) onEdit(); }}>
       ${inner}
       ${edit && sel && html`<span class="bi-resize" onPointerDown=${(e) => { e.stopPropagation(); onResize(e); }} aria-hidden="true"></span>`}
     </div>`;
@@ -988,7 +1157,7 @@
       L.go("#libreta/" + r.libreta);
       L.toast(["Tablero importado: " + L.plural(r.creados, "elemento", "elementos") + ".",
         r.imagenesFallidas ? L.plural(r.imagenesFallidas, "imagen no se pudo", "imágenes no se pudieron") + " traer." : "",
-        r.tablas ? L.plural(r.tablas, "tabla quedó", "tablas quedaron") + " como recuadro" + (r.tablas === 1 ? "" : "s") + (r.enTablas ? " (Miro no entrega lo que hay dentro de sus celdas: " + r.enTablas + " elementos)" : "") + ": en Miro copia cada tabla como imagen y pégala en su recuadro." : "",
+        r.tablas ? L.plural(r.tablas, "tabla quedó", "tablas quedaron") + " como tabla editable en su lugar." + (r.enTablas ? " Miro no dice en qué celda va cada cosa: lo que tenían dentro quedó en un marco a la derecha para arrastrarlo a su celda." : "") : "",
         om.length ? "Quedaron por fuera: " + om.map(([k, n]) => n + " " + (NOMBRE_MIRO[k] || k)).join(", ") + "." : "",
         usarGuardada || (guardarla && clave && clave.puede) ? "" : "Ya puedes borrar la clave en Miro: el Cerebro no la guardó."].filter(Boolean).join(" "), r.diagnostico ? { label: "Guardar diagnóstico", run: () => guardarDiagnostico(r) } : null);
     };
