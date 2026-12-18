@@ -634,3 +634,7 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 
 ## 2.64.2 — Diagnóstico de Miro guardado
 - `libretas.importInfo` (migración 1767700000) guarda el diagnóstico de la importación: posición, tamaño, padre (y si se encontró), caja calculada y llaves de cada elemento.
+
+## 2.64.3 — Miro: tablas
+- miro-lib: con tablas en el tablero, los elementos en (0,0) sin padre (contenido de celdas, que la API no ubica) y los `table_text` no se crean; cada `table` queda como `imagen` vacía del tamaño de la tabla. Respuesta con `tablas` y `enTablas`.
+- Tablero: una imagen vacía se llena con doble clic (elegir archivo) o pegando con Ctrl+V cuando está seleccionada (hasta 6000 px).

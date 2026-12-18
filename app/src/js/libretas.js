@@ -327,6 +327,15 @@
     fd.append("imagen", await compressImage(file));
     return act().save("libreta_items", null, fd);
   }
+  // Poner la imagen a un recuadro vacío (p. ej. el lugar de una tabla de Miro), con buena resolución.
+  async function llenarImagen(it, file) {
+    if (!file || !/^image\//.test(file.type)) return null;
+    const fd = new FormData();
+    fd.append("imagen", await compressImage(file, 6000));
+    const rec = await act().save("libreta_items", it.id, fd);
+    if (rec) L.toast("Imagen puesta");
+    return rec;
+  }
   const pickFile = (accept = "image/*") => new Promise((res) => {
     const i = document.createElement("input");
     i.type = "file"; i.accept = accept;
@@ -732,6 +741,7 @@
       const onPaste = async (e) => {
         if (e.target && /textarea|input/i.test(e.target.tagName)) return;
         const f = [...(e.clipboardData ? e.clipboardData.files : [])].find((x) => x.type.startsWith("image/"));
+        if (f && selItem && selItem.tipo === "imagen" && !selItem.imagen) { e.preventDefault(); llenarImagen(selItem, f); return; }
         if (f) { e.preventDefault(); addImage(f); return; }
         const t = (e.clipboardData && e.clipboardData.getData("text")) || "";
         if (/^https?:\/\/\S+$/.test(t.trim())) { e.preventDefault(); create("enlace", { url: t.trim() }); }
@@ -739,7 +749,7 @@
       };
       document.addEventListener("paste", onPaste);
       return () => document.removeEventListener("paste", onPaste);
-    }, [edit, items.length, color, ink]);
+    }, [edit, items.length, color, ink, sel]);
     useEffect(() => {
       const onKey = (e) => {
         if (!edit || editId) return;
@@ -931,20 +941,21 @@
       const u = q().user(it.by);
       const f = it.created ? new Date(String(it.created).replace(" ", "T")) : null;
       inner = html`<div class="bi-anot-head"><${L.Avatar} id=${it.by} /><b>${u ? u.name : "Alguien"}</b>${f && !isNaN(f) && html`<small>${f.toLocaleDateString("es-CO", { day: "numeric", month: "short" })}</small>`}</div>${text}`;
-    } else if (it.tipo === "imagen") inner = it.imagen ? html`<img src=${L.pbFile(it, it.imagen, (it.w || 0) <= 480 ? "480x0" : "")} alt="" draggable="false" />` : html`<span class="muted">Imagen</span>`;
+    } else if (it.tipo === "imagen") inner = it.imagen ? html`<img src=${L.pbFile(it, it.imagen, (it.w || 0) <= 480 ? "480x0" : "")} alt="" draggable="false" />`
+      : html`<div class="bi-hueco"><b>${it.texto || "Imagen"}</b>${edit && html`<span>Doble clic para elegir la imagen, o selecciónalo y pega con Ctrl+V.</span>`}</div>`;
     else if (it.tipo === "enlace") inner = html`<div class="bi-link">${edit && (editing || !it.url) ? html`<input value=${it.url || ""} placeholder="https://…" onPointerDown=${(e) => e.stopPropagation()} onChange=${(e) => act().save("libreta_items", it.id, { url: e.target.value.trim() })} onBlur=${onDone} />` : ""}
       ${/^https?:\/\//.test(it.url || "") && html`<a href=${it.url} target="_blank" rel="noopener" onPointerDown=${(e) => e.stopPropagation()}><${Icon} name="link" /><span><b>${(it.url || "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0]}</b><small>${(it.url || "").replace(/^https?:\/\/(www\.)?[^/]+/, "").slice(0, 60) || "/"}</small></span></a>`}</div>`;
     else if (it.tipo === "marco") inner = html`<div class="bi-frame-title" style=${ex && ex.tfs ? { fontSize: ex.tfs + "px", top: -(ex.tfs * 1.6) + "px" } : null} onDblClick=${(e) => { e.stopPropagation(); onEdit(); }}>${editing ? html`<input value=${val} onInput=${(e) => setVal(e.target.value)} onBlur=${done} onKeyDown=${(e) => { if (e.key === "Enter" || e.key === "Escape") e.target.blur(); e.stopPropagation(); }} autoFocus onPointerDown=${(e) => e.stopPropagation()} />` : val || "Marco"}</div>`;
     else inner = text;
     return html`<div class=${L.cx("bi", "bi-" + it.tipo, dib && "bi-draw", ex && "bi-exacto", sel && "sel", editing && "editing")} style=${style} data-bid=${it.id} data-tipo=${it.tipo}
-      onPointerDown=${onDown} onDblClick=${(e) => { e.stopPropagation(); if (it.tipo !== "imagen" && it.tipo !== "icono" && !dib) onEdit(); }}>
+      onPointerDown=${onDown} onDblClick=${async (e) => { e.stopPropagation(); if (it.tipo === "imagen" && !it.imagen && edit) { const f = await pickFile(); if (f) llenarImagen(it, f); return; } if (it.tipo !== "imagen" && it.tipo !== "icono" && !dib) onEdit(); }}>
       ${inner}
       ${edit && sel && html`<span class="bi-resize" onPointerDown=${(e) => { e.stopPropagation(); onResize(e); }} aria-hidden="true"></span>`}
     </div>`;
   }
 
   /* ---------- importar un tablero de Miro (una vez) ---------- */
-  const NOMBRE_MIRO = { connector: "flechas", mindmap_node: "mapas mentales", document: "documentos", embed: "contenidos incrustados", preview: "vistas previas", table: "tablas", shape_group: "grupos" };
+  const NOMBRE_MIRO = { table_text: "textos de tabla", connector: "flechas", mindmap_node: "mapas mentales", document: "documentos", embed: "contenidos incrustados", preview: "vistas previas", table: "tablas", shape_group: "grupos" };
   // Archivo con la ubicación y el tamaño de cada elemento de Miro (sin textos ni imágenes), para revisar la importación.
   async function guardarDiagnostico(r) {
     const txt = JSON.stringify({ escala: r.escala, huerfanos: r.huerfanos, padresPedidos: r.padresPedidos, conectores: r.conectores, elementos: r.diagnostico }, null, 1);
@@ -977,6 +988,7 @@
       L.go("#libreta/" + r.libreta);
       L.toast(["Tablero importado: " + L.plural(r.creados, "elemento", "elementos") + ".",
         r.imagenesFallidas ? L.plural(r.imagenesFallidas, "imagen no se pudo", "imágenes no se pudieron") + " traer." : "",
+        r.tablas ? L.plural(r.tablas, "tabla quedó", "tablas quedaron") + " como recuadro" + (r.tablas === 1 ? "" : "s") + (r.enTablas ? " (Miro no entrega lo que hay dentro de sus celdas: " + r.enTablas + " elementos)" : "") + ": en Miro copia cada tabla como imagen y pégala en su recuadro." : "",
         om.length ? "Quedaron por fuera: " + om.map(([k, n]) => n + " " + (NOMBRE_MIRO[k] || k)).join(", ") + "." : "",
         usarGuardada || (guardarla && clave && clave.puede) ? "" : "Ya puedes borrar la clave en Miro: el Cerebro no la guardó."].filter(Boolean).join(" "), r.diagnostico ? { label: "Guardar diagnóstico", run: () => guardarDiagnostico(r) } : null);
     };

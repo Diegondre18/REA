@@ -1,1 +1,2 @@
-- Tableros importados de Miro: botón «Diagnóstico de Miro» arriba del tablero, para descargar cuando quieras el archivo con la ubicación y el tamaño de cada elemento (sin textos ni imágenes) y revisar qué quedó mal.
+- Importar desde Miro: las tablas de Miro quedan como un recuadro en su lugar exacto, con su tamaño. Miro no entrega por su API lo que hay dentro de las celdas de una tabla (fotos, textos, formas), así que ya no se amontona en el centro.
+- Para completarlas: en Miro copia la tabla como imagen y pégala en su recuadro (selecciónalo y Ctrl+V), o haz doble clic en el recuadro y elige la imagen exportada. Se guarda con buena resolución.

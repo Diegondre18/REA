@@ -148,6 +148,12 @@ function importar(e) {
     return c;
   }
   items.forEach((it) => cajaDe(it, 0));
+  // Lo que está dentro de una tabla de Miro llega sin posición (0,0) y sin marco: la API de Miro no dice en qué
+  // celda va. No se pone (se amontonaría); la tabla queda como un recuadro para pegarle su imagen.
+  const hayTablas = items.some((it) => it.type === "table");
+  const sinLugar = (it) => hayTablas && it.type !== "table" && !(it.parent && it.parent.id) && it.position && Number(it.position.x) === 0 && Number(it.position.y) === 0;
+  const enTablas = items.filter(sinLugar).length;
+  for (const it of items) if (sinLugar(it) || it.type === "table_text") delete caja[it.id];
   const xs = Object.keys(caja).map((k) => caja[k].x), ys = Object.keys(caja).map((k) => caja[k].y);
   const mx = xs.length ? Math.min.apply(null, xs) : 0, my = ys.length ? Math.min.apply(null, ys) : 0;
   // Réplica exacta: el tablero queda con las mismas medidas que en Miro (cada texto lleva su tamaño de letra).
@@ -169,9 +175,9 @@ function importar(e) {
   app.save(lib);
 
   const col = app.findCollectionByNameOrId("libreta_items");
-  const capa = { frame: 0, image: 1, shape: 2, card: 3, sticky_note: 3, app_card: 3, text: 4 };
+  const capa = { frame: 0, table: 0.5, image: 1, shape: 2, card: 3, sticky_note: 3, app_card: 3, text: 4 };
   const orden = items.slice().sort((a, c) => (capa[a.type] == null ? 3 : capa[a.type]) - (capa[c.type] == null ? 3 : capa[c.type]));
-  const res = { libreta: lib.id, creados: 0, omitidos: {}, imagenesFallidas: 0, escala: Math.round(k * 1000) / 1000, huerfanos, padresPedidos: pedidos,
+  const res = { libreta: lib.id, enTablas, creados: 0, omitidos: {}, imagenesFallidas: 0, escala: Math.round(k * 1000) / 1000, huerfanos, padresPedidos: pedidos,
     // Diagnóstico sin textos ni imágenes: solo tipo, posición, tamaño y marco de cada elemento.
     diagnostico: items.slice(0, 3000).map((it) => ({ id: it.id, t: it.type, p: it.position || null, g: it.geometry || null, padre: it.parent ? it.parent.id : "", padreOk: !!(it.parent && porId[it.parent.id]),
       caja: caja[it.id] ? { x: R(caja[it.id].x), y: R(caja[it.id].y), w: R(caja[it.id].w), h: R(caja[it.id].h) } : null, fs: (it.style || {}).fontSize || "", llaves: Object.keys(it).join(",") })) };
@@ -189,9 +195,17 @@ function importar(e) {
   const rot = (it) => { const r = Number((it.geometry || {}).rotation) || 0; return r ? R2(r) : 0; };
   const letra = (v, def) => { const n = parseFloat(v); return R2((n > 0 ? n : def) * k); };
   const fuente = (st) => FUENTES[String(st.fontFamily || "").toLowerCase()] || "";
+  let nTabla = 0;
   for (const it of orden) {
     const c = caja[it.id], d = it.data || {}, st = it.style || {};
+    if (!c) continue; // dentro de una tabla: ya contado
     try {
+      if (it.type === "table") {
+        nTabla++;
+        app.save(nuevo("imagen", c, { texto: "Tabla " + nTabla + " de Miro", forma: { st: { tabla: true } } }));
+        res.tablas = (res.tablas || 0) + 1; res.creados++;
+        continue;
+      }
       if (it.type === "sticky_note") {
         const texto = plano(d.content), bg = NOTA_HEX[st.fillColor] || hexOk(st.fillColor) || NOTA_HEX.light_yellow;
         app.save(nuevo("nota", c, { texto, color: NOTA[st.fillColor] || "amarillo", forma: { st: { bg, fs: R2(letraNota(texto, c.w, c.h)), ta: st.textAlign || "center", va: st.textAlignVertical || "middle", col: st.fillColor === "black" ? "#ffffff" : "#1a1a1a", rot: rot(it) } } }));
