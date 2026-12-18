@@ -925,6 +925,15 @@
 
   /* ---------- importar un tablero de Miro (una vez) ---------- */
   const NOMBRE_MIRO = { connector: "flechas", mindmap_node: "mapas mentales", document: "documentos", embed: "contenidos incrustados", preview: "vistas previas", table: "tablas", shape_group: "grupos" };
+  // Archivo con la ubicación y el tamaño de cada elemento de Miro (sin textos ni imágenes), para revisar la importación.
+  async function guardarDiagnostico(r) {
+    const txt = JSON.stringify({ escala: r.escala, huerfanos: r.huerfanos, padresPedidos: r.padresPedidos, elementos: r.diagnostico }, null, 1);
+    const nombre = "diagnostico-miro.json";
+    try {
+      if (window.lap && window.lap.saveFile) { await window.lap.saveFile(btoa(unescape(encodeURIComponent(txt))), nombre); return; }
+    } catch (e) { /* sigue con la descarga normal */ }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "application/json" })); a.download = nombre; a.click();
+  }
   function ImportarMiro() {
     const [tablero, setTablero] = useState("");
     const [token, setToken] = useState("");
@@ -943,7 +952,7 @@
       L.toast(["Tablero importado: " + L.plural(r.creados, "elemento", "elementos") + ".",
         r.imagenesFallidas ? L.plural(r.imagenesFallidas, "imagen no se pudo", "imágenes no se pudieron") + " traer." : "",
         om.length ? "Quedaron por fuera: " + om.map(([k, n]) => n + " " + (NOMBRE_MIRO[k] || k)).join(", ") + "." : "",
-        "Ya puedes borrar la clave en Miro: el Cerebro no la guardó."].filter(Boolean).join(" "));
+        "Ya puedes borrar la clave en Miro: el Cerebro no la guardó."].filter(Boolean).join(" "), r.diagnostico ? { label: "Guardar diagnóstico", run: () => guardarDiagnostico(r) } : null);
     };
     const footer = html`<span class="spacer"></span><button type="button" class="btn ghost" onClick=${L.closeSheet}>Cancelar</button><button type="submit" class="btn primary" disabled=${busy || !tablero.trim() || !token.trim()}>${busy ? "Importando… puede tardar unos minutos" : "Importar"}</button>`;
     return html`<${L.Sheet} title="Importar desde Miro" onClose=${L.closeSheet} onSubmit=${save} footer=${footer}>

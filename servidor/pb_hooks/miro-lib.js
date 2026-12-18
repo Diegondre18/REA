@@ -73,7 +73,17 @@ function importar(e) {
   // Cajas en coordenadas absolutas (Miro da el centro; dentro de un marco, relativo a su esquina).
   const porId = {};
   items.forEach((it) => { porId[it.id] = it; });
+  // Padres que no vinieron en la lista (p. ej. un marco): se piden uno por uno para ubicar bien a sus hijos.
+  let pedidos = 0;
+  for (let vuelta = 0; vuelta < 3; vuelta++) {
+    const faltan = [...new Set(items.filter((it) => it.parent && it.parent.id && !porId[it.parent.id]).map((it) => it.parent.id))];
+    if (!faltan.length) break;
+    for (const pidM of faltan.slice(0, 100)) {
+      try { const x = pedir(token, "/v2/boards/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(pidM)); if (x && x.id) { porId[x.id] = x; items.push(x); pedidos++; } } catch (err) { porId[pidM] = null; }
+    }
+  }
   const caja = {};
+  let huerfanos = 0;
   function cajaDe(it, prof) {
     if (caja[it.id]) return caja[it.id];
     const g = it.geometry || {}, p = it.position || {};
@@ -81,8 +91,10 @@ function importar(e) {
     if (it.type === "sticky_note") { if (!w) w = 200; if (!h) h = (it.data && it.data.shape === "rectangle") ? Math.round(w * 0.6) : w; }
     if (!w) w = 200; if (!h) h = it.type === "text" ? Math.max(40, Math.round(w * 0.25)) : Math.round(w * 0.75);
     let cx = Number(p.x) || 0, cy = Number(p.y) || 0;
+    // Dentro de un marco, Miro da la posición relativa a la esquina del marco.
     const padre = it.parent && porId[it.parent.id];
-    if (padre && (prof || 0) < 5 && p.relativeTo === "parent_top_left") { const pc = cajaDe(padre, (prof || 0) + 1); cx += pc.x; cy += pc.y; }
+    if (padre && (prof || 0) < 6 && p.relativeTo !== "canvas_center") { const pc = cajaDe(padre, (prof || 0) + 1); cx += pc.x; cy += pc.y; }
+    else if (it.parent && it.parent.id && !padre) huerfanos++;
     const c = { x: cx - w / 2, y: cy - h / 2, w, h };
     caja[it.id] = c;
     return c;
@@ -118,7 +130,9 @@ function importar(e) {
   const col = app.findCollectionByNameOrId("libreta_items");
   const capa = { frame: 0, image: 1, shape: 2, card: 3, sticky_note: 3, app_card: 3, text: 4 };
   const orden = items.slice().sort((a, c) => (capa[a.type] == null ? 3 : capa[a.type]) - (capa[c.type] == null ? 3 : capa[c.type]));
-  const res = { libreta: lib.id, creados: 0, omitidos: {}, imagenesFallidas: 0, escala: Math.round(k * 1000) / 1000 };
+  const res = { libreta: lib.id, creados: 0, omitidos: {}, imagenesFallidas: 0, escala: Math.round(k * 1000) / 1000, huerfanos, padresPedidos: pedidos,
+    // Diagnóstico sin textos ni imágenes: solo tipo, posición, tamaño y marco de cada elemento.
+    diagnostico: items.slice(0, 3000).map((it) => ({ id: it.id, t: it.type, p: it.position || null, g: it.geometry || null, padre: it.parent ? it.parent.id : "", fs: (it.style || {}).fontSize || "" })) };
   const omitir = (t) => { res.omitidos[t] = (res.omitidos[t] || 0) + 1; };
   let z = 1;
   function nuevo(tipo, c, extra) {

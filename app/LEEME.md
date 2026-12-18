@@ -620,3 +620,6 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 
 ## 2.63.2 — Pausa activa y reuniones
 - `L.enReunionAhora()`: estado «reunion» o una reunión agendada ahora (asistente, con hora, ±2 min antes). La pausa se corre y no repite el aviso mientras dure.
+
+## 2.63.3 — Miro: marcos
+- miro-lib: los padres que no llegan en `/items` se piden con `/items/{id}`; la posición de un hijo se toma relativa al padre salvo que diga `canvas_center`. La respuesta trae `huerfanos`, `padresPedidos` y `diagnostico` (tipo, posición, tamaño, padre, tamaño de letra).

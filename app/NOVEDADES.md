@@ -1,1 +1,2 @@
-- La pausa activa ya no sale en medio de una reunión: además del estado «En reunión», ahora mira si tienes una reunión agendada en ese momento. Se corre a cuando termine, y tampoco insiste mientras sigas en la reunión.
+- Importar desde Miro: los elementos que están dentro de marcos quedan en su lugar (antes, si Miro no mandaba el marco en la lista, se amontonaban en el centro).
+- Al terminar la importación, el aviso trae «Guardar diagnóstico»: un archivo con la ubicación y el tamaño de cada elemento (sin textos ni imágenes) para revisar si algo quedó mal.
