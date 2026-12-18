@@ -623,3 +623,8 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 
 ## 2.63.3 — Miro: marcos
 - miro-lib: los padres que no llegan en `/items` se piden con `/items/{id}`; la posición de un hijo se toma relativa al padre salvo que diga `canvas_center`. La respuesta trae `huerfanos`, `padresPedidos` y `diagnostico` (tipo, posición, tamaño, padre, tamaño de letra).
+
+## 2.64.0 — Miro: réplica exacta
+- Estilo exacto por elemento en `forma.st` (fs, col, bg, fo, bw, ta, va, ff, fw, nw, rot, tfs); el tablero lo aplica con la clase `.bi-exacto`. `colorOf`/`inkOf` aceptan hex.
+- Formas nuevas `rect0` (esquinas rectas), `rrect`, `paralelogramo`. Líneas/flechas con varios puntos (codos y curvas) y texto en el medio.
+- miro-lib: escala 1 por defecto (igual que Miro), colores de notas de Miro, tamaño de letra de notas estimado para que el texto quepa, conectores `elbowed`/`curved`.

@@ -2141,3 +2141,17 @@ details.desglose[open] > summary::before { content: "▾ "; }
 .adic-aiu { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .adic-aiu input[type=number] { width: 110px; }
 .prov-row.prov4 { grid-template-columns: minmax(0, 2.2fr) repeat(4, minmax(0, 1fr)); }
+
+/* Tablero con estilo exacto (traído de Miro) */
+.bi-exacto { border-radius: 0; }
+.bi-exacto.bi-texto { padding: 0; overflow: visible; line-height: 1.3; font-weight: 400; }
+.bi-exacto.bi-nota { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); line-height: 1.3; }
+.bi-exacto.bi-nota .bi-text { height: auto; }
+.bi-exacto.bi-marco { border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 0; }
+.bi-exacto.bi-marco .bi-frame-title { color: #6b6f80; font-weight: 500; letter-spacing: 0; }
+.bi-exacto.bi-imagen img { object-fit: fill; border-radius: 0; }
+.bi-exacto .bi-forma-text { font-weight: 400; }
+.ink-cap { paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.bi-exacto .bi-text { overflow: visible; }
+.bi-exacto.bi-texto .bi-text { overflow-wrap: anywhere; }
+.bi-exacto.bi-texto[style*="nowrap"] .bi-text { white-space: pre; }

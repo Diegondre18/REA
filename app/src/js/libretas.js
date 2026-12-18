@@ -108,7 +108,8 @@
     { id: "amarillo", c: "#ffe9a3" }, { id: "rosado", c: "#ffd0e0" }, { id: "azul", c: "#cfe0ff" },
     { id: "verde", c: "#cdeed6" }, { id: "naranja", c: "#ffdcb5" }, { id: "blanco", c: "#ffffff" },
   ];
-  const colorOf = (id) => (NOTE_COLORS.find((c) => c.id === id) || NOTE_COLORS[0]).c;
+  const esHex = (v) => /^#[0-9a-f]{3,8}$/i.test(String(v || ""));
+  const colorOf = (id) => (esHex(id) ? id : (NOTE_COLORS.find((c) => c.id === id) || NOTE_COLORS[0]).c);
   const TEMPLATES = {
     pagina: [
       { id: "blanco", label: "En blanco", icono: "📄", items: [T("texto")] },
@@ -506,7 +507,7 @@
     { id: "amarillo", c: "#f5b800", n: "Amarillo" }, { id: "verde", c: "#30a46c", n: "Verde" }, { id: "azul", c: "#0090ff", n: "Azul" },
     { id: "morado", c: "#8e4ec6", n: "Morado" }, { id: "gris", c: "#8b8d98", n: "Gris" }, { id: "blanco", c: "#ffffff", n: "Blanco" },
   ];
-  const inkOf = (id) => (INK.find((c) => c.id === id) || INK[0]).c;
+  const inkOf = (id) => (esHex(id) ? id : (INK.find((c) => c.id === id) || INK[0]).c);
   const GROSORES = [{ s: 2, n: "Fino" }, { s: 4, n: "Medio" }, { s: 8, n: "Grueso" }, { s: 14, n: "Muy grueso" }];
   const ICONOS = ["✅", "❌", "⚠️", "❓", "❗", "⭐", "❤️", "👍", "👎", "💡", "📌", "📍", "🔥", "⏰", "📅", "💰", "📐", "📏", "🏠", "🏗️", "🚪", "🪟", "🛋️", "🌳", "🚗", "☀️", "💧", "⚡", "🔒", "🎯", "✏️", "👀", "🎉", "1️⃣", "2️⃣", "3️⃣"];
   const DIBUJO = new Set(["trazo", "linea", "flecha"]);
@@ -546,6 +547,9 @@
     if (k === "elipse") return html`<ellipse cx=${w / 2} cy=${h / 2} rx=${Math.max(1, w / 2 - i)} ry=${Math.max(1, h / 2 - i)} />`;
     if (k === "rombo") return html`<polygon points=${`${w / 2},${i} ${w - i},${h / 2} ${w / 2},${h - i} ${i},${h / 2}`} />`;
     if (k === "triangulo") return html`<polygon points=${`${w / 2},${i} ${w - i},${h - i} ${i},${h - i}`} />`;
+    if (k === "rrect") return html`<rect x=${i} y=${i} width=${Math.max(1, w - 2 * i)} height=${Math.max(1, h - 2 * i)} rx=${Math.min(w, h) * 0.12} />`;
+    if (k === "paralelogramo") return html`<polygon points=${`${w * 0.2},${i} ${w - i},${i} ${w * 0.8},${h - i} ${i},${h - i}`} />`;
+    if (k === "rect0") return html`<rect x=${i} y=${i} width=${Math.max(1, w - 2 * i)} height=${Math.max(1, h - 2 * i)} />`;
     return html`<rect x=${i} y=${i} width=${Math.max(1, w - 2 * i)} height=${Math.max(1, h - 2 * i)} rx="8" />`;
   }
   const dashOf = (f, s) => (f.d ? `${s * 2.6} ${s * 2}` : null);
@@ -555,13 +559,16 @@
     const sx = w / (f.vw || w), sy = h / (f.vh || h);
     const pts = (f.pts || []).map(([x, y]) => [x * sx, y * sy]);
     if (!pts.length) return null;
-    const d = it.tipo === "trazo" ? pathD(pts) : `M${pts[0][0]} ${pts[0][1]} L${pts[pts.length - 1][0]} ${pts[pts.length - 1][1]}`;
+    // Líneas y flechas: dos puntos (recta) o varios (con codos o curva, como las traídas de Miro).
+    const d = it.tipo === "trazo" ? pathD(pts) : "M" + pts.map((q0) => q0[0] + " " + q0[1]).join(" L");
     const st = { stroke: inkOf(f.c), strokeWidth: s, opacity: f.o || 1 };
     return html`<svg class="bi-svg" width=${w} height=${h} viewBox=${`0 0 ${w} ${h}`}>
       <path class="hit" d=${d} />
       <path class="ink" d=${d} style=${st} stroke-dasharray=${dashOf(f, s)} />
-      ${it.tipo === "flecha" && pts.length > 1 && html`<path class="ink" d=${arrowHead(pts[0], pts[pts.length - 1], s)} style=${st} />`}
-      ${it.tipo === "flecha" && f.ambos && pts.length > 1 && html`<path class="ink" d=${arrowHead(pts[pts.length - 1], pts[0], s)} style=${st} />`}
+      ${it.tipo === "flecha" && pts.length > 1 && html`<path class="ink" d=${arrowHead(pts[pts.length - 2], pts[pts.length - 1], s)} style=${st} />`}
+      ${it.tipo === "flecha" && f.ambos && pts.length > 1 && html`<path class="ink" d=${arrowHead(pts[1], pts[0], s)} style=${st} />`}
+      ${it.tipo !== "trazo" && it.texto && (() => { const m = pts[Math.floor((pts.length - 1) / 2)], n = pts[Math.ceil((pts.length - 1) / 2)]; const fs = (f.st && f.st.fs) || 14;
+        return html`<text class="ink-cap" x=${(m[0] + n[0]) / 2} y=${(m[1] + n[1]) / 2} font-size=${fs} text-anchor="middle" dominant-baseline="middle" fill=${(f.st && f.st.col) || "#1a1a1a"}>${it.texto}</text>`; })()}
     </svg>`;
   }
   // Lo que se está dibujando, en coordenadas del lienzo.
@@ -895,8 +902,18 @@
     useEffect(() => { if (!editing) setVal(it.texto || ""); }, [it.texto, editing]);
     const done = () => { if (val !== (it.texto || "")) act().save("libreta_items", it.id, { texto: val }); onDone(); };
     const dib = DIBUJO.has(it.tipo);
+    // Estilo exacto (tablero traído de Miro): tamaño de letra, colores, alineación y rotación de cada elemento.
+    const ex = (it.forma && it.forma.st) || null;
     const style = { left: (it.x || 0) + "px", top: (it.y || 0) + "px", width: (it.w || 200) + "px", height: (it.h || 150) + "px", zIndex: it.z || 0,
-      background: it.tipo === "nota" ? colorOf(it.color) : null, color: (it.tipo === "texto" || it.tipo === "anotacion") && it.color ? inkOf(it.color) : null };
+      background: it.tipo === "nota" ? colorOf(ex && ex.bg ? ex.bg : it.color) : null, color: (it.tipo === "texto" || it.tipo === "anotacion") && it.color ? inkOf(it.color) : null };
+    const VA = { top: "flex-start", middle: "center", bottom: "flex-end" };
+    const txtSt = ex ? { fontSize: ex.fs ? ex.fs + "px" : null, color: ex.col || null, textAlign: ex.ta || null, fontWeight: ex.fw || null, fontFamily: ex.ff || null, lineHeight: ex.lh || null } : null;
+    if (ex) {
+      if (ex.rot) { style.transform = "rotate(" + ex.rot + "deg)"; style.transformOrigin = "50% 50%"; }
+      if (it.tipo === "texto") { Object.assign(style, txtSt); if (ex.bg) style.background = ex.bg; if (ex.nw) style.whiteSpace = "nowrap"; }
+      if (it.tipo === "nota") { Object.assign(style, txtSt); style.padding = Math.max(4, Math.round((it.w || 200) * 0.06)) + "px"; style.display = "flex"; style.flexDirection = "column"; style.justifyContent = VA[ex.va] || "flex-start"; if (ex.col) style.color = ex.col; }
+      if (it.tipo === "marco") { style.background = ex.bg || "#ffffff"; }
+    }
     const text = editing
       ? html`<${MentionArea} cls="bi-edit" value=${val} onInput=${setVal} onBlur=${done} autoFocus=${true} onKeyDown=${(e) => { if (e.key === "Escape") e.target.blur(); e.stopPropagation(); }} placeholder="Escribe…" />`
       : html`<div class="bi-text">${val ? html`<${Rich} text=${val} />` : edit && it.tipo !== "forma" ? html`<span class="ph">Doble clic para escribir</span>` : ""}</div>`;
@@ -904,8 +921,10 @@
     if (dib) inner = html`<${Dibujo} it=${it} />`;
     else if (it.tipo === "forma") {
       const f = it.forma || {}, s = f.s || 4, col = inkOf(f.c);
-      inner = html`<svg class="bi-svg" width=${it.w || 1} height=${it.h || 1}><g style=${{ stroke: col, strokeWidth: s, fill: f.f ? col : "transparent", fillOpacity: f.f ? 0.15 : 0 }} stroke-dasharray=${dashOf(f, s)}>${shapeSvg(f.k, it.w || 1, it.h || 1, s)}</g></svg>
-        <div class="bi-forma-text" style=${{ color: f.c && f.c !== "blanco" ? col : null }}>${text}</div>`;
+      const relleno = ex && ex.bg ? { fill: ex.bg, fillOpacity: ex.fo == null ? 1 : ex.fo } : { fill: f.f ? col : "transparent", fillOpacity: f.f ? 0.15 : 0 };
+      const sw = ex && ex.bw === 0 ? 0 : s;
+      inner = html`<svg class="bi-svg" width=${it.w || 1} height=${it.h || 1}><g style=${{ stroke: sw ? col : "none", strokeWidth: sw, ...relleno }} stroke-dasharray=${dashOf(f, s)}>${shapeSvg(f.k, it.w || 1, it.h || 1, sw)}</g></svg>
+        <div class="bi-forma-text" style=${ex ? { ...txtSt, inset: "6%", alignItems: VA[ex.va] || "center", justifyContent: ex.ta === "left" ? "flex-start" : ex.ta === "right" ? "flex-end" : "center" } : { color: f.c && f.c !== "blanco" ? col : null }}>${text}</div>`;
     } else if (it.tipo === "icono") inner = html`<span class="bi-icono" style=${{ fontSize: Math.round(Math.min(it.w || 72, it.h || 72) * 0.78) + "px" }}>${it.texto || "⭐"}</span>`;
     else if (it.tipo === "anotacion") {
       const u = q().user(it.by);
@@ -914,9 +933,9 @@
     } else if (it.tipo === "imagen") inner = it.imagen ? html`<img src=${L.pbFile(it, it.imagen, (it.w || 0) <= 480 ? "480x0" : "")} alt="" draggable="false" />` : html`<span class="muted">Imagen</span>`;
     else if (it.tipo === "enlace") inner = html`<div class="bi-link">${edit && (editing || !it.url) ? html`<input value=${it.url || ""} placeholder="https://…" onPointerDown=${(e) => e.stopPropagation()} onChange=${(e) => act().save("libreta_items", it.id, { url: e.target.value.trim() })} onBlur=${onDone} />` : ""}
       ${/^https?:\/\//.test(it.url || "") && html`<a href=${it.url} target="_blank" rel="noopener" onPointerDown=${(e) => e.stopPropagation()}><${Icon} name="link" /><span><b>${(it.url || "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0]}</b><small>${(it.url || "").replace(/^https?:\/\/(www\.)?[^/]+/, "").slice(0, 60) || "/"}</small></span></a>`}</div>`;
-    else if (it.tipo === "marco") inner = html`<div class="bi-frame-title" onDblClick=${(e) => { e.stopPropagation(); onEdit(); }}>${editing ? html`<input value=${val} onInput=${(e) => setVal(e.target.value)} onBlur=${done} onKeyDown=${(e) => { if (e.key === "Enter" || e.key === "Escape") e.target.blur(); e.stopPropagation(); }} autoFocus onPointerDown=${(e) => e.stopPropagation()} />` : val || "Marco"}</div>`;
+    else if (it.tipo === "marco") inner = html`<div class="bi-frame-title" style=${ex && ex.tfs ? { fontSize: ex.tfs + "px", top: -(ex.tfs * 1.6) + "px" } : null} onDblClick=${(e) => { e.stopPropagation(); onEdit(); }}>${editing ? html`<input value=${val} onInput=${(e) => setVal(e.target.value)} onBlur=${done} onKeyDown=${(e) => { if (e.key === "Enter" || e.key === "Escape") e.target.blur(); e.stopPropagation(); }} autoFocus onPointerDown=${(e) => e.stopPropagation()} />` : val || "Marco"}</div>`;
     else inner = text;
-    return html`<div class=${L.cx("bi", "bi-" + it.tipo, dib && "bi-draw", sel && "sel", editing && "editing")} style=${style} data-bid=${it.id} data-tipo=${it.tipo}
+    return html`<div class=${L.cx("bi", "bi-" + it.tipo, dib && "bi-draw", ex && "bi-exacto", sel && "sel", editing && "editing")} style=${style} data-bid=${it.id} data-tipo=${it.tipo}
       onPointerDown=${onDown} onDblClick=${(e) => { e.stopPropagation(); if (it.tipo !== "imagen" && it.tipo !== "icono" && !dib) onEdit(); }}>
       ${inner}
       ${edit && sel && html`<span class="bi-resize" onPointerDown=${(e) => { e.stopPropagation(); onResize(e); }} aria-hidden="true"></span>`}
@@ -959,8 +978,8 @@
       <p class="hint">Se crea un tablero libre nuevo con las notas, textos, formas, flechas, marcos e imágenes del tablero de Miro. Después se trabaja todo aquí.</p>
       <${L.Field} label="Enlace del tablero de Miro" id="miro-b"><input id="miro-b" value=${tablero} onInput=${(e) => setTablero(e.target.value)} placeholder="https://miro.com/app/board/…" /><//>
       <${L.Field} label="Clave de Miro (access token)" id="miro-t" hint="Se usa solo para esta importación y no se guarda."><input id="miro-t" type="password" autocomplete="off" value=${token} onInput=${(e) => setToken(e.target.value)} /><//>
-      <${L.Field} label="Tamaño" id="miro-e" hint="Automático ajusta la escala para que los textos se lean bien junto a las imágenes."><select id="miro-e" value=${escala} onChange=${(e) => setEscala(e.target.value)}>
-        <option value="">Automático (recomendado)</option><option value="1">Igual que en Miro (100 %)</option><option value="0.5">50 %</option><option value="0.25">25 %</option><option value="0.1">10 %</option><option value="0.05">5 %</option>
+      <${L.Field} label="Tamaño" id="miro-e" hint="Queda con las mismas medidas, letras y colores que en Miro. Usa otro tamaño solo si lo quieres más pequeño."><select id="miro-e" value=${escala} onChange=${(e) => setEscala(e.target.value)}>
+        <option value="">Igual que en Miro (recomendado)</option><option value="0.5">50 %</option><option value="0.25">25 %</option><option value="0.1">10 %</option><option value="0.05">5 %</option>
       </select><//>
       <${L.Field} label="Nombre del tablero (opcional)" id="miro-n"><input id="miro-n" value=${titulo} maxlength="120" onInput=${(e) => setTitulo(e.target.value)} placeholder="Si lo dejas vacío, usa el nombre que tiene en Miro" /><//>
     <//>`;

@@ -50,6 +50,27 @@ function tinta(hex) {
 }
 const FORMA = { rectangle: "rect", round_rectangle: "rect", flow_chart_process: "rect", circle: "elipse", flow_chart_connector: "elipse", triangle: "triangulo", rhombus: "rombo", flow_chart_decision: "rombo" };
 
+// Colores de las notas de Miro (nombre → color exacto).
+const NOTA_HEX = {
+  gray: "#f5f6f8", light_yellow: "#fff9b1", yellow: "#f5d128", orange: "#ff9d48", light_green: "#d5f692", green: "#c9df56",
+  dark_green: "#93d275", cyan: "#67c6c0", light_pink: "#ffcee0", pink: "#ea94bb", violet: "#c6a2d2", red: "#f0939d",
+  light_blue: "#a6ccf5", blue: "#6cd8fa", dark_blue: "#9ea9ff", black: "#1a1a1a",
+};
+const FUENTES = {
+  arial: "Arial, sans-serif", open_sans: "'Open Sans', Arial, sans-serif", roboto: "Roboto, Arial, sans-serif", montserrat: "Montserrat, Arial, sans-serif",
+  times_new_roman: "'Times New Roman', serif", georgia: "Georgia, serif", noto_sans: "'Noto Sans', Arial, sans-serif", plex_sans: "'IBM Plex Sans', Arial, sans-serif",
+  plex_serif: "'IBM Plex Serif', Georgia, serif", plex_mono: "'IBM Plex Mono', monospace", lato: "Lato, Arial, sans-serif", raleway: "Raleway, Arial, sans-serif",
+  pt_sans: "'PT Sans', Arial, sans-serif", pt_serif: "'PT Serif', Georgia, serif", source_sans_pro: "'Source Sans Pro', Arial, sans-serif", caveat: "Caveat, cursive",
+};
+const hexOk = (v) => (/^#[0-9a-f]{3,8}$/i.test(String(v || "").trim()) ? String(v).trim() : "");
+// Tamaño de letra de una nota de Miro: allá se ajusta solo al texto; se calcula para que quepa en la nota.
+function letraNota(texto, w, h) {
+  const n = Math.max(1, String(texto || "").length);
+  const area = Math.max(1, (w * 0.86) * (h * 0.86));
+  const fs = Math.sqrt(area / (n * 0.62 * 1.3));
+  return Math.max(8, Math.min(fs, h * 0.3, w * 0.22));
+}
+
 function boardId(txt) {
   const s = String(txt || "").trim();
   const m = /board\/([^/?#]+)/.exec(s);
@@ -102,16 +123,9 @@ function importar(e) {
   items.forEach((it) => cajaDe(it, 0));
   const xs = Object.keys(caja).map((k) => caja[k].x), ys = Object.keys(caja).map((k) => caja[k].y);
   const mx = xs.length ? Math.min.apply(null, xs) : 0, my = ys.length ? Math.min.apply(null, ys) : 0;
-  // Escala: en Miro el texto tiene su propio tamaño de letra; en el Cerebro es fijo (≈16 px).
-  // Se escala todo el tablero para que el tamaño de letra más común quede en 16 px y no se vean
-  // textos diminutos junto a imágenes gigantes. Sin textos, se toma el ancho típico de las notas (200).
-  const mediana = (v) => { v = v.filter((x) => x > 0).sort((a, c) => a - c); return v.length ? v[Math.floor(v.length / 2)] : 0; };
-  const letras = mediana(items.filter((it) => it.type === "text" || it.type === "shape").map((it) => parseFloat((it.style || {}).fontSize) || 0));
-  const notas = mediana(items.filter((it) => it.type === "sticky_note").map((it) => caja[it.id].w));
-  let k = letras ? 16 / letras : notas ? 200 / notas : 1;
-  // Las notas tampoco deben quedar diminutas (su texto también es fijo): mínimo ~120 px de ancho.
-  if (notas && notas * k < 120) k = 120 / notas;
-  if (b.escala && Number(b.escala) > 0) k = Number(b.escala);
+  // Réplica exacta: el tablero queda con las mismas medidas que en Miro (cada texto lleva su tamaño de letra).
+  // Solo si se pide otro tamaño se escala todo, letras y bordes incluidos.
+  let k = b.escala && Number(b.escala) > 0 ? Number(b.escala) : 1;
   k = Math.min(2, Math.max(0.02, k));
   for (const id in caja) { const c = caja[id]; c.x = (c.x - mx) * k + 80; c.y = (c.y - my) * k + 80; c.w *= k; c.h *= k; }
   const ox = 0, oy = 0;
@@ -142,23 +156,38 @@ function importar(e) {
     for (const k in extra) r.set(k, extra[k]);
     return r;
   }
+  // Estilo exacto de cada elemento (lo dibuja el tablero tal cual): letra, colores, alineación y rotación.
+  const R2 = (n) => Math.round(n * 100) / 100;
+  const rot = (it) => { const r = Number((it.geometry || {}).rotation) || 0; return r ? R2(r) : 0; };
+  const letra = (v, def) => { const n = parseFloat(v); return R2((n > 0 ? n : def) * k); };
+  const fuente = (st) => FUENTES[String(st.fontFamily || "").toLowerCase()] || "";
   for (const it of orden) {
     const c = caja[it.id], d = it.data || {}, st = it.style || {};
     try {
-      if (it.type === "sticky_note") app.save(nuevo("nota", c, { texto: plano(d.content), color: NOTA[st.fillColor] || "amarillo" }));
-      else if (it.type === "text") app.save(nuevo("texto", c, { texto: plano(d.content), color: st.color ? tinta(st.color) : "" }));
-      else if (it.type === "frame") app.save(nuevo("marco", c, { texto: plano(d.title) || "Marco" }));
-      else if (it.type === "card" || it.type === "app_card") {
+      if (it.type === "sticky_note") {
+        const texto = plano(d.content), bg = NOTA_HEX[st.fillColor] || hexOk(st.fillColor) || NOTA_HEX.light_yellow;
+        app.save(nuevo("nota", c, { texto, color: NOTA[st.fillColor] || "amarillo", forma: { st: { bg, fs: R2(letraNota(texto, c.w, c.h)), ta: st.textAlign || "center", va: st.textAlignVertical || "middle", col: st.fillColor === "black" ? "#ffffff" : "#1a1a1a", rot: rot(it) } } }));
+      } else if (it.type === "text") {
+        const bg = hexOk(st.fillColor) && Number(st.fillOpacity == null ? 1 : st.fillOpacity) > 0 ? st.fillColor : "";
+        const negrita = /^\s*(<p>)?\s*<(strong|b)>/i.test(String(d.content || ""));
+        app.save(nuevo("texto", c, { texto: plano(d.content), color: "", forma: { st: { fs: letra(st.fontSize, 14), col: hexOk(st.color) || "#1a1a1a", ta: st.textAlign || "left", ff: fuente(st), fw: negrita ? 700 : 0, bg, rot: rot(it),
+          // En Miro cabe en una línea: aquí no se parte aunque la letra sea un poco más ancha.
+          nw: c.h < letra(st.fontSize, 14) * 1.9 && String(d.content || "").split(/<\/p>|<br/i).filter((x) => x.replace(/<[^>]+>/g, "").trim()).length <= 1 } } }));
+      } else if (it.type === "frame") {
+        app.save(nuevo("marco", c, { texto: plano(d.title) || "Marco", forma: { st: { bg: hexOk(st.fillColor) || "#ffffff", tfs: R2(Math.max(10, 14 * k)) } } }));
+      } else if (it.type === "card" || it.type === "app_card") {
         const t = [plano(d.title), plano(d.description)].filter(Boolean).join("\n\n");
-        app.save(nuevo("nota", c, { texto: t, color: "blanco" }));
+        app.save(nuevo("nota", c, { texto: t, color: "blanco", forma: { st: { bg: "#ffffff", fs: letra(14, 14), ta: "left", va: "top", col: "#1a1a1a", rot: rot(it) } } }));
       } else if (it.type === "shape") {
-        const k = FORMA[d.shape] || "rect";
-        const relleno = st.fillColor && st.fillColor !== "transparent" && Number(st.fillOpacity == null ? 1 : st.fillOpacity) > 0;
-        const borde = Number(st.borderWidth) || 2;
-        const color = st.borderColor && st.borderOpacity !== "0.0" ? st.borderColor : st.fillColor;
-        app.save(nuevo("forma", c, { texto: plano(d.content), forma: { k, c: tinta(color), s: Math.min(14, Math.max(1, Math.round(borde))), d: st.borderStyle === "dashed" || st.borderStyle === "dotted", f: !!relleno } }));
+        const kind = d.shape === "rectangle" ? "rect0" : d.shape === "round_rectangle" ? "rrect" : d.shape === "parallelogram" ? "paralelogramo" : FORMA[d.shape] || "rect0";
+        const fo = Number(st.fillOpacity == null ? 1 : st.fillOpacity);
+        const bg = hexOk(st.fillColor) && fo > 0 ? st.fillColor : "";
+        const bo = Number(st.borderOpacity == null ? 1 : st.borderOpacity) > 0 ? hexOk(st.borderColor) : "";
+        const bw = bo ? Number(st.borderWidth) || 2 : 0;
+        app.save(nuevo("forma", c, { texto: plano(d.content), forma: { k: kind, c: bo || "#1a1a1a", s: R2(Math.max(bw ? 0.5 : 0, bw * k)), d: st.borderStyle === "dashed" || st.borderStyle === "dotted", f: !!bg,
+          st: { bg, fo: R2(fo), bw: bw ? R2(bw * k) : 0, fs: letra(st.fontSize, 14), col: hexOk(st.color) || "#1a1a1a", ta: st.textAlign || "center", va: st.textAlignVertical || "middle", ff: fuente(st), rot: rot(it) } } }));
       } else if (it.type === "image") {
-        const r = nuevo("imagen", c, { texto: plano(d.title) });
+        const r = nuevo("imagen", c, { texto: plano(d.title), forma: { st: { rot: rot(it) } } });
         try {
           let u = String(d.imageUrl || "");
           if (u) {
@@ -208,19 +237,38 @@ function importar(e) {
       const a0 = a;
       a = borde(ea, a, b2); b2 = borde(eb, b2, a0);
       const st = cn.style || {};
-      const s = Math.min(14, Math.max(1, Math.round(Number(st.strokeWidth) || 2)));
+      const s = R2(Math.max(0.5, (Number(st.strokeWidth) || 2) * k));
       const finF = st.endStrokeCap && st.endStrokeCap !== "none", iniF = st.startStrokeCap && st.startStrokeCap !== "none";
-      let p0 = a, p1 = b2;
-      if (!finF && iniF) { p0 = b2; p1 = a; }
+      let p0 = a, p1 = b2, e0 = ea;
+      if (!finF && iniF) { p0 = b2; p1 = a; e0 = eb; }
       const flecha = finF || iniF;
+      // Recta, con codos o curva, como en Miro. Sale horizontal si el punto de salida está en un lado de la caja.
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1];
+      const pos = (e0 && e0.position) || {};
+      const lado = pos.x != null && (parseFloat(pos.x) <= 1 || parseFloat(pos.x) >= 99);
+      const arriba = pos.y != null && (parseFloat(pos.y) <= 1 || parseFloat(pos.y) >= 99);
+      const horiz = lado ? true : arriba ? false : Math.abs(dx) >= Math.abs(dy);
+      let pts = [p0, p1];
+      if (cn.shape === "elbowed") {
+        pts = horiz ? [p0, [p0[0] + dx / 2, p0[1]], [p0[0] + dx / 2, p1[1]], p1] : [p0, [p0[0], p0[1] + dy / 2], [p1[0], p0[1] + dy / 2], p1];
+      } else if (cn.shape === "curved") {
+        const c1 = horiz ? [p0[0] + dx / 2, p0[1]] : [p0[0], p0[1] + dy / 2], c2 = horiz ? [p1[0] - dx / 2, p1[1]] : [p1[0], p1[1] - dy / 2];
+        pts = [];
+        for (let i2 = 0; i2 <= 20; i2++) {
+          const t = i2 / 20, u = 1 - t;
+          pts.push([u * u * u * p0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p1[0], u * u * u * p0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p1[1]]);
+        }
+      }
       const pad = s / 2 + 4 + (flecha ? Math.max(12, s * 3.2) : 0);
-      const x0 = Math.min(p0[0], p1[0]) - pad, y0 = Math.min(p0[1], p1[1]) - pad;
-      const w = R(Math.max(p0[0], p1[0]) + pad - x0), h = R(Math.max(p0[1], p1[1]) + pad - y0);
+      const xs2 = pts.map((q) => q[0]), ys2 = pts.map((q) => q[1]);
+      const x0 = Math.min.apply(null, xs2) - pad, y0 = Math.min.apply(null, ys2) - pad;
+      const w = R(Math.max.apply(null, xs2) + pad - x0), h = R(Math.max.apply(null, ys2) + pad - y0);
       const r = new Record(col);
       r.set("libreta", lib.id); r.set("tipo", flecha ? "flecha" : "linea"); r.set("by", me);
       r.set("x", R(x0)); r.set("y", R(y0)); r.set("w", w); r.set("h", h); r.set("z", z++);
       r.set("texto", (cn.captions || []).map((x) => plano(x.content)).filter(Boolean).join(" · "));
-      r.set("forma", { pts: [[R(p0[0] - x0), R(p0[1] - y0)], [R(p1[0] - x0), R(p1[1] - y0)]], vw: w, vh: h, c: tinta(st.strokeColor), s, d: st.strokeStyle === "dashed" || st.strokeStyle === "dotted", o: 1, ambos: !!(finF && iniF) });
+      r.set("forma", { pts: pts.map((q) => [R(q[0] - x0), R(q[1] - y0)]), vw: w, vh: h, c: hexOk(st.strokeColor) || "#1a1a1a", s, d: st.strokeStyle === "dashed" || st.strokeStyle === "dotted", o: 1, ambos: !!(finF && iniF),
+        st: { fs: letra(st.fontSize, 14), col: hexOk(st.color) || "#1a1a1a" } });
       app.save(r);
       res.creados++;
     } catch (err) { omitir("connector"); }

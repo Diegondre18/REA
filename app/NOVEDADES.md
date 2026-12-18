@@ -1,2 +1,4 @@
-- Importar desde Miro: los elementos que están dentro de marcos quedan en su lugar (antes, si Miro no mandaba el marco en la lista, se amontonaban en el centro).
-- Al terminar la importación, el aviso trae «Guardar diagnóstico»: un archivo con la ubicación y el tamaño de cada elemento (sin textos ni imágenes) para revisar si algo quedó mal.
+- Importar desde Miro ahora hace una réplica: el tablero queda con las mismas medidas que en Miro, y cada elemento con su tamaño de letra, sus colores exactos, su alineación y su rotación.
+- Notas con los colores de Miro y la letra ajustada a la nota; textos y títulos con su tamaño y negrita; formas con su relleno, borde y transparencia (rectángulo, redondeado, círculo, rombo, triángulo, paralelogramo); marcos blancos con su título.
+- Flechas y líneas rectas, con codos o curvas, con su color, grosor y texto.
+- Los tableros que ya se habían importado no cambian: hay que borrarlos e importarlos otra vez.
