@@ -808,6 +808,10 @@
     // Reemplaza todas las tareas activas por una (o ninguna).
     async setWorking(taskId) { return act.ponerActivas(taskId ? [taskId] : [], taskId); },
     // Suma o quita una tarea de las que se están trabajando; el tiempo se reparte entre todas.
+    // Clave de Miro guardada en el servidor (nunca llega a la app; solo se sabe si está).
+    async miroClave() { try { return await pb.send("/api/lap/miro/clave", { method: "GET" }); } catch (e) { return { guardada: false, puede: false }; } },
+    async miroGuardarClave(token) { return run(async () => pb.send("/api/lap/miro/clave", { method: "POST", body: { token } })); },
+    async miroQuitarClave() { return run(async () => pb.send("/api/lap/miro/clave", { method: "DELETE" })); },
     // Importa un tablero de Miro en el servidor y trae la libreta nueva con sus elementos.
     async miroImportar(body) {
       return run(async () => {

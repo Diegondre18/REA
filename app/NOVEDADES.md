@@ -1,4 +1,1 @@
-- Importar desde Miro ahora hace una réplica: el tablero queda con las mismas medidas que en Miro, y cada elemento con su tamaño de letra, sus colores exactos, su alineación y su rotación.
-- Notas con los colores de Miro y la letra ajustada a la nota; textos y títulos con su tamaño y negrita; formas con su relleno, borde y transparencia (rectángulo, redondeado, círculo, rombo, triángulo, paralelogramo); marcos blancos con su título.
-- Flechas y líneas rectas, con codos o curvas, con su color, grosor y texto.
-- Los tableros que ya se habían importado no cambian: hay que borrarlos e importarlos otra vez.
+- Importar desde Miro: la clave se puede guardar para no escribirla cada vez. La guardan Dirección, Gestión o Administración; queda solo en el servidor del estudio y nadie la puede ver desde la app. Se puede cambiar o quitar desde la misma ventana.

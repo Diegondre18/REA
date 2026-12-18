@@ -71,6 +71,33 @@ function letraNota(texto, w, h) {
   return Math.max(8, Math.min(fs, h * 0.3, w * 0.22));
 }
 
+// Clave de Miro guardada en el servidor (la guardan Dirección, Gestión o Administración).
+function filaClave(app) { try { return app.findFirstRecordByFilter("miro_config", "id != ''"); } catch (e) { return null; } }
+function claveGuardada(app) { const r = filaClave(app); return r ? r.getString("token") : ""; }
+function puedeClave(u) {
+  const rol = u.getString("role");
+  if (rol === "director" || rol === "maestro") return true;
+  const a = u.getStringSlice ? u.getStringSlice("areas") : [];
+  return a.indexOf("administracion") >= 0 || a.indexOf("gestion") >= 0;
+}
+function estadoClave(e) { const r = filaClave(e.app); return e.json(200, { guardada: !!(r && r.getString("token")), desde: r ? r.getString("updated") : "", puede: puedeClave(e.auth) }); }
+function guardarClave(e) {
+  if (!puedeClave(e.auth)) throw new ForbiddenError("Solo Dirección, Gestión o Administración pueden guardar la clave de Miro.");
+  const t = String((e.requestInfo().body || {}).token || "").trim();
+  if (!t) throw new BadRequestError("Falta la clave.");
+  pedir(t, "/v2/boards?limit=1"); // comprueba que Miro la acepte
+  let r = filaClave(e.app);
+  if (!r) r = new Record(e.app.findCollectionByNameOrId("miro_config"));
+  r.set("token", t); r.set("por", e.auth.id);
+  e.app.save(r);
+  return e.json(200, { guardada: true });
+}
+function quitarClave(e) {
+  if (!puedeClave(e.auth)) throw new ForbiddenError("Solo Dirección, Gestión o Administración pueden quitar la clave de Miro.");
+  const r = filaClave(e.app); if (r) e.app.delete(r);
+  return e.json(200, { guardada: false });
+}
+
 function boardId(txt) {
   const s = String(txt || "").trim();
   const m = /board\/([^/?#]+)/.exec(s);
@@ -79,9 +106,9 @@ function boardId(txt) {
 
 function importar(e) {
   const b = e.requestInfo().body || {};
-  const token = String(b.token || "").trim();
+  const token = String(b.token || "").trim() || claveGuardada(e.app);
   const id = boardId(b.tablero);
-  if (!token) throw new BadRequestError("Falta la clave de Miro.");
+  if (!token) throw new BadRequestError("Falta la clave de Miro. Escríbela o guárdala en el Cerebro (la puede guardar Dirección, Gestión o Administración).");
   if (!id) throw new BadRequestError("Falta el enlace del tablero de Miro.");
   const app = e.app, me = e.auth.id;
 
@@ -276,4 +303,4 @@ function importar(e) {
   return e.json(200, res);
 }
 
-module.exports = { importar, plano, tinta, boardId };
+module.exports = { importar, plano, tinta, boardId, estadoClave, guardarClave, quitarClave };

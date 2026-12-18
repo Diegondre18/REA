@@ -959,10 +959,16 @@
     const [titulo, setTitulo] = useState("");
     const [escala, setEscala] = useState("");
     const [busy, setBusy] = useState(false);
+    const [clave, setClave] = useState(null); // { guardada, puede }
+    const [cambiar, setCambiar] = useState(false);
+    const [guardarla, setGuardarla] = useState(true);
+    useEffect(() => { act().miroClave().then(setClave); }, []);
+    const usarGuardada = clave && clave.guardada && !cambiar;
     const save = async () => {
-      if (busy || !tablero.trim() || !token.trim()) return;
+      if (busy || !tablero.trim() || (!usarGuardada && !token.trim())) return;
       setBusy(true);
-      const r = await act().miroImportar({ tablero: tablero.trim(), token: token.trim(), titulo: titulo.trim(), escala: escala ? Number(escala) : 0 });
+      if (!usarGuardada && guardarla && clave && clave.puede) { const ok = await act().miroGuardarClave(token.trim()); if (!ok) { setBusy(false); return; } }
+      const r = await act().miroImportar({ tablero: tablero.trim(), token: usarGuardada ? "" : token.trim(), titulo: titulo.trim(), escala: escala ? Number(escala) : 0 });
       setBusy(false);
       if (!r) return;
       const om = Object.entries(r.omitidos || {});
@@ -971,13 +977,16 @@
       L.toast(["Tablero importado: " + L.plural(r.creados, "elemento", "elementos") + ".",
         r.imagenesFallidas ? L.plural(r.imagenesFallidas, "imagen no se pudo", "imágenes no se pudieron") + " traer." : "",
         om.length ? "Quedaron por fuera: " + om.map(([k, n]) => n + " " + (NOMBRE_MIRO[k] || k)).join(", ") + "." : "",
-        "Ya puedes borrar la clave en Miro: el Cerebro no la guardó."].filter(Boolean).join(" "), r.diagnostico ? { label: "Guardar diagnóstico", run: () => guardarDiagnostico(r) } : null);
+        usarGuardada || (guardarla && clave && clave.puede) ? "" : "Ya puedes borrar la clave en Miro: el Cerebro no la guardó."].filter(Boolean).join(" "), r.diagnostico ? { label: "Guardar diagnóstico", run: () => guardarDiagnostico(r) } : null);
     };
-    const footer = html`<span class="spacer"></span><button type="button" class="btn ghost" onClick=${L.closeSheet}>Cancelar</button><button type="submit" class="btn primary" disabled=${busy || !tablero.trim() || !token.trim()}>${busy ? "Importando… puede tardar unos minutos" : "Importar"}</button>`;
+    const footer = html`<span class="spacer"></span><button type="button" class="btn ghost" onClick=${L.closeSheet}>Cancelar</button><button type="submit" class="btn primary" disabled=${busy || !tablero.trim() || (!usarGuardada && !token.trim())}>${busy ? "Importando… puede tardar unos minutos" : "Importar"}</button>`;
     return html`<${L.Sheet} title="Importar desde Miro" onClose=${L.closeSheet} onSubmit=${save} footer=${footer}>
       <p class="hint">Se crea un tablero libre nuevo con las notas, textos, formas, flechas, marcos e imágenes del tablero de Miro. Después se trabaja todo aquí.</p>
       <${L.Field} label="Enlace del tablero de Miro" id="miro-b"><input id="miro-b" value=${tablero} onInput=${(e) => setTablero(e.target.value)} placeholder="https://miro.com/app/board/…" /><//>
-      <${L.Field} label="Clave de Miro (access token)" id="miro-t" hint="Se usa solo para esta importación y no se guarda."><input id="miro-t" type="password" autocomplete="off" value=${token} onInput=${(e) => setToken(e.target.value)} /><//>
+      ${usarGuardada ? html`<div class="fld"><span class="lbl">Clave de Miro</span><p class="hint">Se usa la clave guardada en el servidor del estudio.${clave.puede ? " " : ""}${clave.puede && html`<button type="button" class="link" onClick=${() => setCambiar(true)}>Cambiarla</button> · <button type="button" class="link" onClick=${async () => { if (await act().miroQuitarClave()) { setClave({ ...clave, guardada: false }); L.toast("Clave de Miro quitada del servidor"); } }}>Quitarla</button>`}</p></div>`
+        : html`<${L.Field} label="Clave de Miro (access token)" id="miro-t" hint="Es el «access token» que da Miro al pulsar «Instalar la aplicación y obtener el token de OAuth». No es el «Secreto de cliente»."><input id="miro-t" type="password" autocomplete="off" value=${token} onInput=${(e) => setToken(e.target.value)} /><//>
+          ${clave && clave.puede ? html`<label class="check"><input type="checkbox" checked=${guardarla} onChange=${(e) => setGuardarla(e.target.checked)} /><span><b>Guardar la clave para la próxima vez</b><small>Queda solo en el servidor del estudio; nadie la puede ver desde la app.</small></span></label>`
+            : html`<p class="hint">Se usa solo para esta importación y no se guarda. Para no tener que escribirla cada vez, alguien de Dirección, Gestión o Administración la puede guardar.</p>`}`}
       <${L.Field} label="Tamaño" id="miro-e" hint="Queda con las mismas medidas, letras y colores que en Miro. Usa otro tamaño solo si lo quieres más pequeño."><select id="miro-e" value=${escala} onChange=${(e) => setEscala(e.target.value)}>
         <option value="">Igual que en Miro (recomendado)</option><option value="0.5">50 %</option><option value="0.25">25 %</option><option value="0.1">10 %</option><option value="0.05">5 %</option>
       </select><//>

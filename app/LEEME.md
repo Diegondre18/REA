@@ -628,3 +628,6 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - Estilo exacto por elemento en `forma.st` (fs, col, bg, fo, bw, ta, va, ff, fw, nw, rot, tfs); el tablero lo aplica con la clase `.bi-exacto`. `colorOf`/`inkOf` aceptan hex.
 - Formas nuevas `rect0` (esquinas rectas), `rrect`, `paralelogramo`. Líneas/flechas con varios puntos (codos y curvas) y texto en el medio.
 - miro-lib: escala 1 por defecto (igual que Miro), colores de notas de Miro, tamaño de letra de notas estimado para que el texto quepa, conectores `elbowed`/`curved`.
+
+## 2.64.1 — Clave de Miro guardada
+- Colección `miro_config` sin reglas (migración 1767600000). Rutas `GET/POST/DELETE /api/lap/miro/clave` (guardar o quitar: Dirección, Gestión, Administración; al guardar se prueba contra Miro). `importar` usa la guardada si no llega otra.
