@@ -643,3 +643,7 @@ Sección **Comercial** en el menú (Estudio), para Dirección, Gestión y Admini
 - `libreta_items.tipo = "tabla"` y campo `archivos` (migración 1767800000). `forma` = { cols, rows (fracciones), head, celdas: { "f-c": { t, img } } }; las imágenes de las celdas en `archivos`.
 - `TablaCeldas` (edición de celdas, bordes arrastrables), `L_TABLA` (filas, columnas, imagen, texto, pegar TSV), `soltarEnCelda` (arrastrar un elemento a una celda).
 - miro-lib: cada `table` → `tabla` 4×4; lo que la API deja en (0,0) va a una cuadrícula en un marco a la derecha («bandeja»).
+
+## 2.65.1 — Proveedores: descuentos y AIU
+- `contratos.descuentos` [{descripcion, valor, fecha}], `modoImp` (sin|iva|aiu) y `aiu` {a,i,u} (migración 1767900000). `calcProv`: valor + adicionales aprobados − descuentos; con AIU suma A+I+U e IVA sobre U; las retenciones van sobre el valor antes de IVA.
+- Finanzas del proyecto: buscador de proveedores y, por proveedor, detalles de contrato y de pagos plegables.

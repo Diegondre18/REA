@@ -2174,3 +2174,9 @@ details.desglose[open] > summary::before { content: "▾ "; }
 .tborde-c:hover, .tborde-r:hover { background: color-mix(in srgb, var(--blue) 35%, transparent); }
 .tabla-asa { position: absolute; top: -28px; left: 0; font-size: 12px; padding: 3px 8px; border-radius: 6px 6px 0 0; background: var(--blue); color: #fff; cursor: move; white-space: nowrap; }
 .tabla-pos { font-size: 12px; }
+.prov-buscar { display: flex; gap: 10px; align-items: center; margin: 12px 0 4px; }
+.prov-buscar input { flex: 1; max-width: 420px; }
+.prov-item { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.prov-row.static { cursor: default; }
+.prov-detalles { display: flex; flex-direction: column; gap: 2px; padding: 0 12px 6px; }
+.prov-detalles .inline { margin: 6px 0; }

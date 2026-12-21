@@ -1,4 +1,4 @@
-- Tableros: nueva **Tabla** editable. Cada celda lleva texto e imagen; se agregan o quitan filas y columnas, la primera fila puede ser encabezado y el ancho de columnas y alto de filas se cambia arrastrando sus bordes.
-- En una tabla: doble clic en una celda para escribir (Tab pasa a la siguiente); Ctrl+V pega una imagen en la celda elegida, o texto copiado de Excel, Google Sheets o Miro, que llena varias celdas a la vez; Supr borra lo de la celda.
-- Arrastra una imagen o un texto del tablero encima de una celda y queda dentro de ella. También puedes soltar ahí una imagen desde el computador.
-- Importar desde Miro: cada tabla de Miro llega como tabla editable en su lugar y con su tamaño. Como Miro no dice en qué celda va cada cosa, lo que tenía dentro (fotos, textos) queda ordenado en un marco a la derecha para arrastrarlo a su celda.
+- Contratos con proveedores: ahora se pueden poner **descuentos** (incumplimientos, labores no ejecutadas, multas), con motivo, valor y fecha. Restan del valor del contrato.
+- Cómo cobra el proveedor: **sin IVA**, **con IVA** o **con AIU** (administración, imprevistos y utilidad en %, con el IVA solo sobre la utilidad).
+- Pagos proveedores: buscador por nombre del proveedor (o por el objeto del contrato).
+- Debajo de cada proveedor: «Ver detalle del contrato» y «Ver detalle de pagos», los dos se abren y se cierran.

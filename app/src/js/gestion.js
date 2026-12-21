@@ -314,10 +314,18 @@
   }
   // Contrato con un proveedor, como los de LAP: valor + adicionales aprobados (antes de IVA), IVA si lo lleva, las
   // retenciones que LAP le practica y el saldo pendiente (= total − retenciones − pagado).
+  // Cómo cobra un proveedor: sin IVA, con IVA sobre todo, o con AIU (A, I y U en %, e IVA solo sobre la utilidad).
+  const modoProv = (c) => (c.modoImp === "aiu" || c.modoImp === "iva" || c.modoImp === "sin" ? c.modoImp : c.conIva ? "iva" : "sin");
   function calcProv(c, adicionalesAprob) {
     const conf = cfg();
-    const base = num(c.valor) + num(adicionalesAprob);
-    const iva = c.conIva ? Math.round((base * num(conf.iva)) / 100) : 0;
+    const descuentos = sum(c.descuentos || [], (d) => d.valor);
+    const bruto = num(c.valor) + num(adicionalesAprob);
+    const neto = Math.max(0, bruto - descuentos); // valor + adicionales − descuentos
+    const modo = modoProv(c), aiu = c.aiu || {};
+    const pc = (v, p0) => Math.round((v * num(p0)) / 100);
+    const a = modo === "aiu" ? pc(neto, aiu.a) : 0, i = modo === "aiu" ? pc(neto, aiu.i) : 0, u = modo === "aiu" ? pc(neto, aiu.u) : 0;
+    const base = neto + a + i + u; // antes de IVA
+    const iva = modo === "iva" ? pc(base, conf.iva) : modo === "aiu" ? pc(u, conf.iva) : 0;
     const sel = c.retenciones || {};
     const concepto = sel.fuente ? conceptoRet(sel.fuente) : null;
     const minimo = concepto ? num(concepto.uvt) * num(conf.uvt) : 0;
@@ -325,7 +333,7 @@
     const reteIva = sel.iva && iva ? Math.round((iva * num(conf.reteIva)) / 100) : 0;
     const ti = sel.ica ? icaTipo(sel.icaTipo, sel.icaPorMil) : null;
     const ica = ti ? Math.round((base * num(ti.porMil)) / 1000) : 0;
-    return { base, iva, total: base + iva, concepto, tipoIca: ti, bajoMinimo: !!(concepto && base < minimo), minimo,
+    return { modo, bruto, descuentos, neto, a, i, u, aiu: { a: num(aiu.a), i: num(aiu.i), u: num(aiu.u) }, base, iva, total: base + iva, concepto, tipoIca: ti, bajoMinimo: !!(concepto && base < minimo), minimo,
       ret: { fuente, iva: reteIva, ica, total: fuente + reteIva + ica } };
   }
   function proveedores(pid) {
